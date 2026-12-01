@@ -113,13 +113,7 @@ internal class JvmVendorLibrary private constructor(
     }
 
     /** Through libc `setenv`, with overwrite on. */
-    override fun setEnvironmentVariable(name: String, value: String) {
-        val address = linker.defaultLookup().find("setenv").orElse(null) ?: return
-        val handle = linker.downcallHandle(address, FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT))
-        Arena.ofConfined().use { arena ->
-            handle.invokeExact(arena.allocateFrom(name), arena.allocateFrom(value), 1) as Int
-        }
-    }
+    override fun setEnvironmentVariable(name: String, value: String) = setEnvironment(linker, name, value)
 
     override fun holdThisThread() {
         val setter = threadSetter ?: return
@@ -177,6 +171,9 @@ internal class JvmVendorLibrary private constructor(
         }
     }
 
+    /** Whether the library exports [name], without binding a handle. */
+    fun exports(name: String): Boolean = lookup.find(name).isPresent
+
     /** A non-critical handle for [name], or null when the library does not export it. */
     fun handleOrNull(name: String, descriptor: FunctionDescriptor): MethodHandle? {
         val address = lookup.find(name).orElse(null) ?: return null
@@ -200,6 +197,7 @@ internal class JvmVendorLibrary private constructor(
             } catch (_: UnsupportedOperationException) {
                 return null
             }
+            vendor.threadControl.loadVariable?.let { setEnvironment(linker, it, "1") }
             for (candidate in vendor.loadCandidates(
                 System.getProperty("user.home"),
                 hostPlatform().operatingSystem,
@@ -208,6 +206,15 @@ internal class JvmVendorLibrary private constructor(
                 attempt(vendor, candidate, linker)?.let { return it }
             }
             return null
+        }
+
+        /** Through libc `setenv`, with overwrite on. */
+        private fun setEnvironment(linker: Linker, name: String, value: String) {
+            val address = linker.defaultLookup().find("setenv").orElse(null) ?: return
+            val handle = linker.downcallHandle(address, FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT))
+            Arena.ofConfined().use { arena ->
+                handle.invokeExact(arena.allocateFrom(name), arena.allocateFrom(value), 1) as Int
+            }
         }
 
         private fun attempt(vendor: Vendor, candidate: String, linker: Linker): JvmVendorLibrary? {

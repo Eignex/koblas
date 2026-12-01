@@ -706,6 +706,7 @@ internal class NativeVendorBlas private constructor(
                 hostPlatform().operatingSystem,
                 getenv("PATH")?.toKString(),
             )
+            vendor.threadControl.loadVariable?.let { setNativeEnvironmentVariable(it, "1") }
             for (candidate in installed) {
                 val library = NativeLibrary.open(candidate) ?: continue
                 val blas = NativeVendorBlas(vendor, candidate, library)
