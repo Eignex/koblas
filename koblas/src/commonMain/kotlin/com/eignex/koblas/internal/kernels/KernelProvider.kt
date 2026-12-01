@@ -2,6 +2,7 @@ package com.eignex.koblas.internal.kernels
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.BackendEngine
+import com.eignex.koblas.internal.engine.BuiltinEngine
 
 /** Primitive arithmetic and provenance implemented by a backend, independent of the typed public API. */
 internal interface KernelProvider {
@@ -32,7 +33,8 @@ internal val KoblasEngine.kernels: KernelProvider get() = (this as? BackendEngin
 
 /** Typed vector seams are resolved outside arithmetic loops. */
 internal val KernelProvider.vectorKernels: VectorKernels get() = this as? VectorKernels ?: missingRole()
-internal val KernelProvider.indexedKernels: IndexedKernels get() = this as? IndexedKernels ?: missingRole()
+internal val KernelProvider.indexedKernels: IndexedKernels
+    get() = (this as? BuiltinEngine)?.indexedRole ?: this as? IndexedKernels ?: missingRole()
 
 internal fun KernelProvider.missingRole(): Nothing =
     throw UnsupportedOperationException("This operation is not supplied by $name")

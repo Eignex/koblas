@@ -16,7 +16,8 @@ import com.eignex.koblas.internal.operations.*
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod") // one branch per benchmarked operation
 internal fun sparseWork(case: BenchCase, engine: KoblasEngine): CaseWork = when (case.operation) {
-    "spdot-column", "spdot-column-raw" -> sparseColumnDotWork(case, engine)
+    "spdot-column", "spdot-column-raw", "spaxpy-column", "spaxpy-column-raw", "spscatter-column",
+    "spscatter-column-raw" -> sparseColumnWork(case, engine)
     "spdot-slice", "spaxpy-slice", "spscatter-slice" -> sparseSlicesWork(case, engine)
     "spdot", "spdot-raw", "spdot-sparse", "spaxpy", "spaxpy-raw", "spnrm2", "spasum",
     "spscatter", "spscatter-raw", "spgather", "spgather-zero" -> sparseIndexedWork(case, engine)

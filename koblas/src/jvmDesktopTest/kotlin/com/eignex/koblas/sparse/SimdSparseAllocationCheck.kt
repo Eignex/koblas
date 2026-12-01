@@ -95,8 +95,16 @@ internal object SimdSparseAllocationCheck {
         )
 
         val vector = DenseVector.wrap(dense)
-        assertAllocationFree("public column dot with an offset") {
-            engine.dotColumn(matrix, 1, vector)
+        assertAllocationFree("public dot of a column view with an offset") {
+            engine.dot(matrix.columnView(1), vector)
+        }
+        assertAllocationFree("public axpy of a column view with an offset") {
+            engine.axpy(1.0e-12, matrix.columnView(1), vector)
+            dense[1]
+        }
+        assertAllocationFree("public scatter of a column view with an offset") {
+            engine.scatter(matrix.columnView(1), vector)
+            dense[1]
         }
         assertAllocationFree("public indexed dot with independent offsets") {
             kernels.dot(indices, indexOffset, values, valueOffset, ENTRY_COUNT, dense)

@@ -37,17 +37,116 @@ internal fun KoblasEngine.dotVectorStorage(x: Vector, y: Vector): Double {
             x.indices, x.offset, x.values, x.offset, x.nnz, y.indices, y.offset, y.values, y.offset, y.nnz,
         )
 
-        x is SparseVector && y is DenseVector -> if (y.isWholeBuffer) {
-            kernels.indexedKernels.dot(x.indices, x.offset, x.values, x.offset, x.nnz, y.values)
-        } else {
-            indexedDotDense(x.indices, x.offset, x.values, x.offset, x.nnz, y.values, y.offset, y.stride)
-        }
+        x is SparseVector && y is DenseVector -> dotSparseDense(x, y)
 
         y is SparseVector -> dotVectorStorage(y, x)
 
         else -> scalarVectorDot(x, y)
     }
 }
+
+/*
+ * Sparse-by-dense entries read every container field in the caller's frame and hand only arrays and windows
+ * to outlined code. A column view or wrapper built per call then never escapes, so the JIT can scalar-replace
+ * it; an outlined adapter receiving the containers keeps every such view allocated.
+ */
+
+@Suppress("NOTHING_TO_INLINE") // Containers must not cross an outlined call; see the note above.
+internal inline fun KoblasEngine.dotSparseDense(x: SparseVector, y: DenseVector): Double {
+    requireSameSize(x.size, y.size, "dot")
+    return indexedDotWindow(
+        kernels.indexedKernels, x.indices, x.offset, x.values, x.nnz, y.values, y.offset, y.size, y.stride,
+    )
+}
+
+@Suppress("NOTHING_TO_INLINE") // Containers must not cross an outlined call; see the note above.
+internal inline fun KoblasEngine.axpySparseDense(alpha: Double, x: SparseVector, y: DenseVector) {
+    requireSameSize(x.size, y.size, "axpy")
+    if (alpha == 0.0) return
+    indexedAxpyWindow(
+        kernels.indexedKernels, alpha, x.indices, x.offset, x.values, x.nnz, y.values, y.offset, y.size, y.stride,
+    )
+}
+
+@Suppress("NOTHING_TO_INLINE") // Containers must not cross an outlined call; see the note above.
+internal inline fun KoblasEngine.scatterSparseDense(source: SparseVector, destination: DenseVector) {
+    requireSameSize(source.size, destination.size, "scatter")
+    indexedScatterWindow(
+        kernels.indexedKernels,
+        source.indices,
+        source.offset,
+        source.values,
+        source.nnz,
+        destination.values,
+        destination.offset,
+        destination.size,
+        destination.stride,
+    )
+}
+
+internal fun indexedDotWindow(
+    kernels: IndexedKernels,
+    indices: IntArray,
+    start: Int,
+    values: DoubleArray,
+    count: Int,
+    dense: DoubleArray,
+    denseOffset: Int,
+    denseSize: Int,
+    denseStride: Int,
+): Double = if (isWholeWindow(dense, denseOffset, denseSize, denseStride)) {
+    kernels.dot(indices, start, values, start, count, dense)
+} else {
+    indexedDotDense(indices, start, values, start, count, dense, denseOffset, denseStride)
+}
+
+/** Coefficients sharing the destination buffer are staged before the first write. */
+internal fun indexedAxpyWindow(
+    kernels: IndexedKernels,
+    alpha: Double,
+    indices: IntArray,
+    start: Int,
+    values: DoubleArray,
+    count: Int,
+    dense: DoubleArray,
+    denseOffset: Int,
+    denseSize: Int,
+    denseStride: Int,
+) {
+    val aliased = values === dense
+    val source = if (aliased) values.copyOfRange(start, start + count) else values
+    val valueOffset = if (aliased) 0 else start
+    if (isWholeWindow(dense, denseOffset, denseSize, denseStride)) {
+        kernels.axpy(indices, start, source, valueOffset, count, alpha, dense)
+    } else {
+        indexedAxpy(indices, start, source, valueOffset, count, alpha, dense, denseOffset, denseStride)
+    }
+}
+
+/** Coefficients sharing the destination buffer are staged before the first write. */
+internal fun indexedScatterWindow(
+    kernels: IndexedKernels,
+    indices: IntArray,
+    start: Int,
+    values: DoubleArray,
+    count: Int,
+    dense: DoubleArray,
+    denseOffset: Int,
+    denseSize: Int,
+    denseStride: Int,
+) {
+    val aliased = values === dense
+    val source = if (aliased) values.copyOfRange(start, start + count) else values
+    val valueOffset = if (aliased) 0 else start
+    if (isWholeWindow(dense, denseOffset, denseSize, denseStride)) {
+        kernels.scatter(indices, start, source, valueOffset, count, dense)
+    } else {
+        indexedScatter(indices, start, source, valueOffset, count, dense, denseOffset, denseStride)
+    }
+}
+
+private fun isWholeWindow(values: DoubleArray, offset: Int, size: Int, stride: Int): Boolean =
+    offset == 0 && stride == 1 && values.size == size
 
 internal fun KoblasEngine.normVector(x: Vector, type: Norm = Norm.Two): Double = when (type) {
     Norm.One -> absoluteSumVector(x)
@@ -115,16 +214,18 @@ internal fun KoblasEngine.axpyVector(alpha: Double, x: Vector, y: Vector) {
 
 private fun KoblasEngine.axpyDenseVector(alpha: Double, x: Vector, y: DenseVector) {
     when (val source = x.stableFor(y)) {
-        is SparseVector -> if (y.isWholeBuffer) {
-            kernels.indexedKernels.axpy(
-                source.indices, source.offset, source.values, source.offset, source.nnz, alpha, y.values,
-            )
-        } else {
-            indexedAxpy(
-                source.indices, source.offset, source.values, source.offset, source.nnz,
-                alpha, y.values, y.offset, y.stride,
-            )
-        }
+        is SparseVector -> indexedAxpyWindow(
+            kernels.indexedKernels,
+            alpha,
+            source.indices,
+            source.offset,
+            source.values,
+            source.nnz,
+            y.values,
+            y.offset,
+            y.size,
+            y.stride,
+        )
 
         is DenseVector -> {
             requireSameSize(source.size, y.size, "axpy")
@@ -133,13 +234,6 @@ private fun KoblasEngine.axpyDenseVector(alpha: Double, x: Vector, y: DenseVecto
             )
         }
     }
-}
-
-internal fun KoblasEngine.scatterVector(source: SparseVector, destination: DenseVector) {
-    requireSameSize(source.size, destination.size, "scatter")
-    val aliased = source.values === destination.values
-    val values = if (aliased) source.values.copyOfRange(source.offset, source.offset + source.nnz) else source.values
-    scatterStored(source, destination, values, if (aliased) 0 else source.offset)
 }
 
 /** Writes coefficients already staged against [destination], preserving absent positions. */

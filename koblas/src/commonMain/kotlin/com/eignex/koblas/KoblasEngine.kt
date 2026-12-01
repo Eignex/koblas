@@ -104,7 +104,7 @@ public interface KoblasEngine {
     public fun axpy(alpha: Double, x: DenseVector, y: DenseVector): Unit = axpyVector(alpha, x, y)
 
     /** Dot product of equally sized vectors; sparse operands evaluate only stored positions. */
-    public fun dot(a: DenseVector, b: SparseVector): Double = dotVectorStorage(a, b)
+    public fun dot(a: DenseVector, b: SparseVector): Double = dotSparseDense(b, a)
 
     /** Copies [a] into equally sized [b], preserving sparse source structure and staging destructive aliases. */
     public fun copy(a: DenseVector, b: SparseVector): Unit = copyIntoVector(a, b)
@@ -113,13 +113,13 @@ public interface KoblasEngine {
     public fun axpy(alpha: Double, x: DenseVector, y: SparseVector): Unit = axpyVector(alpha, x, y)
 
     /** Dot product of equally sized vectors; sparse operands evaluate only stored positions. */
-    public fun dot(a: SparseVector, b: DenseVector): Double = dotVectorStorage(a, b)
+    public fun dot(a: SparseVector, b: DenseVector): Double = dotSparseDense(a, b)
 
     /** Copies [a] into equally sized [b], preserving sparse source structure and staging destructive aliases. */
     public fun copy(a: SparseVector, b: DenseVector): Unit = copyIntoVector(a, b)
 
     /** Adds `alpha * x` into equally sized [y]; zero [alpha] reads no entries and aliases are staged. */
-    public fun axpy(alpha: Double, x: SparseVector, y: DenseVector): Unit = axpyVector(alpha, x, y)
+    public fun axpy(alpha: Double, x: SparseVector, y: DenseVector): Unit = axpySparseDense(alpha, x, y)
 
     /** Dot product of equally sized vectors; sparse operands evaluate only stored positions. */
     public fun dot(a: SparseVector, b: SparseVector): Double = dotVectorStorage(a, b)
@@ -170,7 +170,7 @@ public interface KoblasEngine {
     }
 
     /** Writes stored [source] entries into [destination], leaving absent positions untouched. Aliased sources are staged. */
-    public fun scatter(source: SparseVector, destination: DenseVector): Unit = scatterVector(source, destination)
+    public fun scatter(source: SparseVector, destination: DenseVector): Unit = scatterSparseDense(source, destination)
 
     /** Reads [source] at [destination]'s stored indices. The vectors must have equal sizes and distinct coefficient buffers. */
     public fun gather(source: DenseVector, destination: SparseVector): Unit = gatherVector(source, destination, false)
@@ -334,28 +334,6 @@ public interface KoblasEngine {
     ) {
         requireTriangularVectorOperands(a, x.size, "trmv")
         applySparseTriangularVector(a, x, lower, transpose, unitDiag, false, scratch)
-    }
-
-    /** Dot product of [column] with equally sized [dense]. Only stored matrix entries participate, including stored zeros. */
-    public fun dotColumn(matrix: SparseMatrix, column: Int, dense: DenseVector): Double {
-        requireIndex(column in 0 until matrix.cols) { "column $column is outside [0, ${matrix.cols})" }
-        requireSameSize(matrix.rows, dense.size, "dotColumn")
-        val start = matrix.colPointers[column]
-        val count = matrix.colPointers[column + 1] - start
-        return if (dense.isWholeBuffer) {
-            kernels.indexedKernels.dot(matrix.rowIndices, start, matrix.values, start, count, dense.values)
-        } else {
-            com.eignex.koblas.internal.kernels.scalar.sparse.indexedDotDense(
-                matrix.rowIndices,
-                start,
-                matrix.values,
-                start,
-                count,
-                dense.values,
-                dense.offset,
-                dense.stride,
-            )
-        }
     }
 
     /** Copies equally shaped matrices, staging destructive aliases and leaving destination padding untouched. */

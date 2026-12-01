@@ -23,7 +23,7 @@ class StatusSweepTest {
             }.map { it.name }.toSet()
         val cases = workloads()
         val names = mapOf("scale" to "scal", "scatter" to "spscatter-raw", "gather" to "spgather",
-            "gatherZero" to "spgather-zero", "dotColumn" to "spdot-column")
+            "gatherZero" to "spgather-zero")
         val covered = cases.map { it.operation }.toSet()
 
         assertTrue(routines.all { names.getOrElse(it) { it } in covered },

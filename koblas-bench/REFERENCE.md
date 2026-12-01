@@ -34,7 +34,7 @@ the whole call.
 - `axpy-unit` accumulates with alpha one without a timed reset; ordinary `axpy` uses a nonunit multiplier and includes reset.
 - `ger-shrinking` and `ger-window-shrinking` report a batch of `n - 1` updates, excluding matrix reset and factorization work.
 - GEMM's `workspace=retained` reuses scratch; `layout=borrowed` uses offsets and padded storage.
-- Indexed cases call the selected engine's kernel windows; column-dot cases also cover its validated CSC entry point.
+- Indexed cases call the selected engine's kernel windows. Column cases (`spdot-column`, `spaxpy-column`, `spscatter-column`) pass a CSC column view to the public operation, and their `-raw` twins time the same window through the kernel.
 - Dense vector cases accept `stride=2`, `stride=-1` and `stride=-2`; omitted stride means contiguous owned arrays.
 
 Kernel timings do not establish an end-to-end solver speedup. For exact boundaries, see
