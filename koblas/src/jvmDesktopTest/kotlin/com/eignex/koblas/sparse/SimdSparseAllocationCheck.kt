@@ -95,15 +95,18 @@ internal object SimdSparseAllocationCheck {
         )
 
         val vector = DenseVector.wrap(dense)
+        // The view is built once: whether a caller's per-call view is scalar-replaced depends on the
+        // caller's compilation budget, so only the library's own allocations are a stable contract.
+        val column = matrix.columnView(1)
         assertAllocationFree("public dot of a column view with an offset") {
-            engine.dot(matrix.columnView(1), vector)
+            engine.dot(column, vector)
         }
         assertAllocationFree("public axpy of a column view with an offset") {
-            engine.axpy(1.0e-12, matrix.columnView(1), vector)
+            engine.axpy(1.0e-12, column, vector)
             dense[1]
         }
         assertAllocationFree("public scatter of a column view with an offset") {
-            engine.scatter(matrix.columnView(1), vector)
+            engine.scatter(column, vector)
             dense[1]
         }
         assertAllocationFree("public indexed dot with independent offsets") {
