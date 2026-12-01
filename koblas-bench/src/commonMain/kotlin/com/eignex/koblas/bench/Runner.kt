@@ -28,7 +28,7 @@ internal data class Settings(
 public fun main(args: Array<String>) {
     val settings = parseArguments(args)
     val vendorMode = vendorForRuntime(settings.mode, NATIVE_VENDOR_PREFIX) != null
-    require(settings.mode == "native" || settings.mode == "native-default" || vendorMode) {
+    require(settings.mode in NATIVE_ENGINE_MODES || vendorMode) {
         "JVM benchmarks must run through the JMH entry point"
     }
     val allCases = Cases.parse(readTextFile(settings.casesPath))
@@ -122,10 +122,10 @@ internal fun parseArguments(args: Array<String>): Settings {
     require(values.keys.all { it in allowed }) { "unknown argument: ${values.keys.first { it !in allowed }}" }
     val mode = values["mode"] ?: error("--mode is required")
     require(
-        mode in setOf("jvm-simd", "jvm-default", "jvm-default-no-simd", "jvm-scalar", "native", "native-default") ||
+        mode in JVM_ENGINE_MODES || mode in NATIVE_ENGINE_MODES ||
             vendorFromMode(mode) != null || automaticVendorFromMode(mode) != null,
     ) {
-        "mode must be jvm-simd, jvm-default, jvm-default-no-simd, jvm-scalar, native, native-default, or a " +
+        "mode must be one of ${(JVM_ENGINE_MODES + NATIVE_ENGINE_MODES).joinToString()}, or a " +
             "jvm-vendor-/native-vendor- arm or jvm-auto-<vendor>-no-simd"
     }
     val warmups = values["warmups"]?.toInt() ?: 3

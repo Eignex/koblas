@@ -69,7 +69,7 @@ Each selected workload becomes one paired case. [LabAdapter.kt](src/jvmMain/kotl
 lists the accepted parameters. `sweep-profile=status-v4` selects the bounded status inventory;
 `extended-v2` selects its broader superset. Retired profiles are rejected. Profiles also work
 without `status-sweep=true` for ordinary paired captures with explicit engines and timing settings. Keep the
-status flag for fixed-control `jvm-default` regression metrics. Do not combine a profile with `cases`.
+status flag for fixed-control `jvm-owned` regression metrics. Do not combine a profile with `cases`.
 Windows workers need Git Bash or an absolute `KOBLAS_BASH`.
 For bounded calibration rows, `case-timeout` sets the lab deadline in seconds, up to 7,200; it leaves the
 capture's warmup and sampling protocol unchanged. Ordinary captures default to 7,200 seconds. Status
@@ -95,7 +95,8 @@ Capture one backend on the intended host; this example prepares Linux x64 Native
 The tool reports measured extent, work and layout cutoffs in `cutoffs.tsv`, with target provenance and
 paired measurements in `evidence.json`. Review these against the direct predicates in
 [EngineTuning.kt](../koblas/src/commonMain/kotlin/com/eignex/koblas/internal/engine/EngineTuning.kt), then rebuild
-and capture disjoint holdouts through `native-default` or `jvm-default`. Use `--runtime jvm` for
+and capture disjoint holdouts through `native-auto` or `jvm-auto`, or `jvm-owned` for an owned vector
+fit, which keeps a host library from hiding its cutoffs. Use `--runtime jvm` for
 transfer-inclusive tuning, `--backend jvm-simd` for owned vector tuning, or repeated `--results PATH`
 arguments to refit fetched captures. Each fit measures one backend; automatic selection uses one host vendor.
 
@@ -104,8 +105,8 @@ Use `--baseline jvm-scalar` to tune calls without SIMD, or `--baseline jvm-simd`
 The evidence records the baseline and holdout validation reuses it. A vector report can include
 `maximum_rows` when consecutive cache-sized wins lose again at streaming sizes; a single isolated
 winning size does not establish such a region. Scalar-baseline validation measures
-`jvm-default-no-simd`, an opt-in target that launches the ordinary default without the Vector API module.
-It still enables native access and can load installed vendors. `jvm-default` continues to enable SIMD.
+`jvm-auto-no-simd`, an opt-in target that launches automatic selection without the Vector API module.
+It still enables native access and can load installed vendors. `jvm-auto` continues to enable SIMD.
 
 For a vendor that ordinary `auto` does not choose on the measurement host, the opt-in
 `jvm-auto-<vendor>-no-simd` target offers only that vendor to the same production automatic selector.

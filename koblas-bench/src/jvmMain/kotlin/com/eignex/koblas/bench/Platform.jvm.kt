@@ -21,12 +21,16 @@ internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
         "jvm-simd" -> requireNotNull(KoblasEngine.simd) {
             "requested jvm-simd engine is unavailable; launch with jdk.incubator.vector"
         }
-        // What an ordinary caller gets, which is a policy rather than an exact arm: its panels and kernels
-        // are whatever this platform selected, and the engine name in each row says which those are.
-        "jvm-default", "jvm-default-no-simd" -> koblas.also {
-            check(mode != "jvm-default-no-simd" || KoblasEngine.simd == null) {
-                "jvm-default-no-simd must launch without jdk.incubator.vector"
-            }
+        // Selections rather than exact arms: their kernels follow this platform's measured cutoffs, and the
+        // engine name in each row says which provider ran. Each arm names its selection, so it keeps measuring
+        // the same policy when the shared default changes.
+        "jvm-owned", "jvm-auto" -> {
+            checkNotNull(KoblasEngine.simd) { "$mode must launch with jdk.incubator.vector" }
+            KoblasEngine.select(mode.removePrefix("jvm-"))
+        }
+        "jvm-auto-no-simd" -> {
+            check(KoblasEngine.simd == null) { "$mode must launch without jdk.incubator.vector" }
+            KoblasEngine.select("auto")
         }
         else -> automaticVendorFromMode(mode)?.let { vendor ->
             check(KoblasEngine.simd == null) { "$mode must launch without jdk.incubator.vector" }

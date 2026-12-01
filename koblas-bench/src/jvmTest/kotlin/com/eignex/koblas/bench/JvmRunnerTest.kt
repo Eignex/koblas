@@ -1,7 +1,6 @@
 package com.eignex.koblas.bench
 
 import com.eignex.koblas.KoblasEngine
-import com.eignex.koblas.koblas
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,7 +17,10 @@ class JvmRunnerTest {
         try {
             Files.writeString(path, cases.joinToString("\n") { it.id })
             val exact = if (KoblasEngine.simd != null) "jvm-simd" else "jvm-scalar"
-            val engines = mapOf("jvm-default" to koblas, exact to (KoblasEngine.simd ?: KoblasEngine.scalar))
+            val engines = buildMap {
+                if (KoblasEngine.simd != null) put("jvm-owned", KoblasEngine.select("owned"))
+                put(exact, KoblasEngine.simd ?: KoblasEngine.scalar)
+            }
             for ((mode, engine) in engines) {
                 for (case in cases) {
                     val expected = benchmarkArm(case, engine, vendor = false).work!!

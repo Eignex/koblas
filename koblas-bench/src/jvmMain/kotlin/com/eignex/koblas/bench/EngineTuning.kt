@@ -48,8 +48,12 @@ public object EngineTuning {
                 "Validation baseline differs from training"
             }
             baseline = recordedBaseline
-            val inferred = if (baseline == "jvm-scalar" &&
-                training.field("backend") != "jvm-simd") "jvm-default-no-simd" else "$runtime-default"
+            // An owned vector fit is validated without a host library, so a vendor cannot hide its cutoffs.
+            val inferred = when {
+                training.field("backend") == "jvm-simd" -> "jvm-owned"
+                baseline == "jvm-scalar" -> "jvm-auto-no-simd"
+                else -> "$runtime-auto"
+            }
             val candidate = option("engine-target") ?: inferred
             require(candidate == inferred || (runtime == "jvm" && baseline == "jvm-scalar" &&
                 automaticVendorFromMode(candidate)?.vendorName?.lowercase() == training.field("backend"))) {

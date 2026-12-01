@@ -27,9 +27,10 @@ lengths, strided fallbacks and an unchanged dot-product control.
 |---|---|
 | `jvm-scalar` | Portable Kotlin |
 | `jvm-simd` | JVM SIMD with its scalar fallbacks |
-| `jvm-default` | The engine ordinary JVM calls use, the owned engine with SIMD enabled |
-| `jvm-default-no-simd` | The default engine without the Vector API module, which is portable Kotlin |
-| `native`, `native-default` | Portable and platform-default Kotlin/Native engines; the default owns no SIMD, so both are portable |
+| `jvm-owned` | The owned selection, which is the default: owned SIMD and scalar kernels under the measured cutoffs, with no host library |
+| `jvm-auto` | Automatic selection: the owned kernels plus the first compatible vendor above its cutoffs |
+| `jvm-auto-no-simd` | Automatic selection launched without the Vector API module, for tuning cutoffs without SIMD |
+| `native`, `native-auto` | The portable Kotlin/Native engine and Native automatic selection, which composes a host library |
 | `<vendor>`, `<vendor>-jvm` | Native and JVM vendor bindings; JVM timings include array transfers |
 
 Vendor names are `openblas`, `onemkl`, `aocl`, `armpl` and `accelerate`; choose those available on the host.
@@ -79,7 +80,7 @@ non-tiered C2 collects profiles differently from normal tiering.
 
 ## Per-commit status sweep
 
-`lab/recipes/status-sweep-jvm.json` runs `jvm-default`, `jvm-simd`, `accelerate-jvm` and
+`lab/recipes/status-sweep-jvm.json` runs `jvm-owned`, `jvm-auto`, `jvm-simd`, `accelerate-jvm` and
 `jvm-scalar` together for each workload on the frozen **status-v4** inventory:
 133 engine workloads. It covers the engine routine families and samples
 vector crossover neighbors, odd tails, rectangular and transposed products, upper triangles, right-side
@@ -92,12 +93,12 @@ Cartesian product or counting every public overload. [The v4 inventory](lab/case
 membership and intent; tests protect representative coverage and frozen identities. The lab parameter
 `sweep-profile=status-v4` selects the core, and `extended-v2` selects the broader inventory. A profile and a custom `cases` path are mutually exclusive. Status requests default to v4;
 profile names are carried into case parameters, regression suite attributes and measurement controls so a
-profile change establishes a fresh baseline. Timing controls remain fixed. Multi-engine rows use a separate `-engines-v1` regression suite and
-export `median_ns` for `jvm-default` plus `median_ns/<target>` for the other engines. Every metric retains
+profile change establishes a fresh baseline. Timing controls remain fixed. Multi-engine rows use a separate `-engines-v2` regression suite and
+export `median_ns` for `jvm-owned` plus `median_ns/<target>` for the other engines. Every metric retains
 its requested engine, measured provider and actual kernel; SIMD-arm measurements may reach scalar
 fallbacks. The exact Accelerate arm records unsupported operations as untimed gaps, including sparse
 operations and sum; those gaps never acquire portable timings. The optional five-engine recipe,
-`lab/recipes/status-sweep.json`, also covers portable and default Kotlin/Native. Every owned engine must support every workload; exact vendor gaps stay untimed.
+`lab/recipes/status-sweep.json`, also covers portable and automatic Kotlin/Native. Every owned engine must support every workload; exact vendor gaps stay untimed.
 
 The recipe matches the local Mac arm64 platform used by Klause's status sweep. It checks `main` every 120
 seconds, runs at priority 98 with four vCPUs (up to three single-thread cases), and requests an 1800-second
@@ -129,9 +130,10 @@ fixed baseline, including theme panels. The case table keeps absolute ns/op and 
 historical comparison separate. Paired confirmations compare their recorded neighboring revisions and vote independently
 for each exported engine metric; their status is kept distinct from fixed-baseline candidates.
 
-The regression charts deliberately show exact `jvm-simd` measurements. `jvm-default` is an automatic
-selection policy and cannot populate that line, even when some of its operations select SIMD. The case
-table shows independently measured JVM SIMD, Accelerate and portable results alongside JVM Default.
+The regression charts deliberately show exact `jvm-simd` measurements. `jvm-owned` and `jvm-auto` are
+selection policies and cannot populate that line, even when some of their operations select SIMD. Each policy
+arm is named by the selection it measures, so it keeps its meaning when the shared default changes. The case
+table shows independently measured JVM SIMD, Accelerate and portable results alongside both policies.
 Missing or unsupported exact-engine arms remain explicit gaps.
 
 Before changing the installed schedule, deploy coordinator support for `repeatOrder=pass`, repeated
@@ -154,8 +156,8 @@ lab schedule koblas-sweep main koblas-bench/lab/recipes/status-sweep-jvm.json 12
 working sets, additional vector crossovers, strided storage and matrix orientations. It is an opt-in capture;
 the recipes do not install schedules:
 
-- [Mac arm64](lab/recipes/sweep-extended-mac-arm64.json) compares `jvm-default`, `jvm-scalar` and `jvm-simd`.
-- [Linux x64](lab/recipes/sweep-extended-linux-x86_64.json) also compares `native` and `native-default`.
+- [Mac arm64](lab/recipes/sweep-extended-mac-arm64.json) compares `jvm-owned`, `jvm-auto`, `jvm-scalar` and `jvm-simd`.
+- [Linux x64](lab/recipes/sweep-extended-linux-x86_64.json) also compares `native` and `native-auto`.
 
 Each workload keeps every selected arm together on one compatible machine and worker attempt. Placement is
 automatic and may change between rows. These captures retain raw reports;
@@ -165,7 +167,7 @@ five samples, 200ms iterations, two JVM forks and three rotating rounds.
 For a local capture, use the inventory directly:
 
 ```bash
-koblas-bench/capture-report.sh --targets jvm-default,jvm-scalar,jvm-simd \
+koblas-bench/capture-report.sh --targets jvm-owned,jvm-auto,jvm-scalar,jvm-simd \
   --cases koblas-bench/lab/cases-sweep-extended-v2.txt \
   --rounds 3 --samples 5 --warmups 20 --target-ms 200 --forks 2 \
   --output koblas-bench/build/benchmarks/extended

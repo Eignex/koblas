@@ -68,7 +68,7 @@ class VendorArmTest {
         for (vendor in Vendor.entries) {
             assertEquals(vendor, automaticVendorFromMode("jvm-auto-${vendor.vendorName.lowercase()}-no-simd"))
         }
-        assertNull(automaticVendorFromMode("jvm-default-no-simd"))
+        assertNull(automaticVendorFromMode("jvm-auto-no-simd"))
         assertFailsWith<IllegalArgumentException> { automaticVendorFromMode("jvm-auto-openblas") }
         assertFailsWith<IllegalArgumentException> { automaticVendorFromMode("jvm-auto-unknown-no-simd") }
     }
@@ -150,6 +150,6 @@ class VendorArmTest {
         assertEquals(Vendor.OpenBlas, vendorFromMode("jvm-vendor-openblas"))
         assertNull(vendorFromMode("jvm-simd"))
         assertNull(vendorFromMode("native"))
-        assertNull(vendorFromMode("jvm-default"))
+        assertNull(vendorFromMode("jvm-owned"))
     }
 }

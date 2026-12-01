@@ -189,9 +189,9 @@ class RunnerTest {
             }
             val engine = BuiltinEngine("selected", host = source).asEngine()
 
-            val identity = engineIdentity("native-default", engine)
+            val identity = engineIdentity("native-auto", engine)
 
-            assertTrue(identity.startsWith("native-default/selected/"), identity)
+            assertTrue(identity.startsWith("native-auto/selected/"), identity)
             assertTrue("/oneMKL//mkl/mkl-version/threads=$label/" in identity, identity)
             assertEquals(1, Regex("/caps\\[onemkl:").findAll(identity).count())
             assertTrue(identity.contains("/caps[onemkl:Dot]"), identity)

@@ -151,7 +151,7 @@ class CaptureReportTest {
             """)
             val output = root.resolve("report")
             runProcess(listOf(captureShell(), File("capture-report.sh").absolutePath,
-                "--targets", "jvm-simd,jvm-scalar,jvm-default-no-simd,jvm-auto-openblas-no-simd",
+                "--targets", "jvm-simd,jvm-scalar,jvm-auto-no-simd,jvm-auto-openblas-no-simd",
                 "--libraries", "openblas", "--prepared",
                 "--retain-incomplete", "--smoke", "--rounds", "2", "--jvm-gc", "serial",
                 "--jvm-heap", "256m", "--output", output.toString()), mapOf(
@@ -162,11 +162,11 @@ class CaptureReportTest {
             val metadata = Files.readString(output.resolve("metadata.txt"))
             assertTrue(metadata.startsWith("status=complete\n"), metadata)
             assertTrue(metadata.contains(
-                "round_1_targets=jvm-simd,jvm-scalar,jvm-default-no-simd,jvm-auto-openblas-no-simd"), metadata)
+                "round_1_targets=jvm-simd,jvm-scalar,jvm-auto-no-simd,jvm-auto-openblas-no-simd"), metadata)
             assertTrue(metadata.contains(
-                "round_2_targets=jvm-scalar,jvm-default-no-simd,jvm-auto-openblas-no-simd,jvm-simd"), metadata)
+                "round_2_targets=jvm-scalar,jvm-auto-no-simd,jvm-auto-openblas-no-simd,jvm-simd"), metadata)
             for (round in 1..2) {
-                for (target in listOf("jvm-scalar", "jvm-simd", "jvm-default-no-simd", "jvm-auto-openblas-no-simd")) {
+                for (target in listOf("jvm-scalar", "jvm-simd", "jvm-auto-no-simd", "jvm-auto-openblas-no-simd")) {
                     assertTrue(Files.readString(output.resolve("pass-$round/metadata.txt")).contains(
                         "profile_cpu_model=runtime fixture"))
                     assertTrue(Files.readString(output.resolve("pass-$round/metadata.txt")).contains(

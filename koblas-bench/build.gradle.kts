@@ -165,8 +165,9 @@ val benchVendor = providers.gradleProperty("bench.vendor").orElse("onemkl")
 registerJvmBenchmark("jvmVendorBenchmark", "jvm-vendor-${benchVendor.get()}", vectorModule = false)
 registerJvmBenchmark("jvmAutoVendorNoSimdBenchmark", "jvm-auto-${benchVendor.get()}-no-simd", vectorModule = false)
 registerJvmBenchmark("jvmSimdBenchmark", "jvm-simd", vectorModule = true)
-registerJvmBenchmark("jvmDefaultBenchmark", "jvm-default", vectorModule = true)
-registerJvmBenchmark("jvmDefaultNoSimdBenchmark", "jvm-default-no-simd", vectorModule = false)
+registerJvmBenchmark("jvmOwnedBenchmark", "jvm-owned", vectorModule = true)
+registerJvmBenchmark("jvmAutoBenchmark", "jvm-auto", vectorModule = true)
+registerJvmBenchmark("jvmAutoNoSimdBenchmark", "jvm-auto-no-simd", vectorModule = false)
 registerJvmBenchmark("jvmScalarBenchmark", "jvm-scalar", vectorModule = false)
 
 val hostTarget = when {
@@ -228,9 +229,9 @@ registerNativeBenchmark("nativeBenchmark") {
     args(benchmarkArguments("native", jmh = false))
 }
 
-registerNativeBenchmark("nativeDefaultBenchmark") {
-    description = "Runs the shared cases through the engine this platform selects, which may compose a library."
-    args(benchmarkArguments("native-default", jmh = false))
+registerNativeBenchmark("nativeAutoBenchmark") {
+    description = "Runs the shared cases through automatic selection, which composes a host library when one loads."
+    args(benchmarkArguments("native-auto", jmh = false))
 }
 
 registerNativeBenchmark("nativeVendorBenchmark") {

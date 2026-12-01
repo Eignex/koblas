@@ -30,26 +30,34 @@ class PlatformJvmTest {
     }
 
     /**
-     * The default arm is the platform's own policy, which is what the generic entry points use, so naming it
-     * separately keeps a default-policy row from being read as a measurement of an exact arm.
+     * Policy arms name the selection they measure rather than following the shared default, so a row keeps
+     * its meaning when the default changes and is never read as a measurement of an exact arm.
      */
     @Test
-    fun `jvm default mode resolves the platform selection`() {
-        val (engine, identity) = resolveEngine("jvm-default")
+    fun `owned and automatic modes resolve their named selections`() {
+        if (KoblasEngine.simd == null) {
+            for (mode in listOf("jvm-owned", "jvm-auto")) assertFailsWith<IllegalStateException> { resolveEngine(mode) }
+            return
+        }
 
-        assertTrue(engine === koblas, "jvm-default resolved an engine other than the platform default")
-        assertTrue(identity.startsWith("jvm-default/"), identity)
+        val (owned, ownedIdentity) = resolveEngine("jvm-owned")
+        val (automatic, automaticIdentity) = resolveEngine("jvm-auto")
+
+        assertTrue(ownedIdentity.startsWith("jvm-owned/owned/"), ownedIdentity)
+        assertTrue(owned.providers.none { it.vendor != null }, "the owned arm loaded a host library")
+        assertTrue(automaticIdentity.startsWith("jvm-auto/${automatic.name}/"), automaticIdentity)
+        assertTrue(automatic.name.startsWith("auto-"), automatic.name)
     }
 
     @Test
-    fun `default without SIMD requires the module to be absent`() {
+    fun `automatic selection without SIMD requires the module to be absent`() {
         if (KoblasEngine.simd != null) {
-            assertFailsWith<IllegalStateException> { resolveEngine("jvm-default-no-simd") }
+            assertFailsWith<IllegalStateException> { resolveEngine("jvm-auto-no-simd") }
             assertFailsWith<IllegalStateException> { resolveEngine("jvm-auto-openblas-no-simd") }
         } else {
-            val (engine, identity) = resolveEngine("jvm-default-no-simd")
-            assertTrue(engine === koblas)
-            assertTrue(identity.startsWith("jvm-default-no-simd/"), identity)
+            val (engine, identity) = resolveEngine("jvm-auto-no-simd")
+            assertTrue(engine.providers.none { it.id == "jvm-simd" }, identity)
+            assertTrue(identity.startsWith("jvm-auto-no-simd/"), identity)
         }
     }
 

@@ -10,14 +10,14 @@ class StatusTimingTest {
     @Test fun `status timings retain requested engines independently of scalar fallbacks`() {
         val case = Cases.parse("dot+64+uniform").single()
 
-        for (engine in listOf("jvm-default", "jvm-scalar", "jvm-simd", "native", "native-default")) {
+        for (engine in listOf("jvm-owned", "jvm-scalar", "jvm-simd", "native", "native-auto")) {
             val timing = readStatusTiming(engine, case, 3, csv())
 
             assertEquals(engine, timing.engine)
             assertEquals(12.5, timing.nanos)
             assertEquals("scalar", timing.provider)
             assertEquals("scalar/dot", timing.kernel)
-            assertEquals(if (engine == "jvm-default") "median_ns" else "median_ns/$engine", timing.metric)
+            assertEquals(if (engine == "jvm-owned") "median_ns" else "median_ns/$engine", timing.metric)
         }
     }
 
@@ -25,7 +25,7 @@ class StatusTimingTest {
         val case = Cases.parse("dot+64+uniform").single()
         for (text in listOf(csv(value = "NaN"), csv(value = "0"), csv(samples = 2), csv(forks = 2),
             csv(provider = ""), csv(case = "dot+32+uniform"), csv() + csv().substringAfter('\n'))) {
-            assertFailsWith<IllegalArgumentException> { readStatusTiming("jvm-default", case, 3, text) }
+            assertFailsWith<IllegalArgumentException> { readStatusTiming("jvm-owned", case, 3, text) }
         }
     }
 
@@ -44,8 +44,8 @@ class StatusTimingTest {
         val case = Cases.parse("dot+64+uniform").single()
         val unsupported = csv(value = "", status = "unsupported", samples = 0, forks = 0)
 
-        for (engine in listOf("jvm-default", "jvm-default-no-simd", "jvm-scalar", "jvm-simd", "native",
-            "native-default")) {
+        for (engine in listOf("jvm-owned", "jvm-auto-no-simd", "jvm-scalar", "jvm-simd", "native",
+            "native-auto")) {
             assertFailsWith<IllegalArgumentException> { readStatusTiming(engine, case, 3, unsupported) }
         }
     }
