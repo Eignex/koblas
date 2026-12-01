@@ -11,10 +11,10 @@ import java.lang.invoke.MethodHandle
 /**
  * A vendor BLAS reached through `java.lang.foreign`.
  *
- * Handles are bound once at construction. Each call opens a confined arena, copies its operands in, makes one
- * non-critical downcall, copies its outputs back, and closes the arena on the way out including on an
- * exception. Nothing is cached between calls and no segment escapes one, so instances are safe to share and
- * concurrent calls on one instance do not interfere.
+ * Each handle is bound on the first call of its operation. Each call opens a confined arena, copies its
+ * operands in, makes one non-critical downcall, copies its outputs back, and closes the arena on the way out
+ * including on an exception. No operand is cached between calls and no segment escapes one, so instances are
+ * safe to share and concurrent calls on one instance do not interfere.
  */
 internal class JvmVendorBlas(private val library: JvmVendorLibrary) : HostBlas {
     override val name: String get() = vendor.vendorName.lowercase()
@@ -25,21 +25,33 @@ internal class JvmVendorBlas(private val library: JvmVendorLibrary) : HostBlas {
     override val version: String get() = library.version
     override val threadEvidence: ThreadEvidence get() = library.threadEvidence
 
-    /** Bound by [EngineImplementation.ordinal], null where the library does not export the entry point. */
-    private val handles: Array<MethodHandle?> = Array(EngineImplementation.entries.size) {
-        val operation = EngineImplementation.entries[it]
-        descriptorFor(operation)?.let { descriptor -> library.handleOrNull(operation.entryPoint, descriptor) }
-    }
-
+    /**
+     * Operations with a foreign shape whose entry point the library exports. Resolving a symbol is a table
+     * lookup, while binding a downcall generates classes for each new shape, so binding waits for first use.
+     */
     override val implementations: Set<EngineImplementation> =
-        EngineImplementation.entries.filterTo(LinkedHashSet()) { handles[it.ordinal] != null }
+        EngineImplementation.entries.filterTo(LinkedHashSet()) {
+            descriptorFor(it) != null && library.exports(it.entryPoint)
+        }
+
+    /**
+     * Bound on first use by [EngineImplementation.ordinal]. Concurrent first calls may each bind a handle and
+     * either may be kept; a handle is immutable, so a racing read sees a complete one or null.
+     */
+    private val handles: Array<MethodHandle?> = arrayOfNulls(EngineImplementation.entries.size)
 
     private fun handle(operation: EngineImplementation): MethodHandle {
-        val exported = handles[operation.ordinal] ?: throw UnsupportedOperationException(
-            "${operation.entryPoint} is not exported by ${vendor.vendorName}",
-        )
+        val exported = handles[operation.ordinal] ?: bind(operation)
         library.holdCallingThread()
         return exported
+    }
+
+    private fun bind(operation: EngineImplementation): MethodHandle {
+        val descriptor = descriptorFor(operation)?.takeIf { operation in implementations }
+            ?: throw UnsupportedOperationException("${operation.entryPoint} is not exported by ${vendor.vendorName}")
+        return checkNotNull(library.handleOrNull(operation.entryPoint, descriptor)).also {
+            handles[operation.ordinal] = it
+        }
     }
 
     // Level 1 bindings stage foreign memory while keeping arithmetic in this library.

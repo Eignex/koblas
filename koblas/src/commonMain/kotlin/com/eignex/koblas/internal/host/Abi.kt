@@ -25,12 +25,20 @@ internal enum class ThreadControl(
      * [permitsAbsentControl] also excludes candidates declared to be parallel builds.
      */
     val absenceMeansSerial: Boolean = false,
+    /**
+     * A variable set to one before the library is loaded, where loading alone starts worker threads.
+     *
+     * The setter still fixes the count afterwards and the getter still confirms it; the variable only keeps a
+     * pool from being started that the setter would leave idle. Pthreads builds of OpenBLAS start one worker
+     * per core from their load constructor, and those workers spin while the process is still starting up.
+     */
+    val loadVariable: String? = null,
 ) {
     /** oneMKL, which additionally takes the sequential layer and has dynamic expansion switched off. */
     Mkl("MKL_Set_Num_Threads", "MKL_Get_Max_Threads"),
 
-    /** OpenBLAS. */
-    OpenBlas("openblas_set_num_threads", "openblas_get_num_threads"),
+    /** OpenBLAS, whose pool size is read once when the library is loaded. */
+    OpenBlas("openblas_set_num_threads", "openblas_get_num_threads", loadVariable = "OPENBLAS_NUM_THREADS"),
 
     /** AOCL, whose BLAS is BLIS. */
     Blis("bli_thread_set_num_threads", "bli_thread_get_num_threads"),
