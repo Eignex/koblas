@@ -148,7 +148,7 @@ class KoblasConfigurationTest {
 
     @Test
     fun `launch and programmatic selections have equivalent coverage`() {
-        val names = listOf("scalar", "simd", "auto", "invalid", " ") + Vendor.entries.map { it.vendorName }
+        val names = listOf("scalar", "simd", "owned", "auto", "invalid", " ") + Vendor.entries.map { it.vendorName }
         for (name in names) {
             isolated(name) { loader ->
                 val selection = runCatching { KoblasEngine.select(name) }
@@ -175,7 +175,7 @@ class KoblasConfigurationTest {
 
     @Test
     fun `environment selection uses the same programmatic resolver`() = isolated(null) { loader ->
-        val selected = KoblasEngine.select(System.getenv("KOBLAS_ENGINE") ?: "auto")
+        val selected = KoblasEngine.select(System.getenv("KOBLAS_ENGINE") ?: "owned")
 
         assertEquivalent(selected, defaultEngine(loader))
     }

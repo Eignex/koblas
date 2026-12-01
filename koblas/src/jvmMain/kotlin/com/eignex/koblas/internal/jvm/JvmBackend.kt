@@ -11,6 +11,8 @@ internal object JvmBackend {
 
     val default: KernelProvider get() = ScalarEngine
 
+    val owned: KernelProvider get() = ScalarEngine
+
     @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant") // Matches the desktop selection entry point.
     fun open(vendor: Vendor): KernelProvider? = null
 }

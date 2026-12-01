@@ -12,9 +12,24 @@ import kotlin.test.assertSame
 
 class EngineSelectionTest {
     @Test
-    fun `absent and automatic settings use platform selection`() {
-        for (setting in listOf(null, "auto", " AUTO ")) {
-            val engine = engineFromSetting(setting, automatic = { ScalarEngine })
+    fun `absent and owned settings select owned kernels without host lookup`() {
+        val supplied = BuiltinEngine("owned")
+        for (setting in listOf(null, "owned", " OWNED ")) {
+            val engine = engineFromSetting(
+                setting,
+                automatic = { error("Unexpected automatic selection") },
+                owned = { supplied },
+                openVendor = { error("Unexpected vendor selection") },
+            )
+
+            assertSame(supplied, engine, setting)
+        }
+    }
+
+    @Test
+    fun `automatic setting uses platform selection`() {
+        for (setting in listOf("auto", " AUTO ")) {
+            val engine = engineFromSetting(setting, automatic = { ScalarEngine }, owned = { error("Unexpected owned") })
 
             assertSame(ScalarEngine, engine)
         }

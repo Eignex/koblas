@@ -80,7 +80,7 @@ class SimdVectorKernelsTest {
     fun `the standard index search observes its configured crossover`() {
         if (!simdAvailable) return skipped()
         val tuning = EngineTuning(EngineRuntime.Jvm, hostPlatform(), null)
-        val tuned = standardEngine(EngineRuntime.Jvm, nativeAccess = false)
+        val tuned = standardEngine(EngineRuntime.Jvm, vendorLookup = false)
         val minimum = tuning.simdMinimum(EngineImplementation.Iamax)
 
         assertEquals(ScalarEngine.name, tuned.implementationFor(EngineImplementation.Iamax, minimum - 1))

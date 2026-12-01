@@ -27,9 +27,9 @@ lengths, strided fallbacks and an unchanged dot-product control.
 |---|---|
 | `jvm-scalar` | Portable Kotlin |
 | `jvm-simd` | JVM SIMD with its scalar fallbacks |
-| `jvm-default` | The engine ordinary JVM calls use, with SIMD enabled |
-| `jvm-default-no-simd` | The default engine without the Vector API module; vendor access stays enabled |
-| `native`, `native-default` | Portable and platform-default Kotlin/Native engines |
+| `jvm-default` | The engine ordinary JVM calls use, the owned engine with SIMD enabled |
+| `jvm-default-no-simd` | The default engine without the Vector API module, which is portable Kotlin |
+| `native`, `native-default` | Portable and platform-default Kotlin/Native engines; the default owns no SIMD, so both are portable |
 | `<vendor>`, `<vendor>-jvm` | Native and JVM vendor bindings; JVM timings include array transfers |
 
 Vendor names are `openblas`, `onemkl`, `aocl`, `armpl` and `accelerate`; choose those available on the host.

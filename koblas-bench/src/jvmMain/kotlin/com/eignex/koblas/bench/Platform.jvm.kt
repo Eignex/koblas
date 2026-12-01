@@ -35,7 +35,7 @@ internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
             }
             val selected =
                 standardEngine(EngineRuntime.Jvm,
-                    nativeAccess = KoblasEngine::class.java.module.isNativeAccessEnabled, owned = null) { candidate ->
+                    vendorLookup = KoblasEngine::class.java.module.isNativeAccessEnabled, owned = null) { candidate ->
                     host.kernels.takeIf { candidate == vendor }
                 }
             check(selected.providers.any { it.vendor == vendor }) { "Requested vendor is incompatible with this host" }

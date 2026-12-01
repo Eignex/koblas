@@ -13,11 +13,12 @@ import com.eignex.koblas.internal.storage.dense.*
 /**
  * Dense and sparse BLAS through one immutable engine.
  *
- * BLAS routines are typed members. The portable engine runs the shared schedule over its own kernels; a
- * built-in engine such as [koblas] uses one optional host library above its cutoffs and otherwise runs the
- * same schedule over its owned kernels; a named vendor engine from [KoblasEngine.vendor] uses portable
- * coverage for routines its library does not export. [KoblasEngine.exactVendor] exposes only the vendor
- * for comparisons. [koblas] selects its platform default unless startup configuration overrides it.
+ * BLAS routines are typed members. The portable engine runs the shared schedule over its own kernels; the
+ * default [koblas] engine routes between owned kernels by measured cutoffs; an automatic engine also uses one
+ * optional host library above its cutoffs and otherwise runs the same schedule over its owned kernels; a
+ * named vendor engine from [KoblasEngine.vendor] uses portable coverage for routines its library does not
+ * export. [KoblasEngine.exactVendor] exposes only the vendor for comparisons. [koblas] selects the owned
+ * engine unless startup configuration overrides it.
  *
  * Operands are typed containers; dense views retain their offsets and strides. Routines validate logical
  * dimensions and preserve BLAS no-read rules. Copies, AXPY and matrix operations stage destructive aliases,
@@ -31,7 +32,9 @@ public interface KoblasEngine {
     public companion object {
         /**
          * Selects the same engine as the `koblas.engine` property or `KOBLAS_ENGINE` environment setting.
-         * Accepts auto, scalar, simd or a [Vendor.vendorName], ignoring case and surrounding whitespace.
+         * Accepts owned, auto, scalar, simd or a [Vendor.vendorName], ignoring case and surrounding whitespace.
+         * Owned is the default: the owned kernels under the platform's measured cutoffs, without a host
+         * library. Auto adds the first available compatible vendor above its cutoffs.
          * Assign the result to [koblas] during ordered startup to configure convenience operations.
          *
          * @throws IllegalArgumentException for an unknown name.
@@ -548,7 +551,8 @@ public interface KoblasEngine {
 /**
  * The shared BLAS engine used by convenience operations and libraries using this Koblas instance.
  *
- * Initialized from `koblas.engine` on JVM, then `KOBLAS_ENGINE`, or automatic platform selection.
+ * Initialized from `koblas.engine` on JVM, then `KOBLAS_ENGINE`, or else the owned kernels under the
+ * platform's measured cutoffs. A host library is looked up only when a setting names one or asks for `auto`.
  * Applications may assign an engine during startup, before libraries use Koblas or concurrent work begins.
  * Callers own startup order and safe publication; reads and writes are unsynchronized.
  *
