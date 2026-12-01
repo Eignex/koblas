@@ -463,30 +463,36 @@ class KoblasEngineTest {
     }.asEngine()
 
     @Test
-    fun `the default level one kernels agree with the scalar loops`() = assertLevel1KernelsAgreeWithReference(koblas)
+    fun `the owned and automatic level one kernels agree with the scalar loops`() =
+        selectableDefaults.forEach(::assertLevel1KernelsAgreeWithReference)
 
     @Test
-    fun `the default scaling agrees with the reference across windows`() = assertScaleAgreesWithReference(koblas)
+    fun `the owned and automatic scaling agrees with the reference across windows`() =
+        selectableDefaults.forEach(::assertScaleAgreesWithReference)
 
     @Test
-    fun `the default reductions agree with the scalar loops`() = assertReductionsAgreeWithReference(koblas)
+    fun `the owned and automatic reductions agree with the scalar loops`() =
+        selectableDefaults.forEach(::assertReductionsAgreeWithReference)
 
     @Test
-    fun `the default norm agrees with the scalar oracle at extreme magnitudes`() =
-        assertNormExtremesAgreeWithReference(koblas)
+    fun `the owned and automatic norm agrees with the scalar oracle at extreme magnitudes`() =
+        selectableDefaults.forEach(::assertNormExtremesAgreeWithReference)
 
     @Test
-    fun `the default norm agrees with the scalar oracle across offsets and lengths`() =
-        assertNormWindowsAgreeWithReference(koblas)
+    fun `the owned and automatic norm agrees with the scalar oracle across offsets and lengths`() =
+        selectableDefaults.forEach(::assertNormWindowsAgreeWithReference)
 
     @Test
-    fun `the default iamax honours its contract`() = assertIamaxHonoursItsContract(koblas)
+    fun `the owned and automatic iamax honours its contract`() =
+        selectableDefaults.forEach(::assertIamaxHonoursItsContract)
 
     @Test
-    fun `the default swap agrees with the scalar loop`() = assertSwapAgreesWithReference(koblas)
+    fun `the owned and automatic swap agrees with the scalar loop`() =
+        selectableDefaults.forEach(::assertSwapAgreesWithReference)
 
     @Test
-    fun `the default rot kernel agrees with the portable one`() = assertRotKernelAgreesWithReference(koblas)
+    fun `the owned and automatic rot kernel agrees with the portable one`() =
+        selectableDefaults.forEach(::assertRotKernelAgreesWithReference)
 
     // The KoblasEngine.axpy contract: a zero alpha returns without evaluating the products, so infinity
     // times zero never reaches the destination.
@@ -528,8 +534,8 @@ class KoblasEngineTest {
     /** Equal runs are staged before the vendor call, without changing arithmetic providers. */
     @Test
     fun `an aliased rotation stays on the selected vendor`() {
-        val arm = koblas.implementationFor(EngineImplementation.Rot, LONG_COLUMN)
-        if (koblas.providers.none { it.vendor != null && it.name == arm }) {
+        val arm = automatic.implementationFor(EngineImplementation.Rot, LONG_COLUMN)
+        if (automatic.providers.none { it.vendor != null && it.name == arm }) {
             println("SKIPPED: no measured host profile routes rotation to a binding on this host")
             return
         }
@@ -537,9 +543,9 @@ class KoblasEngineTest {
         val expected = values.copyOf()
         KoblasEngine.scalar.kernels.vectorKernels.rot(expected, 0, expected, 0, LONG_COLUMN, 0.75, -0.25)
 
-        koblas.kernels.vectorKernels.rot(values, 0, values, 0, LONG_COLUMN, 0.75, -0.25)
+        automatic.kernels.vectorKernels.rot(values, 0, values, 0, LONG_COLUMN, 0.75, -0.25)
 
-        assertEquals(arm, koblas.implementationFor(EngineImplementation.Rot, LONG_COLUMN))
+        assertEquals(arm, automatic.implementationFor(EngineImplementation.Rot, LONG_COLUMN))
         assertClose(expected, values, "aliased vendor rotation")
     }
 
@@ -549,5 +555,11 @@ class KoblasEngineTest {
 
         /** Past the Native Level 1 crossover, so a contiguous rotation could reach the library. */
         const val LONG_COLUMN = 256
+
+        /** Opened once, since each selection looks up and admits a host library again. */
+        val automatic: KoblasEngine = KoblasEngine.select("auto")
+
+        /** The default and the vendor-composing selection, which share owned kernels below every cutoff. */
+        val selectableDefaults: List<KoblasEngine> = listOf(koblas, automatic)
     }
 }

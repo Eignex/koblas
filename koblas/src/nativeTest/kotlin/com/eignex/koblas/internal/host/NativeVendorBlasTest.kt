@@ -31,14 +31,14 @@ import kotlin.test.assertTrue
 class NativeVendorBlasTest {
     private class Task(val a: DenseMatrix, val b: DenseMatrix, val beta: Double)
 
-    /** Whether a product of these extents is one the default hands to a library, asserted not assumed. */
+    /** Whether a product of these extents is one the automatic engine hands to a library, asserted not assumed. */
     private fun assertHostEligible(rows: Int, columns: Int, depth: Int, what: String) {
-        if (koblas.providers.none { it.vendor != null }) {
+        if (automatic.providers.none { it.vendor != null }) {
             println(
                 "SKIPPED: no host binding; $what exercised portable scheduling",
             )
         } else {
-            assertTrue(koblas.wholeCallFor(EngineImplementation.Gemm, rows, columns, depth)?.vendor != null, what)
+            assertTrue(automatic.wholeCallFor(EngineImplementation.Gemm, rows, columns, depth)?.vendor != null, what)
         }
     }
 
@@ -63,7 +63,7 @@ class NativeVendorBlasTest {
                 val workspace = Scratch()
                 repeat(REPEATS) {
                     destination.values.fill(1.0)
-                    koblas.gemm(1.0, task.a, false, task.b, false, task.beta, destination, scratch = workspace)
+                    automatic.gemm(1.0, task.a, false, task.b, false, task.beta, destination, scratch = workspace)
                 }
                 task.beta to destination.values
             }
@@ -99,7 +99,7 @@ class NativeVendorBlasTest {
                 var last = DoubleArray(0)
                 repeat(REPEATS) {
                     val shared = operand.copyOf()
-                    koblas.gemm(1.0, shared, false, shared, false, 0.0, shared, scratch = workspace)
+                    automatic.gemm(1.0, shared, false, shared, false, 0.0, shared, scratch = workspace)
                     last = shared.values
                 }
                 last
@@ -114,8 +114,8 @@ class NativeVendorBlasTest {
 
     /** The library the cases above reached reports one compute thread, or exports no way to be asked. */
     @Test
-    fun `the composed default runs on a library held to one compute thread`() {
-        val vendors = koblas.providers.filter { it.vendor != null }
+    fun `the automatic engine runs on a library held to one compute thread`() {
+        val vendors = automatic.providers.filter { it.vendor != null }
         if (vendors.isEmpty()) return println("SKIPPED: no host binding; thread configuration was not verified")
         for (vendor in vendors) {
             assertEquals(
@@ -136,7 +136,7 @@ class NativeVendorBlasTest {
      */
     @Test
     fun `a library binding refuses a level one window outside its array`() {
-        val vendor = koblas.providers.firstOrNull { it.vendor != null }
+        val vendor = automatic.providers.firstOrNull { it.vendor != null }
             ?: return println("SKIPPED: no host binding; level one windows were not checked")
         for ((offset, stride) in listOf(1 to 1, 1 to -2)) {
             val inside = DoubleArray(3)
@@ -161,11 +161,14 @@ class NativeVendorBlasTest {
         const val WORKERS = 8
         const val REPEATS = 50
 
-        /** With [DEPTH], past the policy's size, so the product below is one the default hands over. */
+        /** With [DEPTH], past the policy's size, so the product below is one the automatic engine hands over. */
         const val ORDER = 24
         const val DEPTH = 16
 
         /** Loose enough for the library's own accumulation order. */
         const val TOLERANCE = 1e-9
+
+        /** The selection that composes a host library; the default engine never looks one up. */
+        val automatic: KoblasEngine = KoblasEngine.select("auto")
     }
 }

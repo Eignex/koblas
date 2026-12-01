@@ -14,5 +14,7 @@ internal object JvmBackend {
     val default: KernelProvider get() =
         standardEngine(EngineRuntime.Jvm, JvmBackend::class.java.module.isNativeAccessEnabled)
 
+    val owned: KernelProvider get() = standardEngine(EngineRuntime.Jvm, vendorLookup = false)
+
     fun open(vendor: Vendor): KernelProvider? = JvmVendorLibrary.open(vendor)?.let(::JvmVendorBlas)
 }

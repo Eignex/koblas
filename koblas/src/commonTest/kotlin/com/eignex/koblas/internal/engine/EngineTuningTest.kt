@@ -59,11 +59,28 @@ class EngineTuningTest {
 
     @Test
     fun `native access denied never opens a host library`() {
-        val engine = standardEngine(EngineRuntime.Jvm, nativeAccess = false, owned = null) {
+        val engine = standardEngine(EngineRuntime.Jvm, vendorLookup = false, owned = null) {
             error("Unexpected host lookup")
         }
 
         assertSame(ScalarEngine, engine)
+    }
+
+    @Test
+    fun `owned selection keeps measured cutoffs without opening a host library`() {
+        val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64, cpuClass = CpuClass.Avx2)
+        val vectors = provider(Vendor.OpenBlas, setOf(Dot, Axpy))
+        val owned = BuiltinEngine("simd", KernelSet(vectors = vectors))
+
+        val engine = standardEngine(EngineRuntime.Jvm, vendorLookup = false, host = platform, owned = owned) {
+            error("Unexpected host lookup")
+        } as BuiltinEngine
+
+        assertEquals("owned", engine.name)
+        assertNull(engine.host)
+        assertSame(vectors, engine.vectorProvider(Dot, 256, true))
+        assertSame(ScalarEngine, engine.vectorProvider(Dot, 8, true))
+        assertSame(ScalarEngine, engine.vectorProvider(Axpy, 256, true))
     }
 
     @Test

@@ -1,7 +1,9 @@
 # Engine selection
 
-Koblas initializes a shared engine from launch settings or automatic platform selection. Libraries and
-convenience operations use it through `koblas`. Most applications need no setup.
+Koblas initializes a shared engine from launch settings, or else the owned engine. Libraries and
+convenience operations use it through `koblas`. Most applications need no setup. The owned engine routes
+between owned SIMD and scalar kernels by measured cutoffs and never looks up a host library, so a vendor
+is loaded only when a launch setting or an explicit engine asks for one.
 
 ## Override at startup
 
@@ -22,7 +24,8 @@ Java applications can call `Koblas.setDefault(KoblasEngine.getScalar())`.
 
 | Name | Selection |
 |---|---|
-| `auto` | Platform tuning with available acceleration and portable fallback. This is the default. |
+| `owned` | Owned SIMD and scalar kernels under platform tuning, without host library lookup. This is the default. |
+| `auto` | Platform tuning that also uses the first available compatible vendor above its cutoffs. |
 | `scalar` | Portable Kotlin, without SIMD or host library lookup. |
 | `simd` | Owned JVM Vector API kernels with portable fallbacks. Requires JDK 25+ and the Vector API module. |
 | `accelerate`, `onemkl`, `openblas`, `aocl`, `armpl` | The named vendor, with portable coverage for operations it does not export. |
@@ -45,12 +48,13 @@ On JDK 25+, enable SIMD and native calls with:
 --enable-native-access=ALL-UNNAMED
 ```
 
-On the module path, use `--enable-native-access=com.eignex.koblas` instead.
+On the module path, use `--enable-native-access=com.eignex.koblas` instead. The default owned engine needs
+only the Vector API module; native access matters for `auto` and named vendors.
 Vendor calls need compatible LP64 libraries with 32-bit BLAS indices, discoverable by the system loader.
 Windows DLLs and their dependencies need an absolute directory on PATH. Linux oneMKL is also searched
 under `~/intel/oneapi/mkl/latest` and `/opt/intel/oneapi/mkl/latest`.
 
-Automatic selection tries compatible host libraries in platform order and keeps the first available vendor.
+With `auto`, selection tries compatible host libraries in platform order and keeps the first available vendor.
 That library handles calls above internal measured cutoffs or documented estimates; other calls and missing
 exports use the owned SIMD/scalar kernels. The cutoffs account for whether JVM SIMD is available.
 Without it, x64 OpenBLAS handles contiguous `asum` reductions from 4,096 through 65,536
