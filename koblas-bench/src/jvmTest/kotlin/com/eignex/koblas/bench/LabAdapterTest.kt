@@ -101,7 +101,7 @@ class LabAdapterTest {
     }
 
     @Test fun `owned captures need no vendor and windows keeps compatible library architectures`() {
-        val owned = KoblasLabSuite.plan(BenchRequest(mapOf("targets" to "jvm-scalar,jvm-simd,jvm-default-no-simd")))
+        val owned = KoblasLabSuite.plan(BenchRequest(mapOf("targets" to "jvm-scalar,jvm-simd,jvm-auto-no-simd")))
         assertTrue(owned.all {
             it.inputs.none { input -> input.role == "vendor" } &&
                 "nativeExecutable" !in it.attributes
@@ -223,7 +223,7 @@ class LabAdapterTest {
                 done
                 mkdir "${'$'}output"
                 row=${'$'}(cat "${'$'}cases")
-                for target in jvm-default jvm-scalar jvm-simd; do
+                for target in jvm-owned jvm-scalar jvm-simd; do
                   printf '%s\n' '$CSV_HEADER' > "${'$'}output/${'$'}target.csv"
                   printf '%s,ok,direct,arithmetic,scalar/dot,scalar,key,3,1,12.5,12.5,12.5\n' "${'$'}row" >> "${'$'}output/${'$'}target.csv"
                 done
@@ -231,7 +231,7 @@ class LabAdapterTest {
             """.trimIndent() + "\n")
             val case = KoblasLabSuite.plan(BenchRequest(mapOf("status-sweep" to "true", "samples" to "3",
                 "warmups" to "3", "target-ms" to "100", "forks" to "1", "rounds" to "1",
-                "targets" to "jvm-default,jvm-scalar,jvm-simd"))).first()
+                "targets" to "jvm-owned,jvm-scalar,jvm-simd"))).first()
 
             val result = KoblasLabSuite.run(case, BenchContext(root.resolve("out"), worktree = repository))
 

@@ -36,8 +36,7 @@ internal object KoblasLabSuite : BenchSuite {
     private val parameters = setOf("vendor", "arch", "platform", "operation", "cases", "samples", "warmups",
         "target-ms", "forks", "rounds", "case-timeout", "targets", "arm-order", "profile-gc", "profile-compilation",
         "jvm-options", "smoke", "status-sweep", "sweep-profile")
-    private val owned =
-        setOf("jvm-scalar", "jvm-simd", "jvm-default", "jvm-default-no-simd", "native", "native-default")
+    private val engineArms = JVM_ENGINE_MODES + NATIVE_ENGINE_MODES
 
     override fun describe() = BenchDescriptor("koblas-bench", "Prepared paired JVM and Native workloads")
 
@@ -53,11 +52,11 @@ internal object KoblasLabSuite : BenchSuite {
         require(vendor != Vendor.ArmPl || arch == "arm64")
         val targets =
             p["targets"]
-                ?: if (p["status-sweep"] == "true") "jvm-default" else if (vendor == null) "jvm-scalar,jvm-simd"
+                ?: if (p["status-sweep"] == "true") "jvm-owned" else if (vendor == null) "jvm-scalar,jvm-simd"
                 else "jvm-scalar,jvm-simd,${vendor.vendorName.lowercase()}-jvm,${vendor.vendorName.lowercase()}"
         val selected = targets.split(',')
         require(selected.distinct().size == selected.size && selected.all {
-            it in owned || it.removeSuffix("-jvm") == p["vendor"] ||
+            it in engineArms || it.removeSuffix("-jvm") == p["vendor"] ||
                 automaticVendorFromMode(it)?.let { vendor -> vendor.vendorName.lowercase() == p["vendor"] } == true ||
                 (vendor == Vendor.OneMkl && it.removeSuffix("-jvm") == "openblas")
         }) { "Invalid capture targets" }
@@ -96,7 +95,7 @@ internal object KoblasLabSuite : BenchSuite {
                     requiredTags = setOf("platform:$platform", "arch:$arch")), inputs = inputs,
                 attributes = (if (sweep) mapOf("regressionPolicy" to "metric-v1", "regressionMetric" to "median_ns",
                     "regressionThreshold" to "0.15", "suite" to "koblas-$profile" +
-                        (if (selected.size > 1) "-engines-v1" else "")) +
+                        (if (selected.size > 1) "-engines-v2" else "")) +
                     (if (selected.size > 1)
                         mapOf("regressionMetrics" to selected.joinToString(",", transform = ::statusMetric))
                     else emptyMap()) else emptyMap()) +
@@ -237,8 +236,8 @@ internal object KoblasLabSuite : BenchSuite {
             require(p["vendor"] == null || p["targets"]?.split(',')?.contains("accelerate-jvm") == true)
             p["targets"]?.split(',')?.let { targets ->
                 require(
-                    "jvm-default" in targets &&
-                        targets.all { it in owned || (it == "accelerate-jvm" && p["vendor"] == "accelerate") })
+                    "jvm-owned" in targets &&
+                        targets.all { it in engineArms || (it == "accelerate-jvm" && p["vendor"] == "accelerate") })
             }
             require(p["samples"] == "3" && p["warmups"] == "3" && p["target-ms"] == "100" &&
                 p["forks"] == "1" && p["rounds"] == "1" && p["smoke"] != "true" && p["profile-gc"] != "true" &&

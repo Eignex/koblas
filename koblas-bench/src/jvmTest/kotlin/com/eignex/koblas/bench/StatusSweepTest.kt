@@ -106,7 +106,7 @@ class StatusSweepTest {
         val cases = KoblasLabSuite.plan(BenchRequest(parameters))
 
         for (case in cases) {
-            assertEquals("jvm-default", case.parameters["targets"])
+            assertEquals("jvm-owned", case.parameters["targets"])
             assertEquals("status-v4", case.parameters["sweep-profile"])
             assertEquals("metric-v1", case.attributes["regressionPolicy"])
             assertEquals("koblas-status-v4", case.attributes["suite"])
@@ -116,8 +116,8 @@ class StatusSweepTest {
     }
 
     @Test fun `extended comparisons keep all requested arms on each workload`() {
-        for ((platform, arch, targets) in listOf(Triple("mac", "arm64", "jvm-default,jvm-scalar,jvm-simd"),
-            Triple("linux", "x86_64", "jvm-default,jvm-scalar,jvm-simd,native,native-default"))) {
+        for ((platform, arch, targets) in listOf(Triple("mac", "arm64", "jvm-owned,jvm-scalar,jvm-simd"),
+            Triple("linux", "x86_64", "jvm-owned,jvm-scalar,jvm-simd,native,native-auto"))) {
             val cases = KoblasLabSuite.plan(BenchRequest(mapOf("sweep-profile" to "extended-v2",
                 "platform" to platform, "arch" to arch, "targets" to targets)))
 
@@ -130,7 +130,7 @@ class StatusSweepTest {
     }
 
     @Test fun `engine sweep keeps all engines in the workload and prepares the native executable`() {
-        val targets = "jvm-default,jvm-scalar,jvm-simd,native,native-default"
+        val targets = "jvm-owned,jvm-scalar,jvm-simd,native,native-auto"
 
         val cases = KoblasLabSuite.plan(BenchRequest(parameters + mapOf("targets" to targets,
             "platform" to "mac", "arch" to "arm64")))
@@ -138,15 +138,15 @@ class StatusSweepTest {
         assertEquals(133, cases.size)
         for (case in cases) {
             assertEquals(targets, case.parameters["targets"])
-            assertEquals("median_ns,median_ns/jvm-scalar,median_ns/jvm-simd,median_ns/native,median_ns/native-default",
+            assertEquals("median_ns,median_ns/jvm-scalar,median_ns/jvm-simd,median_ns/native,median_ns/native-auto",
                 case.attributes["regressionMetrics"])
-            assertEquals("koblas-status-v4-engines-v1", case.attributes["suite"])
+            assertEquals("koblas-status-v4-engines-v2", case.attributes["suite"])
             assertTrue(case.attributes.getValue("nativeExecutable").contains("macosArm64"))
         }
     }
 
     @Test fun `JVM comparison sweep rotates exact arms while keeping one paired workload row`() {
-        val targets = listOf("jvm-default", "jvm-simd", "accelerate-jvm", "jvm-scalar")
+        val targets = listOf("jvm-owned", "jvm-simd", "accelerate-jvm", "jvm-scalar")
 
         val cases = KoblasLabSuite.plan(BenchRequest(parameters + mapOf("targets" to targets.joinToString(","),
             "vendor" to "accelerate", "platform" to "mac", "arch" to "arm64", "arm-order" to "rotate")))

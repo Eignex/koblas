@@ -16,7 +16,7 @@
         "sweep-profile": "extended-v2",
         "platform": "linux",
         "arch": "x86_64",
-        "targets": "jvm-default,jvm-scalar,jvm-simd,native,native-default",
+        "targets": "jvm-owned,jvm-auto,jvm-scalar,jvm-simd,native,native-auto",
         "samples": "5",
         "warmups": "20",
         "target-ms": "200",

@@ -5,7 +5,7 @@ internal data class StatusTiming(val engine: String, val nanos: Double?, val pro
     val metric: String get() = statusMetric(engine)
 }
 
-internal fun statusMetric(engine: String): String = if (engine == "jvm-default") "median_ns" else "median_ns/$engine"
+internal fun statusMetric(engine: String): String = if (engine == "jvm-owned") "median_ns" else "median_ns/$engine"
 
 /** Vendor gaps stay untimed; missing or malformed measurements fail the row. */
 internal fun readStatusTiming(engine: String, case: BenchCase, samples: Int, csv: String): StatusTiming {

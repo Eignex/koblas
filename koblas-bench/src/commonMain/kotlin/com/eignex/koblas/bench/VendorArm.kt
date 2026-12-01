@@ -41,9 +41,19 @@ internal fun vendorFromMode(mode: String): Vendor? {
 internal fun vendorForRuntime(mode: String, prefix: String): Vendor? =
     if (mode.startsWith(prefix)) vendorFromMode(mode) else null
 
+/**
+ * JVM arms named by the engine selection they measure: the exact scalar and SIMD engines, the owned default,
+ * and automatic vendor selection with and without the Vector API module. A name keeps its meaning when the
+ * shared default changes.
+ */
+internal val JVM_ENGINE_MODES: Set<String> = setOf("jvm-scalar", "jvm-simd", "jvm-owned", "jvm-auto", "jvm-auto-no-simd")
+
+/** Native arms: the portable engine and automatic vendor selection. The Native default owns no SIMD. */
+internal val NATIVE_ENGINE_MODES: Set<String> = setOf("native", "native-auto")
+
 /** A vendor-isolated automatic policy, with SIMD withheld by the launching process. */
 internal fun automaticVendorFromMode(mode: String): Vendor? {
-    if (!mode.startsWith("jvm-auto-")) return null
+    if (!mode.startsWith("jvm-auto-") || mode in JVM_ENGINE_MODES) return null
     require(mode.endsWith("-no-simd")) { "Automatic vendor modes must name the SIMD state" }
     val name = mode.removePrefix("jvm-auto-").removeSuffix("-no-simd")
     return requireNotNull(Vendor.entries.singleOrNull { it.vendorName.lowercase() == name }) {

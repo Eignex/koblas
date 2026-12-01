@@ -26,7 +26,7 @@ public object JvmBenchmarkBridge {
         val case = Cases.parse(readTextFile(casesPath)).single { it.id == caseId }
         val vendorMode = vendorForRuntime(mode, JVM_VENDOR_PREFIX) != null
         require(
-            mode in setOf("jvm-simd", "jvm-default", "jvm-default-no-simd", "jvm-scalar") || vendorMode ||
+            mode in JVM_ENGINE_MODES || vendorMode ||
                 automaticVendorFromMode(mode) != null) {
             "JMH supports only JVM benchmark modes"
         }
@@ -48,7 +48,7 @@ public fun main(args: Array<String>) {
     val settings = parseArguments(args)
     val vendorMode = vendorForRuntime(settings.mode, JVM_VENDOR_PREFIX) != null
     require(
-        settings.mode in setOf("jvm-simd", "jvm-default", "jvm-default-no-simd", "jvm-scalar") || vendorMode ||
+        settings.mode in JVM_ENGINE_MODES || vendorMode ||
             automaticVendorFromMode(settings.mode) != null,
     ) { "JMH supports only JVM benchmark modes" }
     val allCases = Cases.parse(readTextFile(settings.casesPath))

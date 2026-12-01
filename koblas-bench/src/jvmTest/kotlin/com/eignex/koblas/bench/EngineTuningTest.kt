@@ -73,7 +73,7 @@ class EngineTuningTest {
             assertEquals(listOf(baseline), calibrationTargets(baseline))
             assertFailsWith<IllegalArgumentException> { calibrationBaseline("native", baseline) }
         }
-        assertFailsWith<IllegalArgumentException> { calibrationBaseline("jvm", "jvm-default") }
+        assertFailsWith<IllegalArgumentException> { calibrationBaseline("jvm", "jvm-auto") }
     }
 
     private fun timing(n: Int, ratio: Double) = PairedTiming("dot+$n+uniform", "A", "onemkl",

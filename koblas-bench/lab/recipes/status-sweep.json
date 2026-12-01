@@ -1,6 +1,6 @@
 {
   "name": "koblas-sweep",
-  "description": "Per-commit default JVM, exact JVM scalar and SIMD, and portable and default Native engine status v4: 133 representative cases sampling boundaries, storage, orientations and sparse support. Three full inventory passes, separated repetitions and rotating revision arms; each capture has three 100ms warmups and samples, one fork/round. Local only; 600s active-time cap including preparation; metric changes beyond 15% and correctness failures get paired confirmation.",
+  "description": "Per-commit owned and automatic JVM, exact JVM scalar and SIMD, and portable and automatic Native engine status v4: 133 representative cases sampling boundaries, storage, orientations and sparse support. Three full inventory passes, separated repetitions and rotating revision arms; each capture has three 100ms warmups and samples, one fork/round. Local only; 600s active-time cap including preparation; metric changes beyond 15% and correctness failures get paired confirmation.",
   "repository": "Eignex/koblas",
   "tags": [
     "local"
@@ -17,7 +17,7 @@
         "status-sweep": "true",
         "platform": "mac",
         "arch": "arm64",
-        "targets": "jvm-default,jvm-scalar,jvm-simd,native,native-default",
+        "targets": "jvm-owned,jvm-auto,jvm-scalar,jvm-simd,native,native-auto",
         "samples": "3",
         "warmups": "3",
         "target-ms": "100",

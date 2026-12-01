@@ -1,6 +1,6 @@
 {
   "name": "koblas-sweep",
-  "description": "Per-commit default JVM engine status v4: 133 workloads measured in three full inventory passes. Repetitions are separated across the run; confirmation revision arms rotate between passes. Each capture uses three 100ms warmups and samples, one fork/round. Local only; 600s active-time cap including preparation; metric changes beyond 15% and correctness failures get three paired confirmation blocks at priority 99.",
+  "description": "Per-commit owned JVM engine (the default) status v4: 133 workloads measured in three full inventory passes. Repetitions are separated across the run; confirmation revision arms rotate between passes. Each capture uses three 100ms warmups and samples, one fork/round. Local only; 600s active-time cap including preparation; metric changes beyond 15% and correctness failures get three paired confirmation blocks at priority 99.",
   "repository": "Eignex/koblas",
   "tags": [
     "local"
@@ -17,7 +17,7 @@
         "status-sweep": "true",
         "platform": "mac",
         "arch": "arm64",
-        "targets": "jvm-default",
+        "targets": "jvm-owned",
         "samples": "3",
         "warmups": "3",
         "target-ms": "100",

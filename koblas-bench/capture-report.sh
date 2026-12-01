@@ -127,9 +127,9 @@ done
 
 available_targets=()
 if ! $vendors_only; then
-  available_targets+=(jvm-scalar jvm-simd jvm-default)
-  [[ ,$selected_targets, != *,jvm-default-no-simd,* ]] || available_targets+=(jvm-default-no-simd)
-  if $native_capable; then available_targets+=(native native-default); fi
+  available_targets+=(jvm-scalar jvm-simd jvm-owned jvm-auto)
+  [[ ,$selected_targets, != *,jvm-auto-no-simd,* ]] || available_targets+=(jvm-auto-no-simd)
+  if $native_capable; then available_targets+=(native native-auto); fi
 fi
 for vendor in "${vendors[@]}"; do
   if $native_capable; then available_targets+=("$vendor"); fi
@@ -175,7 +175,7 @@ if [[ -n $jvm_gc || -n $jvm_heap ]]; then
   # An init script configures old revision tasks too, without changing their source or build files.
   {
     echo 'allprojects { tasks.withType(JavaExec).configureEach {'
-    echo "if (name in ['jvmSimdBenchmark', 'jvmScalarBenchmark', 'jvmDefaultBenchmark', 'jvmVendorBenchmark']) {"
+    echo "if (name in ['jvmSimdBenchmark', 'jvmScalarBenchmark', 'jvmDefaultBenchmark', 'jvmOwnedBenchmark', 'jvmAutoBenchmark', 'jvmVendorBenchmark']) {"
     case "$jvm_gc" in
       g1) echo "jvmArgs('-XX:+UseG1GC')" ;;
       serial) echo "jvmArgs('-XX:+UseSerialGC')" ;;
@@ -382,7 +382,7 @@ run_jvm() {
     esac
     # JMH locks a file in java.io.tmpdir, so captures sharing a host each need their own directory.
     if [[ -n ${TMPDIR:-} ]]; then jvm_args+=("-Djava.io.tmpdir=$(native_path "$TMPDIR")"); fi
-    [[ $mode != jvm-simd && $mode != jvm-default ]] || jvm_args+=(--add-modules=jdk.incubator.vector)
+    [[ $mode != jvm-simd && $mode != jvm-owned && $mode != jvm-auto ]] || jvm_args+=(--add-modules=jdk.incubator.vector)
     run_target "$target" env MSYS2_ARG_CONV_EXCL='*' "${KOBLAS_BENCH_JAVA:?}" "${jvm_args[@]}" -cp "${KOBLAS_BENCH_CLASSPATH:?}" \
       com.eignex.koblas.bench.JvmRunnerKt "--mode=$mode" "--operation=$operation" "--suite=$suite" \
       "--cases=$(native_path "$cases")" "--warmups=$warmups" "--samples=$samples" "--target-ms=$target_ms" \
@@ -403,12 +403,13 @@ run_jvm() {
 # JVM binding, which copies operands into native memory and reports that transfer as part of its route.
 for target in "${targets[@]}"; do
   case "$target" in
-    jvm-scalar|jvm-simd|jvm-default|jvm-default-no-simd)
+    jvm-scalar|jvm-simd|jvm-owned|jvm-auto|jvm-auto-no-simd)
       case "$target" in
         jvm-scalar) task=jvmScalarBenchmark ;;
         jvm-simd) task=jvmSimdBenchmark ;;
-        jvm-default) task=jvmDefaultBenchmark ;;
-        jvm-default-no-simd) task=jvmDefaultNoSimdBenchmark ;;
+        jvm-owned) task=jvmOwnedBenchmark ;;
+        jvm-auto) task=jvmAutoBenchmark ;;
+        jvm-auto-no-simd) task=jvmAutoNoSimdBenchmark ;;
       esac
       run_jvm "$target" "$target" "$task"
       ;;
@@ -417,7 +418,7 @@ for target in "${targets[@]}"; do
       run_jvm "$target" "$target" jvmAutoVendorNoSimdBenchmark "-Pbench.vendor=$vendor"
       ;;
     native) run_native native native nativeBenchmark ;;
-    native-default) run_native native-default native-default nativeDefaultBenchmark ;;
+    native-auto) run_native native-auto native-auto nativeAutoBenchmark ;;
     *)
       vendor=${target%-jvm}
       [[ $vendor != accelerate || $platform == Darwin ]] || { echo "Accelerate requires macOS" >&2; exit 2; }

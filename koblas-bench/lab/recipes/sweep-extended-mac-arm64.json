@@ -16,7 +16,7 @@
         "sweep-profile": "extended-v2",
         "platform": "mac",
         "arch": "arm64",
-        "targets": "jvm-default,jvm-scalar,jvm-simd",
+        "targets": "jvm-owned,jvm-auto,jvm-scalar,jvm-simd",
         "samples": "5",
         "warmups": "20",
         "target-ms": "200",
