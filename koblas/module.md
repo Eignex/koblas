@@ -25,8 +25,8 @@ represents contiguous buffers and slices with positive or negative strides. Dens
 logical entries, and serialization writes those entries and decodes independent compact storage.
 Built-in dense and sparse containers serialize through their concrete types.
 Products accept at most one sparse operand, on either side, and produce dense storage.
-No sparse operand is densified. Products of two sparse matrices are unsupported. Rank updates and sparse
-column dots are [KoblasEngine.ger] and [KoblasEngine.dotColumn] members.
+No sparse operand is densified. Products of two sparse matrices are unsupported. Rank updates are
+[KoblasEngine.ger] members, and a stored column enters vector operations through [SparseMatrix.columnView].
 
 The matrix and vector facades extend [Matrix] and [Vector]. [Matrix.copy] and [Vector.copy] return
 independent storage; [Matrix.copyFrom] and [Vector.copyFrom] copy into existing, equally shaped storage

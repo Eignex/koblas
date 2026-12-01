@@ -165,6 +165,21 @@ class EngineTuningTest {
         }
     }
 
+    @Test
+    fun `indexed calls reach the portable leaf directly unless an indexed operation can be selected`() {
+        for (operations in listOf(emptySet(), setOf(IndexedDot))) {
+            val indexed = object : IndexedKernels {
+                override val name = "indexed"
+                override val implementations = operations
+            }
+            val engine = BuiltinEngine("owned", KernelSet(indexed = indexed))
+
+            val role = engine.indexedKernels
+
+            assertSame(if (operations.isEmpty()) ScalarEngine else engine, role, "operations=$operations")
+        }
+    }
+
     private fun provider(vendor: Vendor, operations: Set<EngineImplementation>): VectorKernels =
         object : VectorKernels {
             override val name = vendor.vendorName

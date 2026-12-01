@@ -168,7 +168,6 @@ public abstract interface class com/eignex/koblas/KoblasEngine {
 	public fun dot (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)D
 	public fun dot (Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)D
 	public fun dot (Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/SparseVector;)D
-	public fun dotColumn (Lcom/eignex/koblas/SparseMatrix;ILcom/eignex/koblas/DenseVector;)D
 	public static fun exactVendor (Lcom/eignex/koblas/Vendor;)Lcom/eignex/koblas/KoblasEngine;
 	public fun gather (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
 	public fun gatherZero (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
@@ -269,7 +268,6 @@ public final class com/eignex/koblas/KoblasEngine$DefaultImpls {
 	public static fun dot (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)D
 	public static fun dot (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)D
 	public static fun dot (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/SparseVector;)D
-	public static fun dotColumn (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;ILcom/eignex/koblas/DenseVector;)D
 	public static fun gather (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
 	public static fun gatherZero (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
 	public static fun gemm (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;)V

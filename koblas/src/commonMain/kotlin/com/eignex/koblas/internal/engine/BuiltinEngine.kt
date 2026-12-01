@@ -35,10 +35,10 @@ internal class BuiltinEngine(
         ScalarEngine,
     ).distinct()
 
-    private val owned = EngineImplementation.entries.map { operation ->
+    private val owned: Array<KernelProvider> = EngineImplementation.entries.map { operation ->
         val leaf = if (operation.indexed) roles.indexed else roles.vectors
         if (operation in leaf.implementations) leaf else ScalarEngine
-    }
+    }.toTypedArray()
     private val minimums = IntArray(owned.size) { i ->
         maxOf(
             owned[i].minimumLength(EngineImplementation.entries[i]),
@@ -50,6 +50,19 @@ internal class BuiltinEngine(
     private val hostMaximums = IntArray(
         owned.size,
     ) { tuning?.hostMaximum(EngineImplementation.entries[it]) ?: Int.MAX_VALUE }
+
+    /**
+     * The indexed role callers receive. Where no indexed operation can leave the portable leaf at any length,
+     * as on x86 JVMs, short sparse calls skip per-call selection, which would cost about as much as their
+     * arithmetic.
+     */
+    val indexedRole: IndexedKernels =
+        if (EngineImplementation.entries.any { it.indexed && selectable(it) }) this else ScalarEngine
+
+    private fun selectable(operation: EngineImplementation): Boolean {
+        val i = operation.ordinal
+        return owned[i] !== ScalarEngine || hostAdjacent[i] >= 0 || hostStrided[i] >= 0
+    }
 
     private fun hostMinimum(operation: EngineImplementation, contiguous: Boolean): Int =
         if (host == null || operation !in host.implementations) {

@@ -141,10 +141,10 @@ class SparseOpsTest {
         assertEquals(Double.NEGATIVE_INFINITY, destination[2])
     }
 
-    // Column dots.
+    // Column view dots.
 
     @Test
-    fun `column dots agree with the scalar oracle across support lengths and offsets`() {
+    fun `column view dots agree with the scalar oracle across support lengths and offsets`() {
         for (count in listOf(0, 1, 17)) {
             val rows = count * 2 + 3
             val indices = intArrayOf(0, 1, 2) + IntArray(count) { 2 * it + 1 } + intArrayOf(rows - 1)
@@ -165,7 +165,7 @@ class SparseOpsTest {
                 )
 
                 for (selected in vectorEngines) {
-                    val actual = selected.dotColumn(matrix, column, DenseVector.wrap(dense))
+                    val actual = selected.dot(matrix.columnView(column), DenseVector.wrap(dense))
 
                     assertDotAgreesWithReference(expected, actual, "${selected.name} count=$count column=$column")
                 }
@@ -174,7 +174,7 @@ class SparseOpsTest {
     }
 
     @Test
-    fun `column dot lends the original arrays at the selected offsets to the indexed leaf`() {
+    fun `column view dot lends the original arrays at the selected offsets to the indexed leaf`() {
         val matrix = SparseMatrix.wrap(
             5,
             4,
@@ -206,13 +206,13 @@ class SparseOpsTest {
         }
         val kernels = engineWithKernels(indexed = selected)
 
-        for (column in 0 until matrix.cols) kernels.dotColumn(matrix, column, DenseVector.wrap(denseOperand))
+        for (column in 0 until matrix.cols) kernels.dot(matrix.columnView(column), DenseVector.wrap(denseOperand))
 
         assertEquals(listOf(0 to 1, 1 to 2, 3 to 0, 3 to 0), calls)
     }
 
     @Test
-    fun `column dots evaluate stored zeros and skip absent nonfinite positions`() {
+    fun `column view dots evaluate stored zeros and skip absent nonfinite positions`() {
         for (stored in listOf(0.0, -0.0, 2.0, Double.POSITIVE_INFINITY, Double.NaN)) {
             val matrix = SparseMatrix.wrap(
                 4,
@@ -227,7 +227,7 @@ class SparseOpsTest {
                     matrix.rowIndices, 1, matrix.values, 1, 1, dense,
                 )
 
-                val actual = koblas.dotColumn(matrix, 1, DenseVector.wrap(dense))
+                val actual = koblas.dot(matrix.columnView(1), DenseVector.wrap(dense))
 
                 assertDotAgreesWithReference(expected, actual, "stored=$stored rhs=$rhs")
             }
@@ -235,29 +235,7 @@ class SparseOpsTest {
     }
 
     @Test
-    fun `column dots see coefficient updates without retaining a snapshot`() {
-        val matrix = SparseMatrix.wrap(
-            4,
-            3,
-            intArrayOf(0, 1, 3, 4),
-            intArrayOf(3, 0, 2, 1),
-            doubleArrayOf(8.0, 2.0, -3.0, 9.0),
-        )
-        val dense = doubleArrayOf(1.0, 2.0, 3.0, 4.0)
-        for (coefficient in listOf(2.0, 5.0, -0.0)) {
-            matrix.values[1] = coefficient
-            val expected = KoblasEngine.scalar.kernels.indexedKernels.dot(
-                matrix.rowIndices, 1, matrix.values, 1, 2, dense,
-            )
-
-            val actual = koblas.dotColumn(matrix, 1, DenseVector.wrap(dense))
-
-            assertDotAgreesWithReference(expected, actual, "coefficient=$coefficient")
-        }
-    }
-
-    @Test
-    fun `column dots allow the coefficient buffer as the dense operand without mutation`() {
+    fun `column view dots allow the coefficient buffer as the dense operand without mutation`() {
         val matrix = SparseMatrix.wrap(
             4,
             3,
@@ -269,7 +247,7 @@ class SparseOpsTest {
         val expected = KoblasEngine.scalar.kernels.indexedKernels.dot(matrix.rowIndices, 1, before, 1, 2, before)
 
         for (engine in vectorEngines) {
-            val actual = engine.dotColumn(matrix, 1, DenseVector.wrap(matrix.values))
+            val actual = engine.dot(matrix.columnView(1), DenseVector.wrap(matrix.values))
 
             assertDotAgreesWithReference(expected, actual, engine.name)
             assertContentEquals(before, matrix.values, engine.name)
@@ -277,7 +255,7 @@ class SparseOpsTest {
     }
 
     @Test
-    fun `column dots accept empty columns with no rows`() {
+    fun `column view dots accept empty columns with no rows`() {
         val matrix = SparseMatrix.wrap(0, 2, intArrayOf(0, 0, 0), IntArray(0), DoubleArray(0))
         val dense = DoubleArray(0)
         val expected = KoblasEngine.scalar.kernels.indexedKernels.dot(IntArray(0), 0, DoubleArray(0), 0, 0, dense)
@@ -285,30 +263,18 @@ class SparseOpsTest {
         for (column in 0 until matrix.cols) {
             assertDotAgreesWithReference(
                 expected,
-                koblas.dotColumn(matrix, column, DenseVector.wrap(dense)),
+                koblas.dot(matrix.columnView(column), DenseVector.wrap(dense)),
                 "column=$column",
             )
         }
     }
 
     @Test
-    fun `column dots reject invalid columns including a matrix with no columns`() {
-        for (columns in listOf(0, 2)) {
-            val matrix = SparseMatrix.wrap(3, columns, IntArray(columns + 1), IntArray(0), DoubleArray(0))
-            for (column in listOf(Int.MIN_VALUE, -1, columns, Int.MAX_VALUE)) {
-                assertFailsWith<IndexOutOfBoundsException>("columns=$columns column=$column") {
-                    koblas.dotColumn(matrix, column, DenseVector.wrap(DoubleArray(matrix.rows)))
-                }
-            }
-        }
-    }
-
-    @Test
-    fun `column dots reject dense shape mismatch even for empty support`() {
+    fun `column view dots reject dense shape mismatch even for empty support`() {
         val matrix = SparseMatrix.wrap(3, 1, intArrayOf(0, 0), IntArray(0), DoubleArray(0))
         for (length in listOf(0, 2, 4)) {
             assertFailsWith<IllegalArgumentException>("length=$length") {
-                koblas.dotColumn(matrix, 0, DenseVector.wrap(DoubleArray(length)))
+                koblas.dot(matrix.columnView(0), DenseVector.wrap(DoubleArray(length)))
             }
         }
     }

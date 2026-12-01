@@ -43,16 +43,12 @@ public class SparseVector internal constructor(
     /** Start of this vector's stored entries in [indices] and [values]. Owning vectors start at zero. */
     public val offset: Int get() = columnOwner?.colPointers?.get(columnIndex) ?: 0
 
+    // Owned storage is validated outside the constructor: a constructor too large for the JIT to inline
+    // keeps every per-call column view allocated.
     init {
         requireShape(size >= 0) { "negative size: $size" }
         if (columnOwner == null) {
-            requireShape(indices.size == values.size) { "indices/values must align: ${indices.size} vs ${values.size}" }
-            for (k in indices.indices) {
-                requireIndex(indices[k] in 0 until size) { "indices[$k]=${indices[k]} out of [0,$size)" }
-                require(k == 0 || indices[k - 1] < indices[k]) {
-                    "indices must be strictly ascending; found ${indices[k - 1]} then ${indices[k]} at $k"
-                }
-            }
+            requireOwnedStorage(size, storedIndices, storedValues)
         } else {
             requireInBounds(columnIndex, columnOwner.cols)
         }
@@ -187,5 +183,15 @@ public class SparseVector internal constructor(
             indices,
             values,
         )
+    }
+}
+
+private fun requireOwnedStorage(size: Int, indices: IntArray, values: DoubleArray) {
+    requireShape(indices.size == values.size) { "indices/values must align: ${indices.size} vs ${values.size}" }
+    for (k in indices.indices) {
+        requireIndex(indices[k] in 0 until size) { "indices[$k]=${indices[k]} out of [0,$size)" }
+        require(k == 0 || indices[k - 1] < indices[k]) {
+            "indices must be strictly ascending; found ${indices[k - 1]} then ${indices[k]} at $k"
+        }
     }
 }
