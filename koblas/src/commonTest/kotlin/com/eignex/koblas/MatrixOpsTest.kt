@@ -135,6 +135,20 @@ class MatrixOpsTest {
     }
 
     @Test
+    fun `dense view copies and transposes own packed storage of the view only`() {
+        val padded = DenseMatrix.wrap(2, 3, DoubleArray(13) { it.toDouble() }, offset = 1, leadingDimension = 4)
+
+        val copied = padded.copy()
+        val transposed = padded.transpose()
+
+        assertEquals(DenseMatrix.ofRows(arrayOf(doubleArrayOf(1.0, 5.0, 9.0), doubleArrayOf(2.0, 6.0, 10.0))), copied)
+        assertEquals(2, copied.leadingDimension)
+        assertEquals(6, copied.values.size)
+        assertEquals(3, transposed.leadingDimension)
+        for (j in 0 until padded.cols) for (i in 0 until padded.rows) assertEquals(padded[i, j], transposed[j, i])
+    }
+
+    @Test
     fun `copy from supports every matrix storage without sharing arrays`() {
         for (source in reductionMatrices()) {
             for (destination in reductionMatrices(3.0)) {
@@ -396,7 +410,7 @@ class MatrixOpsTest {
                 listOf(1 to 7.0),
             ),
         )
-        val t = assertIs<SparseMatrix>(a.transpose())
+        val t = a.transpose()
         assertEquals(2, t.rows)
         assertEquals(3, t.cols)
         assertEquals(a.nnz, t.nnz, "an explicitly stored zero was dropped")
@@ -411,7 +425,7 @@ class MatrixOpsTest {
         val empty = SparseMatrix.ofColumns(0, 0, emptyList())
         assertEquals(empty, empty.transpose().transpose())
         val noEntries = SparseMatrix.ofColumns(3, 2, listOf(emptyList(), emptyList()))
-        val t = assertIs<SparseMatrix>(noEntries.transpose())
+        val t = noEntries.transpose()
         assertEquals(2, t.rows)
         assertEquals(3, t.cols)
         assertEquals(0, t.nnz)

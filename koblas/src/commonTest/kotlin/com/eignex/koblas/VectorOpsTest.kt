@@ -27,6 +27,17 @@ class VectorOpsTest {
     }
 
     @Test
+    fun `dense copies of strided views own contiguous storage of the addressed entries`() {
+        val view = DenseVector.wrap(DoubleArray(9) { it.toDouble() }, offset = 7, size = 3, stride = -3)
+
+        val copied = view.copy()
+
+        assertContentEquals(doubleArrayOf(7.0, 4.0, 1.0), copied.values)
+        assertEquals(0, copied.offset)
+        assertEquals(1, copied.stride)
+    }
+
+    @Test
     fun `copies own their storage across vector implementations`() {
         val values = doubleArrayOf(1.5, 0.0, -0.0, -2.0)
         for (source in normOperands(values)) {

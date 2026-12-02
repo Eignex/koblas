@@ -13,7 +13,7 @@ class SparseVectorTest {
         val owning = SparseVector.wrap(4, intArrayOf(1, 2), doubleArrayOf(3.0, 4.0))
         val indices = mutableListOf<Int>()
 
-        val copied = assertIs<SparseVector>(view.copy())
+        val copied = view.copy()
         view.forEachStored { index, _ -> indices += index }
         val encoded = Json.encodeToString(SparseVector.serializer(), view)
         val decoded = Json.decodeFromString(SparseVector.serializer(), encoded)

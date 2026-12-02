@@ -8,6 +8,10 @@ import com.eignex.koblas.internal.operations.normMatrix
 import com.eignex.koblas.internal.operations.sumMatrix
 import com.eignex.koblas.internal.storage.MatrixColumnVector
 import com.eignex.koblas.internal.storage.copyMatrixStorage
+import com.eignex.koblas.internal.storage.copySparseMatrix
+import com.eignex.koblas.internal.storage.dense.copyDenseMatrix
+import com.eignex.koblas.internal.storage.sparse.transposeCsc
+import com.eignex.koblas.internal.storage.transposeDenseMatrix
 import com.eignex.koblas.internal.storage.transposeMatrixStorage
 
 /**
@@ -64,11 +68,23 @@ public inline fun Matrix.forEachStored(block: (row: Int, col: Int, value: Double
  */
 public fun Matrix.transpose(): Matrix = transposeMatrixStorage(this)
 
+/** Fresh transposed CSC matrix with the same stored entries, including stored zeros, and ascending rows. */
+public fun SparseMatrix.transpose(): SparseMatrix = transposeCsc(this)
+
+/** Fresh owning transpose of the logical entries. A view transposes only its own rectangle. */
+public fun DenseMatrix.transpose(): DenseMatrix = transposeDenseMatrix(this)
+
 /**
  * An independent copy of the logical entries. Sparse storage keeps its pattern, including stored zeros;
  * dense views and custom matrices produce owning dense storage. No backing arrays are shared.
  */
 public fun Matrix.copy(): Matrix = copyMatrixStorage(this)
+
+/** An independent copy with the same pattern, including stored zeros. No backing arrays are shared. */
+public fun SparseMatrix.copy(): SparseMatrix = copySparseMatrix(this)
+
+/** An owning copy of the logical entries. A view copies only its own rectangle, without padding. */
+public fun DenseMatrix.copy(): DenseMatrix = copyDenseMatrix(this)
 
 /**
  * Copies [source] into this matrix. Built-in containers use the default [koblas] engine's [KoblasEngine.copy].

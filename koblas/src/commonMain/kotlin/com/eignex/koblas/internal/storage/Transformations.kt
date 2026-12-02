@@ -5,23 +5,18 @@ import com.eignex.koblas.internal.storage.dense.*
 import com.eignex.koblas.internal.storage.sparse.transposeCsc
 
 internal fun copyVectorStorage(source: Vector): Vector = when (source) {
-    is SparseVector -> SparseVector.wrap(
-        source.size,
-        source.copyIndices(),
-        source.values.copyOfRange(source.offset, source.offset + source.nnz),
-    )
-
+    is SparseVector -> copySparseVector(source)
     else -> DenseVector.wrap(source.toDoubleArray())
 }
 
+internal fun copySparseVector(source: SparseVector): SparseVector = SparseVector.wrap(
+    source.size,
+    source.copyIndices(),
+    source.values.copyOfRange(source.offset, source.offset + source.nnz),
+)
+
 internal fun copyMatrixStorage(source: Matrix): Matrix = when (source) {
-    is SparseMatrix -> SparseMatrix.wrapTrusted(
-        source.rows,
-        source.cols,
-        source.colPointers.copyOf(),
-        source.rowIndices.copyOf(),
-        source.values.copyOf(),
-    )
+    is SparseMatrix -> copySparseMatrix(source)
 
     is DenseMatrix -> copyDenseMatrix(source)
 
@@ -34,17 +29,31 @@ internal fun copyMatrixStorage(source: Matrix): Matrix = when (source) {
     }
 }
 
-internal fun transposeMatrixStorage(source: Matrix): Matrix {
-    if (source is SparseMatrix) return transposeCsc(source)
+internal fun copySparseMatrix(source: SparseMatrix): SparseMatrix = SparseMatrix.wrapTrusted(
+    source.rows,
+    source.cols,
+    source.colPointers.copyOf(),
+    source.rowIndices.copyOf(),
+    source.values.copyOf(),
+)
+
+internal fun transposeMatrixStorage(source: Matrix): Matrix = when (source) {
+    is SparseMatrix -> transposeCsc(source)
+
+    is DenseMatrix -> transposeDenseMatrix(source)
+
+    else -> {
+        val result = DenseMatrix.zero(source.cols, source.rows)
+        for (j in 0 until source.cols) for (i in 0 until source.rows) result.values[j + i * source.cols] = source[i, j]
+        result
+    }
+}
+
+internal fun transposeDenseMatrix(source: DenseMatrix): DenseMatrix {
     val result = DenseMatrix.zero(source.cols, source.rows)
-    if (source.rows == 0 || source.cols == 0) return result
     for (j in 0 until source.cols) {
         for (i in 0 until source.rows) {
-            result.values[j + i * source.cols] = if (source is DenseMatrix) {
-                source.values[source.offset + i + j * source.leadingDimension]
-            } else {
-                source[i, j]
-            }
+            result.values[j + i * source.cols] = source.values[source.offset + i + j * source.leadingDimension]
         }
     }
     return result
