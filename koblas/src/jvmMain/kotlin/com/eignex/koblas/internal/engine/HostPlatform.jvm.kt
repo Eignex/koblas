@@ -26,11 +26,15 @@ private fun architecture(): Architecture = when (System.getProperty("os.arch")) 
 }
 
 /** Linux supplies the model and instruction flags used by calibrated profiles. */
-private fun cpuInfo(key: String): String? = try {
-    File("/proc/cpuinfo").bufferedReader().use { reader ->
-        reader.lineSequence().firstOrNull { it.startsWith(key) }
-            ?.substringAfter(':')?.trim()?.takeIf { it.isNotEmpty() }
+private fun cpuInfo(key: String): String? {
+    try {
+        File("/proc/cpuinfo").bufferedReader().use { reader ->
+            while (true) {
+                val line = reader.readLine() ?: return null
+                if (line.startsWith(key)) return line.substringAfter(':').trim().ifEmpty { null }
+            }
+        }
+    } catch (_: java.io.IOException) {
+        return null
     }
-} catch (_: java.io.IOException) {
-    null
 }
