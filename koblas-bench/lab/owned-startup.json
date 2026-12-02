@@ -1,0 +1,7 @@
+{
+  "main": "com.eignex.koblas.bench.OwnedStartupLabAdapter",
+  "classpath": ["koblas-bench/build/lab/classes", "koblas-bench/build/lab/lib/*"],
+  "buildTasks": [":koblas-bench:prepareLabBenchmark"],
+  "jvmArgs": ["-Xmx256m", "--add-modules=jdk.incubator.vector"],
+  "runtime": {"java": 25, "tools": [], "environment": {}}
+}
