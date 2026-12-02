@@ -10,7 +10,7 @@ import kotlin.math.sqrt
 
 /** Check the optional module without initializing a Vector API implementation. */
 internal val simdAvailable: Boolean = try {
-    Class.forName("jdk.incubator.vector.DoubleVector")
+    Class.forName("jdk.incubator.vector.DoubleVector", false, SimdVectorLeaves::class.java.classLoader)
     true
 } catch (_: ClassNotFoundException) {
     false
