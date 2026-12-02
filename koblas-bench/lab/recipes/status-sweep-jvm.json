@@ -6,7 +6,7 @@
     "local"
   ],
   "priority": 98,
-  "parallel": 4,
+  "vcpus": 4,
   "repeats": 3,
   "repeatOrder": "pass",
   "bench": {
