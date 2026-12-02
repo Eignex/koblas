@@ -6,7 +6,7 @@
     "local"
   ],
   "priority": 50,
-  "parallel": 4,
+  "vcpus": 4,
   "repeats": 1,
   "bench": {
     "manifest": "koblas-bench/lab/native-linux-x64.json",
