@@ -128,7 +128,11 @@ public final class com/eignex/koblas/Koblas {
 	public static final fun asum (Lcom/eignex/koblas/Vector;)D
 	public static final synthetic fun borrow (Lcom/eignex/koblas/Scratch;ILkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public static final fun columnView (Lcom/eignex/koblas/Matrix;I)Lcom/eignex/koblas/Vector;
+	public static final fun copy (Lcom/eignex/koblas/DenseMatrix;)Lcom/eignex/koblas/DenseMatrix;
+	public static final fun copy (Lcom/eignex/koblas/DenseVector;)Lcom/eignex/koblas/DenseVector;
 	public static final fun copy (Lcom/eignex/koblas/Matrix;)Lcom/eignex/koblas/Matrix;
+	public static final fun copy (Lcom/eignex/koblas/SparseMatrix;)Lcom/eignex/koblas/SparseMatrix;
+	public static final fun copy (Lcom/eignex/koblas/SparseVector;)Lcom/eignex/koblas/SparseVector;
 	public static final fun copy (Lcom/eignex/koblas/Vector;)Lcom/eignex/koblas/Vector;
 	public static final fun copyFrom (Lcom/eignex/koblas/Matrix;Lcom/eignex/koblas/Matrix;)V
 	public static final fun copyFrom (Lcom/eignex/koblas/Vector;Lcom/eignex/koblas/Vector;)V
@@ -145,7 +149,9 @@ public final class com/eignex/koblas/Koblas {
 	public static final fun sum (Lcom/eignex/koblas/Matrix;)D
 	public static final fun sum (Lcom/eignex/koblas/Matrix;I)Lcom/eignex/koblas/DenseVector;
 	public static final fun sum (Lcom/eignex/koblas/Vector;)D
+	public static final fun transpose (Lcom/eignex/koblas/DenseMatrix;)Lcom/eignex/koblas/DenseMatrix;
 	public static final fun transpose (Lcom/eignex/koblas/Matrix;)Lcom/eignex/koblas/Matrix;
+	public static final fun transpose (Lcom/eignex/koblas/SparseMatrix;)Lcom/eignex/koblas/SparseMatrix;
 }
 
 public abstract interface class com/eignex/koblas/KoblasEngine {

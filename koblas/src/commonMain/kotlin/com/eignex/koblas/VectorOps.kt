@@ -5,6 +5,7 @@
 package com.eignex.koblas
 
 import com.eignex.koblas.internal.operations.*
+import com.eignex.koblas.internal.storage.copySparseVector
 import com.eignex.koblas.internal.storage.copyVectorStorage
 
 /**
@@ -71,6 +72,12 @@ public fun Vector.asum(): Double = koblas.absoluteSumVector(this)
  * dense views and custom vectors produce owning dense storage. No backing arrays are shared.
  */
 public fun Vector.copy(): Vector = copyVectorStorage(this)
+
+/** An independent copy with the same stored entries, including stored zeros. No backing arrays are shared. */
+public fun SparseVector.copy(): SparseVector = copySparseVector(this)
+
+/** An owning, contiguous copy of the logical entries. A strided view copies only the entries it addresses. */
+public fun DenseVector.copy(): DenseVector = DenseVector.wrap(toDoubleArray())
 
 /**
  * Copies [source] into this vector. Built-in containers use the default [koblas] engine's [KoblasEngine.copy].
