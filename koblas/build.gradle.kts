@@ -245,7 +245,7 @@ val profiles = buildList {
         "-XX:CompileCommand=dontinline,com.eignex.koblas.DenseMatrix::columnView",
         "-XX:CompileCommand=dontinline,com.eignex.koblas.DenseMatrix::view",
     )
-    for (family in listOf("Reduction", "AliasStaging", "MatrixAlias", "SparseAlias")) {
+    for (family in listOf("Reduction", "AliasStaging", "MatrixAlias", "SparseAlias", "ViewFactory")) {
         for (scalarOnly in listOf(false, true)) {
             add(JvmCheckProfile(
                 if (scalarOnly) "scalar${family}AllocationCheckC1" else "simd${family}AllocationCheck",

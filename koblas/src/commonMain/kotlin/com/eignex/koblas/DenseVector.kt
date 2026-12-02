@@ -27,7 +27,7 @@ public class DenseVector internal constructor(
     public val stride: Int,
 ) : Vector {
     init {
-        requireViewBounds(values.size, offset, size, stride, "vector")
+        requireViewBounds(values.size, offset, size, stride, "vector view")
     }
 
     override fun get(i: Int): Double {
@@ -53,7 +53,7 @@ public class DenseVector internal constructor(
      */
     @JvmOverloads
     public fun view(offset: Int, size: Int, stride: Int = 1): DenseVector {
-        requireViewBounds(this.size, offset, size, stride, "logical vector")
+        requireViewBounds(this.size, offset, size, stride, "logical vector view")
         val physicalStride = this.stride.toLong() * stride
         requireShape(physicalStride in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
             "composed stride $physicalStride exceeds Int capacity"
@@ -113,10 +113,15 @@ public class DenseVector internal constructor(
     }
 }
 
-/** An empty view addresses no entry, yet its origin must still lie within the buffer or at its end. */
-private fun requireViewBounds(bufferSize: Int, offset: Int, size: Int, stride: Int, description: String) {
-    requireVectorWindow(bufferSize, offset, size, stride, "$description view")
+/**
+ * An empty view addresses no entry, yet its origin must still lie within the buffer or at its end.
+ *
+ * Every vector construction runs this, so [what] is a literal that only a failure message formats, and the
+ * function is internal so the constructor reaches it without a synthetic accessor.
+ */
+internal fun requireViewBounds(bufferSize: Int, offset: Int, size: Int, stride: Int, what: String) {
+    requireVectorWindow(bufferSize, offset, size, stride, what)
     requireShape(size != 0 || offset in 0..bufferSize) {
-        "$description view offset $offset exceeds buffer length $bufferSize"
+        "$what offset $offset exceeds buffer length $bufferSize"
     }
 }
