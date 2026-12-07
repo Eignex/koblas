@@ -124,7 +124,7 @@ internal object SparseAliasAllocationCheck {
     }
 
     private fun assertAllocationFree(name: String, probe: AllocationProbe) {
-        val bytes = bytesPerCall(probe, warmup = 20_000, iterations = 2_000, windows = 8)
+        val bytes = bytesPerCall(probe, expected = 8.0, warmup = 20_000, iterations = 2_000, windows = 8)
         check(bytes <= 8.0) { "$name allocated $bytes B per call" }
         println("$name allocated $bytes B per call")
     }

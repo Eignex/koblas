@@ -279,7 +279,7 @@ internal object SimdSparseAllocationCheck {
         iterations: Int = MEASUREMENT_ITERATIONS,
         block: AllocationProbe,
     ) {
-        val bytes = bytesPerCall(block, warmup, iterations, MEASUREMENT_WINDOWS)
+        val bytes = bytesPerCall(block, MAX_BYTES_PER_CALL, warmup, iterations, MEASUREMENT_WINDOWS)
         check(bytes <= MAX_BYTES_PER_CALL) { "$name allocated $bytes B per call" }
         println("$name: $bytes B per call")
     }

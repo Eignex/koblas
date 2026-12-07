@@ -90,21 +90,32 @@ internal fun interface AllocationProbe {
 private var probeSink = 0.0
 
 /**
- * Bytes [block] allocates per call, as the smallest of [windows] measurement windows of [iterations] calls
- * taken after [warmup] calls have let the JIT settle.
+ * Bytes [block] allocates per call, as the smallest of at least [windows] measurement windows of [iterations]
+ * calls taken after [warmup] calls, sampling further windows until one comes in at [expected].
  *
  * The smallest window rather than the mean, because a window that caught a compilation or a safepoint
- * measures that event and not the loop.
+ * measures that event and not the loop. A fixed [warmup] cannot promise compiled code: on a slow runner C2
+ * may still be compiling when it ends, and the uncompiled loop allocates a steady amount, so sampling waits
+ * for [expected], bounded by [MAX_WINDOWS].
  */
-internal fun bytesPerCall(block: AllocationProbe, warmup: Int, iterations: Int, windows: Int): Double {
+internal fun bytesPerCall(
+    block: AllocationProbe,
+    expected: Double,
+    warmup: Int,
+    iterations: Int,
+    windows: Int,
+): Double {
     repeat(warmup) { probeSink = block.run() }
     val id = Thread.currentThread().threadId()
     var best = Double.MAX_VALUE
-    repeat(windows) {
+    var taken = 0
+    while (taken < windows || (best > expected && taken < MAX_WINDOWS)) {
         val before = bean.getThreadAllocatedBytes(id)
         repeat(iterations) { probeSink = block.run() }
         val after = bean.getThreadAllocatedBytes(id)
         best = minOf(best, (after - before).toDouble() / iterations)
+        taken++
     }
+    if (best > expected) println("allocation probe gave up after $taken windows at $best B per call")
     return best
 }
