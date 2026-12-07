@@ -116,9 +116,14 @@ public enum class Vendor(
         return names.flatMap { name -> directories.map { "${it.trimEnd('/')}/$name" } }
     }
 
-    /** Windows uses DLL names; explicit Unix bindings retain the declared candidate paths. */
-    private fun candidatesFor(operatingSystem: OperatingSystem): List<String> = when (operatingSystem) {
-        OperatingSystem.Windows -> when (this) {
+    /**
+     * Windows uses DLL names; explicit Unix bindings retain the declared candidate paths. Accelerate is offered
+     * only on macOS: an iOS process can load the same framework path, but no evidence covers it there.
+     */
+    private fun candidatesFor(operatingSystem: OperatingSystem): List<String> = when {
+        this == Accelerate && operatingSystem != OperatingSystem.MacOs -> emptyList()
+
+        operatingSystem == OperatingSystem.Windows -> when (this) {
             OneMkl -> listOf("mkl_rt.3.dll", "mkl_rt.2.dll", "mkl_rt.dll")
 
             Aocl -> listOf(

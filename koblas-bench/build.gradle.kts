@@ -265,7 +265,6 @@ tasks.register<JavaExec>("jvmSelectedBenchmark") {
         ),
     )
     jvmArgs("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=deny")
-    doLast { logger.lifecycle("resolved: arm=openblas dense=openblas/cblas threading=1 thread") }
 }
 
 registerNativeBenchmark("linuxX64SelectedBenchmark", buildType = "Debug") {
@@ -277,7 +276,6 @@ registerNativeBenchmark("linuxX64SelectedBenchmark", buildType = "Debug") {
             "--output=koblas-bench/build/benchmarks/openblas-smoke-native.csv",
         ),
     )
-    doLast { logger.lifecycle("resolved: arm=openblas dense=openblas/cblas-native threading=1 thread") }
 }
 
 tasks.withType<Test>().configureEach {

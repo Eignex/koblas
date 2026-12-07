@@ -46,13 +46,22 @@ class VendorTest {
 
     @Test
     fun `explicit unix vendors preserve their declared candidates`() {
-        for (vendor in Vendor.entries) {
+        for (vendor in Vendor.entries - Vendor.Accelerate) {
             for (system in listOf(OperatingSystem.MacOs, OperatingSystem.Other)) {
                 assertEquals(
                     vendor.resolvedCandidates(null, OperatingSystem.Linux),
                     vendor.resolvedCandidates(null, system),
                 )
             }
+        }
+    }
+
+    @Test
+    fun `accelerate is offered only on macos`() {
+        for (system in OperatingSystem.entries) {
+            val candidates = Vendor.Accelerate.resolvedCandidates(null, system)
+
+            assertEquals(system == OperatingSystem.MacOs, candidates.isNotEmpty(), "$system")
         }
     }
 
