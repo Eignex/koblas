@@ -8,7 +8,10 @@ import com.eignex.koblas.internal.kernels.VectorKernels
 import com.eignex.koblas.internal.kernels.scalar.dense.*
 import kotlin.math.sqrt
 
-/** Check the optional module without initializing a Vector API implementation. */
+/**
+ * Whether the optional module is present. Loading `DoubleVector` initializes the Vector API, which the owned
+ * engine does at construction anyway, because its cutoffs read the lane count.
+ */
 internal val simdAvailable: Boolean = try {
     Class.forName("jdk.incubator.vector.DoubleVector")
     true
