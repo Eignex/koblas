@@ -54,7 +54,7 @@ internal object SimdReductionAlignmentCheck {
     }
 
     private fun assertAllocationFree(name: String, block: AllocationProbe) {
-        val bytes = bytesPerCall(block, warmup = 20_000, iterations = 2_000, windows = 5)
+        val bytes = bytesPerCall(block, expected = 8.0, warmup = 20_000, iterations = 2_000, windows = 5)
         check(bytes <= 8.0) { "aligned $name allocated $bytes B per call" }
         println("aligned $name allocated $bytes B per call")
     }

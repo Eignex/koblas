@@ -50,7 +50,7 @@ internal object ReductionAllocationCheck {
     }
 
     private fun assertAllocationFree(name: String, resultBytes: Double = 0.0, probe: AllocationProbe) {
-        val bytes = bytesPerCall(probe, warmup = 20_000, iterations = 2_000, windows = 8)
+        val bytes = bytesPerCall(probe, expected = resultBytes + 8.0, warmup = 20_000, iterations = 2_000, windows = 8)
         check(bytes <= resultBytes + 8.0) { "$name allocated $bytes B per call including $resultBytes B of results" }
         println("$name allocated $bytes B per call including $resultBytes B of results")
     }

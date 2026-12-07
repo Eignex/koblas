@@ -108,7 +108,7 @@ internal object MatrixAliasAllocationCheck {
         iterations: Int = 2_000,
         probe: AllocationProbe,
     ) {
-        val bytes = bytesPerCall(probe, warmup, iterations, windows = 8)
+        val bytes = bytesPerCall(probe, expected = 8.0, warmup, iterations, windows = 8)
         check(bytes <= 8.0) { "$name allocated $bytes B per call" }
         println("$name allocated $bytes B per call")
     }
