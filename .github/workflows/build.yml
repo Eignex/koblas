@@ -217,8 +217,9 @@ jobs:
 
       - name: Run comparator correctness tests
         run: >-
-          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" :koblas-bench:jvmTest --rerun --tests
-          com.eignex.koblas.bench.BenchmarkArmResolutionTest
+          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" :koblas-bench:jvmTest --rerun
+          --tests com.eignex.koblas.bench.PlatformJvmTest --tests com.eignex.koblas.bench.JvmRunnerTest
+          --tests com.eignex.koblas.bench.VendorArmTest
         if: inputs.fullTargets == true
 
       - name: Smoke-test JVM benchmark resolution
@@ -231,7 +232,7 @@ jobs:
             echo "::error::the JVM OpenBLAS comparator failed inside the benchmark fork"
             exit 1
           fi
-          grep -q 'resolved: arm=openblas dense=openblas/cblas threading=1 thread' "$log"
+          grep -Eq '^resolved implementation=jvm-vendor-openblas/openblas/.*/threads=1-thread-confirmed/' "$log"
         if: inputs.fullTargets == true
 
       - name: Smoke-test Linux Native resolution and cross-compile arm64 tests
@@ -245,7 +246,7 @@ jobs:
             echo "::error::the Linux Native OpenBLAS comparator failed inside the benchmark process"
             exit 1
           fi
-          grep -q 'resolved: arm=openblas dense=openblas/cblas-native threading=1 thread' "$log"
+          grep -Eq '^resolved implementation=native-vendor-openblas/openblas/.*/threads=1-thread-confirmed/' "$log"
         if: inputs.fullTargets == true
 
       - name: Package arm64 test executables
