@@ -26,11 +26,14 @@ public object JvmStartupLab : BenchSuite {
     override fun describe(): BenchDescriptor = BenchDescriptor("koblas-jvm-startup", "Cold owned JVM operations")
 
     override fun plan(request: BenchRequest): List<BenchCase> {
-        require(request.parameters.keys.all { it == "class-init" || it == "forks" })
+        require(request.parameters.keys.all { it == "class-init" || it == "forks" || it == "workloads" })
         val forks = request.parameters["forks"]?.toInt() ?: 5
         val classInit = request.parameters["class-init"]?.toBooleanStrict() ?: false
         require(forks in 1..25)
-        return listOf("sparse", "sparse-dense", "dense").map { workload ->
+        val known = listOf("sparse", "sparse-dense", "dense", "sparse-price")
+        val workloads = request.parameters["workloads"]?.split(',') ?: known
+        require(workloads.all { it in known } && workloads.distinct() == workloads)
+        return workloads.map { workload ->
             BenchCase("owned-jvm/startup/$workload",
                 mapOf("workload" to workload, "forks" to forks.toString(), "class-init" to classInit.toString()),
                 BenchResources(memoryMiB = 1024, timeoutSeconds = 120))
@@ -77,6 +80,8 @@ public object JvmStartupProbe {
         val destination = DenseVector.wrap(sink)
         val x = DenseVector.wrap(DoubleArray(4096) { (it % 29).toDouble() })
         val y = DenseVector.wrap(DoubleArray(4096) { (it % 13).toDouble() })
+        val pricingColumn = SparseVector.wrap(4096, IntArray(512) { it * 3 },
+            DoubleArray(512) { if (it % 2 == 0) 2.0 else -2.0 })
         val start = System.nanoTime()
         val engine = koblas
         val firstDot = if (workload == "dense") engine.dot(x, y) else {
@@ -84,17 +89,28 @@ public object JvmStartupProbe {
             0.0
         }
         val afterFirst = System.nanoTime()
-        val dense = if (workload == "sparse-dense") engine.dot(x, y) else firstDot
+        val dense = when (workload) {
+            "sparse-dense" -> engine.dot(x, y)
+            "sparse-price" -> engine.dot(pricingColumn, y)
+            else -> firstDot
+        }
         val afterSequence = System.nanoTime()
-        val expected = if (workload == "sparse") 0.0 else KoblasEngine.scalar.dot(x, y)
+        val expected = when (workload) {
+            "sparse" -> 0.0
+            "sparse-price" -> KoblasEngine.scalar.dot(pricingColumn, y)
+            else -> KoblasEngine.scalar.dot(x, y)
+        }
         check(dense == expected)
         if (workload != "dense") check(sink.indices.all { sink[it] == if (it % 5 == 0 && it <= 35) 1.0 else 0.0 })
         var checksum = 0.0
         val operations = 40_000
         fun repeatOperations() {
             repeat(operations) {
-                if (workload == "sparse") engine.axpy(0.5, sparse, destination)
-                else checksum += engine.dot(x, y)
+                when (workload) {
+                    "sparse" -> engine.axpy(0.5, sparse, destination)
+                    "sparse-price" -> checksum += engine.dot(pricingColumn, y)
+                    else -> checksum += engine.dot(x, y)
+                }
             }
         }
         repeatOperations()
