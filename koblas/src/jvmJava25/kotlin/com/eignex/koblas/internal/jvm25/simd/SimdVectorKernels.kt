@@ -8,26 +8,23 @@ import com.eignex.koblas.internal.kernels.VectorKernels
 import com.eignex.koblas.internal.kernels.scalar.dense.*
 import kotlin.math.sqrt
 
-/**
- * Whether the optional module is present. Loading `DoubleVector` initializes the Vector API, which the owned
- * engine does at construction anyway, because its cutoffs read the lane count.
- */
-internal val simdAvailable: Boolean = try {
-    Class.forName("jdk.incubator.vector.DoubleVector")
-    true
-} catch (_: ClassNotFoundException) {
-    false
-}
+/** The JVM resolves the optional module at launch. Looking it up does not load its vector classes. */
+internal val simdAvailable: Boolean = ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent
 
 /** Only supplied operations are capabilities; the composer supplies other providers. */
 private object SimdVectorLeaves : VectorKernels {
     override val id: String = "jvm-simd"
     override val implementations = setOf(Dot, Sum, Nrm2, Iamax, Asum, Axpy)
+    override val usesRuntimeVectorGeometry: Boolean get() = true
     override fun dynamicAttribution(implementation: EngineImplementation): Boolean = implementation == Nrm2
     override fun requiresUnitStride(implementation: EngineImplementation): Boolean = true
     override fun minimumLength(implementation: EngineImplementation): Int = SimdVectorOps.lanes()
 
-    override val name: String = "simd(${SimdVectorOps.lanes()} lanes)"
+    override val name: String get() = Description.name
+
+    private object Description {
+        val name = "simd(${SimdVectorOps.lanes()} lanes)"
+    }
     override fun dot(
         a: DoubleArray,
         aOff: Int,
@@ -79,5 +76,9 @@ private object SimdVectorLeaves : VectorKernels {
 }
 
 internal val simdKernels: KernelSet by lazy {
-    KernelSet(SimdVectorLeaves, SimdIndexedKernels, SimdPanelKernels, SimdProductKernels, SimdTriangularKernels)
+    object : KernelSet(SimdVectorLeaves, SimdIndexedKernels) {
+        override val panels: PanelKernels get() = SimdPanelKernels
+        override val products: PackedProductKernels get() = SimdProductKernels
+        override val triangular: TriangularKernels get() = SimdTriangularKernels
+    }
 }
