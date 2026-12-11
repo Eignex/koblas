@@ -1,0 +1,8 @@
+dot+32+uniform
+dot+4096+uniform
+spaxpy-raw+64+sparse-uniform+density=0.125
+spdot-raw+4096+sparse-uniform+density=0.0625
+asum+32+uniform
+asum+4096+uniform
+iamax+64+uniform
+iamax+65536+uniform
