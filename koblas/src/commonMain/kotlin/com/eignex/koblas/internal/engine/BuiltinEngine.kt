@@ -9,12 +9,12 @@ import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
 
 /** Fixed arithmetic roles, with scalar coverage for every omitted role. */
-internal class KernelSet(
+internal open class KernelSet(
     val vectors: VectorKernels = ScalarEngine,
     val indexed: IndexedKernels = ScalarEngine,
-    val panels: PanelKernels = ScalarEngine,
-    val products: PackedProductKernels = ScalarEngine,
-    val triangular: TriangularKernels = ScalarEngine,
+    open val panels: PanelKernels = ScalarEngine,
+    open val products: PackedProductKernels = ScalarEngine,
+    open val triangular: TriangularKernels = ScalarEngine,
 )
 
 /** Owned arithmetic roles and one optional host library with measured crossovers. */
@@ -25,7 +25,7 @@ internal class BuiltinEngine(
     private val tuning: EngineTuning? = null,
 ) : VectorKernels, IndexedKernels {
     override val implementations = ScalarEngine.implementations.filterTo(mutableSetOf()) { it.vector }
-    override val providers: List<KernelProvider> = listOfNotNull(
+    override val providers: List<KernelProvider> get() = listOfNotNull(
         host,
         roles.vectors,
         roles.indexed,
@@ -37,13 +37,13 @@ internal class BuiltinEngine(
 
     private val owned: Array<KernelProvider> = EngineImplementation.entries.map { operation ->
         val leaf = if (operation.indexed) roles.indexed else roles.vectors
-        if (operation in leaf.implementations) leaf else ScalarEngine
+        if (leaf.mayImplementVector(operation)) leaf else ScalarEngine
     }.toTypedArray()
     private val minimums = IntArray(owned.size) { i ->
-        maxOf(
-            owned[i].minimumLength(EngineImplementation.entries[i]),
-            tuning?.simdMinimum(EngineImplementation.entries[i]) ?: 0,
-        )
+        val operation = EngineImplementation.entries[i]
+        val tuned = tuning?.simdMinimum(operation) ?: 0
+        val leaf = owned[i]
+        if (leaf.usesRuntimeVectorGeometry) tuned else maxOf(tuned, leaf.minimumLength(operation))
     }
     private val hostAdjacent = IntArray(owned.size) { hostMinimum(EngineImplementation.entries[it], true) }
     private val hostStrided = IntArray(owned.size) { hostMinimum(EngineImplementation.entries[it], false) }
@@ -56,8 +56,23 @@ internal class BuiltinEngine(
      * as on x86 JVMs, short sparse calls skip per-call selection, which would cost about as much as their
      * arithmetic.
      */
-    val indexedRole: IndexedKernels =
-        if (EngineImplementation.entries.any { it.indexed && selectable(it) }) this else ScalarEngine
+    val indexedRole: IndexedKernels = when {
+        EngineImplementation.entries.any { it.indexed && it != IndexedDot && selectable(it) } -> this
+        !selectable(IndexedDot) -> ScalarEngine
+        owned[IndexedDot.ordinal].usesRuntimeVectorGeometry -> IndexedDotDispatch(this)
+        else -> this
+    }
+
+    private class IndexedDotDispatch(private val engine: BuiltinEngine) : IndexedKernels by ScalarEngine {
+        override fun dot(
+            indices: IntArray,
+            indexOffset: Int,
+            values: DoubleArray,
+            valueOffset: Int,
+            count: Int,
+            dense: DoubleArray,
+        ): Double = engine.dot(indices, indexOffset, values, valueOffset, count, dense)
+    }
 
     private fun selectable(operation: EngineImplementation): Boolean {
         val i = operation.ordinal
@@ -76,7 +91,11 @@ internal class BuiltinEngine(
         val limit = (if (contiguous) hostAdjacent else hostStrided)[i]
         if (limit >= 0 && length >= limit && length <= hostMaximums[i]) return requireNotNull(host)
         val leaf = owned[i]
-        return if (length >= minimums[i] && (contiguous || !leaf.requiresUnitStride(operation))) leaf else ScalarEngine
+        if (length < minimums[i] || (!contiguous && leaf.requiresUnitStride(operation))) return ScalarEngine
+        if (leaf.usesRuntimeVectorGeometry &&
+            (operation !in leaf.implementations || length < leaf.minimumLength(operation))
+        ) return ScalarEngine
+        return leaf
     }
 
     internal fun hostFor(

@@ -14,18 +14,25 @@ import jdk.incubator.vector.VectorOperators
 internal object SimdIndexedKernels : IndexedKernels {
     override val id: String = "jvm-simd"
     override fun minimumLength(implementation: EngineImplementation): Int = 2
+    override val usesRuntimeVectorGeometry: Boolean get() = true
+    override fun mayImplementVector(implementation: EngineImplementation): Boolean =
+        implementation == EngineImplementation.IndexedDot
 
     override val name: String = "simd-indexed"
-    private val SPECIES = SIMD_SPECIES
-    private val LANE = SPECIES.length()
+    private val SPECIES get() = SIMD_SPECIES
+
+    private object Geometry {
+        val lanes = SIMD_SPECIES.length()
+        val implementations = if (lanes == 2) setOf(EngineImplementation.IndexedDot) else emptySet()
+    }
 
     /** The lane block every kernel here advances by, below which a call is its scalar tail and nothing else. */
-    val lanes: Int get() = LANE
+    val lanes: Int get() = Geometry.lanes
 
     /** Whether this unit takes the vector dot: two lanes, each loaded as a scalar. */
-    val vectorDot: Boolean get() = LANE == 2
+    val vectorDot: Boolean get() = Geometry.lanes == 2
 
-    override val implementations = if (vectorDot) setOf(EngineImplementation.IndexedDot) else emptySet()
+    override val implementations get() = Geometry.implementations
 
     @Suppress("LongParameterList")
     override fun dot(
@@ -45,7 +52,7 @@ internal object SimdIndexedKernels : IndexedKernels {
                 .withLane(0, dense[indices[indexOffset + k]])
                 .withLane(1, dense[indices[indexOffset + k + 1]])
             sum = multiplyAdd(DoubleVector.fromArray(SPECIES, values, valueOffset + k), gathered, sum)
-            k += LANE
+            k += lanes
         }
         var s = sum.reduceLanes(VectorOperators.ADD)
         while (k < count) {
