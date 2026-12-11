@@ -94,6 +94,9 @@ host library. The default owned engine binds none; `auto` stops at the first ava
 below its cutoffs use the owned kernels. Internal factories keep kernel types through selection; tuning
 binds the selected vendor once. Runtime dispatch and attribution share provider lookup.
 
+The JVM initializes SIMD matrix kernel providers on first use or provider inspection. Vector dispatch
+binds its own providers at engine construction.
+
 Tuning cutoffs live in `internal/engine/EngineTuning.kt` as direct predicates; unmeasured targets borrow
 compatible estimates. The benchmark fitter reports cutoffs for one backend and retains target provenance
 for review before those predicates are updated.
