@@ -45,7 +45,11 @@ internal class BuiltinEngine(
         val leaf = owned[i]
         if (leaf.usesRuntimeVectorGeometry) tuned else maxOf(tuned, leaf.minimumLength(operation))
     }
-    private val runtimeMinimums = BooleanArray(owned.size) { owned[it].usesRuntimeVectorGeometry }
+    private val runtimeMinimums = BooleanArray(owned.size) {
+        val leaf = owned[it]
+        val ceiling = leaf.maximumRuntimeVectorMinimum
+        leaf.usesRuntimeVectorGeometry && (ceiling == null || ceiling > minimums[it])
+    }
     private val hostAdjacent = IntArray(owned.size) { hostMinimum(EngineImplementation.entries[it], true) }
     private val hostStrided = IntArray(owned.size) { hostMinimum(EngineImplementation.entries[it], false) }
     private val hostMaximums = IntArray(

@@ -27,6 +27,9 @@ internal interface KernelProvider {
     /** Calls below the tuning cutoff can avoid querying the runtime vector geometry. */
     val usesRuntimeVectorGeometry: Boolean get() = false
 
+    /** A finite upper bound is available only when the runtime geometry always supplies the advertised operations. */
+    val maximumRuntimeVectorMinimum: Int? get() = null
+
     /** Possible vector operations, including ones whose availability depends on runtime vector geometry. */
     fun mayImplementVector(implementation: EngineImplementation): Boolean = implementation in implementations
 
