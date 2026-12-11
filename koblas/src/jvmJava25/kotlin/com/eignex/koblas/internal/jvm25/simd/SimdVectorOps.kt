@@ -7,6 +7,7 @@ import jdk.incubator.vector.DoubleVector
 import jdk.incubator.vector.IntVector
 import jdk.incubator.vector.LongVector
 import jdk.incubator.vector.VectorOperators
+import jdk.incubator.vector.VectorSpecies
 import kotlin.math.abs
 
 internal object SimdVectorOps {
@@ -20,7 +21,7 @@ internal object SimdVectorOps {
 
     // The narrow IAMAX filter is the only kernel that examines the high words of double lanes.
     private object NarrowAbsoluteBits {
-        @JvmField val species = SPECIES.withLanes(Int::class.java)
+        @JvmField val species: VectorSpecies<Int> = SPECIES.withLanes(Int::class.java)
 
         @JvmField val highWordMask = LongArray(LANE) { 0x7fffffff00000000L }
     }
