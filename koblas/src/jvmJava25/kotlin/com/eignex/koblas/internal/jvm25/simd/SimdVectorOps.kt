@@ -15,10 +15,17 @@ internal object SimdVectorOps {
     /** Every bit but the sign bit of a double. */
     private const val SIGN_MASK = 0x7fffffffffffffffL
     private val LANE = SPECIES.length()
-    private val LONG_SPECIES = SPECIES.withLanes(Long::class.java)
-    private val SIGN_MASK_BITS = LongArray(LANE) { SIGN_MASK }
-    private val INT_SPECIES = SPECIES.withLanes(Int::class.java)
-    private val HIGH_WORD_MASK_BITS = LongArray(LANE) { 0x7fffffff00000000L }
+
+    // Double-only kernels do not need the integer vector species used to strip sign bits.
+    private object AbsoluteBits {
+        @JvmField val species = SPECIES.withLanes(Long::class.java)
+        @JvmField val mask = LongArray(LANE) { SIGN_MASK }
+    }
+
+    private object NarrowAbsoluteBits {
+        @JvmField val species = SPECIES.withLanes(Int::class.java)
+        @JvmField val highWordMask = LongArray(LANE) { 0x7fffffff00000000L }
+    }
 
     fun lanes(): Int = LANE
 
@@ -216,7 +223,7 @@ internal object SimdVectorOps {
 
     private fun iamaxFiltered(v: DoubleArray, vOff: Int, len: Int): Int {
         if (LANE == 2) return iamaxNarrowFiltered(v, vOff, len)
-        val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
+        val mask = LongVector.fromArray(AbsoluteBits.species, AbsoluteBits.mask, 0)
         var threshold = DoubleVector.zero(SPECIES)
         var bestAbs = 0.0
         var winner = 0
@@ -270,9 +277,10 @@ internal object SimdVectorOps {
      * candidates fall back to scalar work to bound rescans without reaching another two-lane mask.
      */
     private fun iamaxNarrowFiltered(v: DoubleArray, vOff: Int, len: Int): Int {
-        val maskBits = LongVector.fromArray(LONG_SPECIES, HIGH_WORD_MASK_BITS, 0)
-        val mask = maskBits.reinterpretShape(INT_SPECIES, 0) as IntVector
-        var threshold = IntVector.broadcast(INT_SPECIES, -1)
+        val intSpecies = NarrowAbsoluteBits.species
+        val maskBits = LongVector.fromArray(AbsoluteBits.species, NarrowAbsoluteBits.highWordMask, 0)
+        val mask = maskBits.reinterpretShape(intSpecies, 0) as IntVector
+        var threshold = IntVector.broadcast(intSpecies, -1)
         var bestAbs = 0.0
         var winner = 0
         var candidateBlocks = 0
@@ -304,7 +312,7 @@ internal object SimdVectorOps {
                     val remaining = index + ScalarEngine.iamax(v, index, end - index, 1)
                     return if (abs(v[remaining]) > bestAbs) remaining - vOff else winner
                 }
-                threshold = IntVector.broadcast(INT_SPECIES, (bestAbs.toRawBits() ushr 32).toInt() - 1)
+                threshold = IntVector.broadcast(intSpecies, (bestAbs.toRawBits() ushr 32).toInt() - 1)
             } else {
                 candidateBlocks = 0
                 index += 8 * LANE
@@ -325,7 +333,7 @@ internal object SimdVectorOps {
     private fun iamaxReduced(v: DoubleArray, vOff: Int, len: Int): Int {
         if (LANE == 2) return ScalarEngine.iamax(v, vOff, len, 1)
         if (len == 0) return -1
-        val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
+        val mask = LongVector.fromArray(AbsoluteBits.species, AbsoluteBits.mask, 0)
         val bound = vOff + SPECIES.loopBound(len)
         val end = vOff + len
         var maximum = DoubleVector.zero(SPECIES)
@@ -412,18 +420,19 @@ internal object SimdVectorOps {
      * that allocation. Explicit species also let C2 eliminate the reinterpretation carrier arrays.
      */
     @Suppress("NOTHING_TO_INLINE")
-    private inline fun signStripped(v: DoubleVector): DoubleVector = (v.reinterpretShape(LONG_SPECIES, 0) as LongVector)
+    private inline fun signStripped(v: DoubleVector): DoubleVector =
+        (v.reinterpretShape(AbsoluteBits.species, 0) as LongVector)
         .lanewise(VectorOperators.AND, SIGN_MASK).reinterpretShape(SPECIES, 0) as DoubleVector
 
     /** Inline for the same carrier-allocation reason as the scalar-mask overload. */
     @Suppress("NOTHING_TO_INLINE")
     private inline fun signStripped(v: DoubleVector, mask: LongVector): DoubleVector =
-        (v.reinterpretShape(LONG_SPECIES, 0) as LongVector).and(mask).reinterpretShape(SPECIES, 0) as DoubleVector
+        (v.reinterpretShape(AbsoluteBits.species, 0) as LongVector).and(mask).reinterpretShape(SPECIES, 0) as DoubleVector
 
     /** Inline so the returned integer vector remains a register value at the narrow filter's load site. */
     @Suppress("NOTHING_TO_INLINE")
     private inline fun narrowSignStripped(v: DoubleVector, mask: IntVector): IntVector =
-        (v.reinterpretShape(INT_SPECIES, 0) as IntVector).and(mask)
+        (v.reinterpretShape(NarrowAbsoluteBits.species, 0) as IntVector).and(mask)
 
     /**
      * Explicit lanes permit the reordered floating-point reduction that HotSpot will not generate
@@ -462,7 +471,7 @@ internal object SimdVectorOps {
     /** [asum] past [UNROLL_MIN], where the four chains pay for the reduce that combines them. */
     private fun asumUnrolled(v: DoubleArray, vOff: Int, len: Int): Double {
         if (NARROW) return asumEightChains(v, vOff, len)
-        val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
+        val mask = LongVector.fromArray(AbsoluteBits.species, AbsoluteBits.mask, 0)
         var s0 = DoubleVector.zero(SPECIES)
         var s1 = DoubleVector.zero(SPECIES)
         var s2 = DoubleVector.zero(SPECIES)
@@ -560,7 +569,7 @@ internal object SimdVectorOps {
 
     /** [asumUnrolled] for [NARROW] vectors, for the same reason as [dotEightChains]. */
     private fun asumEightChains(v: DoubleArray, vOff: Int, len: Int): Double {
-        val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
+        val mask = LongVector.fromArray(AbsoluteBits.species, AbsoluteBits.mask, 0)
         var s0 = DoubleVector.zero(SPECIES)
         var s1 = DoubleVector.zero(SPECIES)
         var s2 = DoubleVector.zero(SPECIES)
