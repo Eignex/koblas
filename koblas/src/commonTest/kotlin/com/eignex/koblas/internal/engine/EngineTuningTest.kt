@@ -197,6 +197,26 @@ class EngineTuningTest {
         }
     }
 
+    @Test
+    fun `calls below the tuning cutoff leave runtime vector geometry unread`() {
+        var geometryReads = 0
+        val vectors = object : VectorKernels {
+            override val name = "runtime-vector"
+            override val implementations = setOf(Dot)
+            override val usesRuntimeVectorGeometry = true
+            override fun minimumLength(implementation: EngineImplementation): Int {
+                geometryReads++
+                return 16
+            }
+        }
+        val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64)
+        val tuning = EngineTuning(EngineRuntime.Jvm, platform, vendor = null)
+        val engine = BuiltinEngine("owned", KernelSet(vectors = vectors), tuning = tuning)
+
+        assertSame(ScalarEngine, engine.vectorProvider(Dot, 16, true))
+        assertEquals(0, geometryReads)
+    }
+
     private fun provider(vendor: Vendor, operations: Set<EngineImplementation>): VectorKernels =
         object : VectorKernels {
             override val name = vendor.vendorName

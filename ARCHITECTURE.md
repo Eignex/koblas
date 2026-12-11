@@ -94,6 +94,10 @@ host library. The default owned engine binds none; `auto` stops at the first ava
 below its cutoffs use the owned kernels. Internal factories keep kernel types through selection; tuning
 binds the selected vendor once. Runtime dispatch and attribution share provider lookup.
 
+On the JVM, module detection and kernel role selection precede vector geometry initialization. Vector
+calls below the tuned cutoff use the scalar leaf without reading the preferred species. A call that needs
+vector geometry, or inspection of that provider, initializes the corresponding backend data.
+
 Tuning cutoffs live in `internal/engine/EngineTuning.kt` as direct predicates; unmeasured targets borrow
 compatible estimates. The benchmark fitter reports cutoffs for one backend and retains target provenance
 for review before those predicates are updated.

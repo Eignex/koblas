@@ -23,6 +23,12 @@ internal interface KernelProvider {
 
     /** Smallest run the contribution can execute. The built-in engine checks it before calling the provider. */
     fun minimumLength(implementation: EngineImplementation): Int = 0
+
+    /** Calls below the tuning cutoff can avoid querying the runtime vector geometry. */
+    val usesRuntimeVectorGeometry: Boolean get() = false
+
+    /** Possible vector operations, including ones whose availability depends on runtime vector geometry. */
+    fun mayImplementVector(implementation: EngineImplementation): Boolean = implementation in implementations
 }
 
 internal fun KoblasEngine.unsupported(): Nothing =

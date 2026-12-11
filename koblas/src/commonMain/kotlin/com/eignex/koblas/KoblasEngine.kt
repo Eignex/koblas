@@ -559,9 +559,8 @@ public interface KoblasEngine {
  * The initial default is constructed before an assignment, so launch settings must be valid even when
  * overridden programmatically. Assigned engines are used as supplied, including any unsupported operations.
  *
- * On a JVM with the Vector API module, constructing the owned default initializes the Vector API once per
- * process, whether or not a later call reaches a SIMD kernel. Only a launch setting that selects another
- * engine, such as `scalar`, avoids that; an assignment happens after the default has been constructed.
+ * The JVM checks whether the Vector API module is present when it selects the owned engine. Runtime vector
+ * geometry is initialized by operations and provider inspection that need it.
  */
 @get:kotlin.jvm.JvmName("getDefault")
 @set:kotlin.jvm.JvmName("setDefault")

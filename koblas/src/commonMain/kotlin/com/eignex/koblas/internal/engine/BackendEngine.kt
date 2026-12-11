@@ -13,7 +13,7 @@ internal class BackendEngine(internal val backend: KernelProvider) : KoblasEngin
     override val libraryPath: String get() = backend.libraryPath
     override val version: String get() = backend.version
     override val threadEvidence: ThreadEvidence get() = backend.threadEvidence
-    override val providers: List<KoblasEngine> = backend.providers.map {
+    override val providers: List<KoblasEngine> get() = backend.providers.map {
         if (it === backend) this else BackendEngine(it)
     }
 }
