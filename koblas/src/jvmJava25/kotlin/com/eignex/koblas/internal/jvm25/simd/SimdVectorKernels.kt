@@ -79,5 +79,9 @@ private object SimdVectorLeaves : VectorKernels {
 }
 
 internal val simdKernels: KernelSet by lazy {
-    KernelSet(SimdVectorLeaves, SimdIndexedKernels, SimdPanelKernels, SimdProductKernels, SimdTriangularKernels)
+    object : KernelSet(SimdVectorLeaves, SimdIndexedKernels) {
+        override val panels: PanelKernels get() = SimdPanelKernels
+        override val products: PackedProductKernels get() = SimdProductKernels
+        override val triangular: TriangularKernels get() = SimdTriangularKernels
+    }
 }
