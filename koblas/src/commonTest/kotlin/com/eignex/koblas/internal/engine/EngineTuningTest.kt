@@ -217,6 +217,27 @@ class EngineTuningTest {
         assertEquals(0, geometryReads)
     }
 
+    @Test
+    fun `tuning cutoff that covers the vector width leaves runtime vector geometry unread`() {
+        var geometryReads = 0
+        val vectors = object : VectorKernels {
+            override val name = "runtime-vector"
+            override val implementations = setOf(Dot)
+            override val usesRuntimeVectorGeometry = true
+            override val maximumRuntimeVectorMinimum = 32
+            override fun minimumLength(implementation: EngineImplementation): Int {
+                geometryReads++
+                return 16
+            }
+        }
+        val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64)
+        val tuning = EngineTuning(EngineRuntime.Jvm, platform, vendor = null)
+        val engine = BuiltinEngine("owned", KernelSet(vectors = vectors), tuning = tuning)
+
+        assertSame(vectors, engine.vectorProvider(Dot, 32, true))
+        assertEquals(0, geometryReads)
+    }
+
     private fun provider(vendor: Vendor, operations: Set<EngineImplementation>): VectorKernels =
         object : VectorKernels {
             override val name = vendor.vendorName

@@ -16,6 +16,7 @@ private object SimdVectorLeaves : VectorKernels {
     override val id: String = "jvm-simd"
     override val implementations = setOf(Dot, Sum, Nrm2, Iamax, Asum, Axpy)
     override val usesRuntimeVectorGeometry: Boolean get() = true
+    override val maximumRuntimeVectorMinimum = maximumDoubleVectorLanes(simdOsArch)
     override fun dynamicAttribution(implementation: EngineImplementation): Boolean = implementation == Nrm2
     override fun requiresUnitStride(implementation: EngineImplementation): Boolean = true
     override fun minimumLength(implementation: EngineImplementation): Int = SimdVectorOps.lanes()
