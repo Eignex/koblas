@@ -9,12 +9,12 @@ import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
 
 /** Fixed arithmetic roles, with scalar coverage for every omitted role. */
-internal class KernelSet(
+internal open class KernelSet(
     val vectors: VectorKernels = ScalarEngine,
     val indexed: IndexedKernels = ScalarEngine,
-    val panels: PanelKernels = ScalarEngine,
-    val products: PackedProductKernels = ScalarEngine,
-    val triangular: TriangularKernels = ScalarEngine,
+    open val panels: PanelKernels = ScalarEngine,
+    open val products: PackedProductKernels = ScalarEngine,
+    open val triangular: TriangularKernels = ScalarEngine,
 )
 
 /** Owned arithmetic roles and one optional host library with measured crossovers. */
@@ -25,15 +25,17 @@ internal class BuiltinEngine(
     private val tuning: EngineTuning? = null,
 ) : VectorKernels, IndexedKernels {
     override val implementations = ScalarEngine.implementations.filterTo(mutableSetOf()) { it.vector }
-    override val providers: List<KernelProvider> = listOfNotNull(
-        host,
-        roles.vectors,
-        roles.indexed,
-        roles.panels,
-        roles.products,
-        roles.triangular,
-        ScalarEngine,
-    ).distinct()
+    override val providers: List<KernelProvider> by lazy {
+        listOfNotNull(
+            host,
+            roles.vectors,
+            roles.indexed,
+            roles.panels,
+            roles.products,
+            roles.triangular,
+            ScalarEngine,
+        ).distinct()
+    }
 
     private val owned: Array<KernelProvider> = EngineImplementation.entries.map { operation ->
         val leaf = if (operation.indexed) roles.indexed else roles.vectors
