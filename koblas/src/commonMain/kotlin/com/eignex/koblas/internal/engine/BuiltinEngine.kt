@@ -45,6 +45,7 @@ internal class BuiltinEngine(
         val leaf = owned[i]
         if (leaf.usesRuntimeVectorGeometry) tuned else maxOf(tuned, leaf.minimumLength(operation))
     }
+    private val runtimeMinimums = BooleanArray(owned.size) { owned[it].usesRuntimeVectorGeometry }
     private val hostAdjacent = IntArray(owned.size) { hostMinimum(EngineImplementation.entries[it], true) }
     private val hostStrided = IntArray(owned.size) { hostMinimum(EngineImplementation.entries[it], false) }
     private val hostMaximums = IntArray(
@@ -52,9 +53,8 @@ internal class BuiltinEngine(
     ) { tuning?.hostMaximum(EngineImplementation.entries[it]) ?: Int.MAX_VALUE }
 
     /**
-     * The indexed role callers receive. Where no indexed operation can leave the portable leaf at any length,
-     * as on x86 JVMs, short sparse calls skip per-call selection, which would cost about as much as their
-     * arithmetic.
+     * The indexed role callers receive. When only dot can require vector geometry, other sparse operations
+     * reach the portable leaf without going through selection.
      */
     val indexedRole: IndexedKernels = when {
         EngineImplementation.entries.any { it.indexed && it != IndexedDot && selectable(it) } -> this
@@ -92,9 +92,10 @@ internal class BuiltinEngine(
         if (limit >= 0 && length >= limit && length <= hostMaximums[i]) return requireNotNull(host)
         val leaf = owned[i]
         if (length < minimums[i] || (!contiguous && leaf.requiresUnitStride(operation))) return ScalarEngine
-        if (leaf.usesRuntimeVectorGeometry &&
-            (operation !in leaf.implementations || length < leaf.minimumLength(operation))
-        ) return ScalarEngine
+        if (runtimeMinimums[i]) {
+            val runtimeMinimum = leaf.runtimeVectorMinimum(operation)
+            if (runtimeMinimum < 0 || length < runtimeMinimum) return ScalarEngine
+        }
         return leaf
     }
 

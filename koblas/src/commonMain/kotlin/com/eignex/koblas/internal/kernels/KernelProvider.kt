@@ -29,6 +29,9 @@ internal interface KernelProvider {
 
     /** Possible vector operations, including ones whose availability depends on runtime vector geometry. */
     fun mayImplementVector(implementation: EngineImplementation): Boolean = implementation in implementations
+
+    /** Minimum for an already selected vector candidate, or a negative value if its geometry cannot run it. */
+    fun runtimeVectorMinimum(implementation: EngineImplementation): Int = minimumLength(implementation)
 }
 
 internal fun KoblasEngine.unsupported(): Nothing =
