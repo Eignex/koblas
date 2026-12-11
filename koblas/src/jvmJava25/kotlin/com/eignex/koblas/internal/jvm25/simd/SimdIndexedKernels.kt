@@ -17,6 +17,8 @@ internal object SimdIndexedKernels : IndexedKernels {
     override val usesRuntimeVectorGeometry: Boolean get() = true
     override fun mayImplementVector(implementation: EngineImplementation): Boolean =
         implementation == EngineImplementation.IndexedDot
+    override fun runtimeVectorMinimum(implementation: EngineImplementation): Int =
+        if (vectorDot) minimumLength(implementation) else -1
 
     override val name: String = "simd-indexed"
     private val SPECIES get() = SIMD_SPECIES
