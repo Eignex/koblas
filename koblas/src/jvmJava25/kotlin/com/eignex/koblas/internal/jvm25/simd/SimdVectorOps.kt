@@ -21,6 +21,7 @@ internal object SimdVectorOps {
     // The narrow IAMAX filter is the only kernel that examines the high words of double lanes.
     private object NarrowAbsoluteBits {
         @JvmField val species = SPECIES.withLanes(Int::class.java)
+
         @JvmField val highWordMask = LongArray(LANE) { 0x7fffffff00000000L }
     }
 
