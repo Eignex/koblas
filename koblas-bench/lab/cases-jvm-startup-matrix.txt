@@ -1,0 +1,3 @@
+gemv+128x128+uniform+timing=arithmetic
+gemm+128x128x128+uniform
+trsm+64x64+triangular+side=L+uplo=L+transA=N+diag=N
