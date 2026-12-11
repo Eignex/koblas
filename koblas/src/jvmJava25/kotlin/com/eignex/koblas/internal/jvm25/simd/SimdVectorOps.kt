@@ -17,8 +17,12 @@ internal object SimdVectorOps {
     private val LANE = SPECIES.length()
     private val LONG_SPECIES = SPECIES.withLanes(Long::class.java)
     private val SIGN_MASK_BITS = LongArray(LANE) { SIGN_MASK }
-    private val INT_SPECIES = SPECIES.withLanes(Int::class.java)
-    private val HIGH_WORD_MASK_BITS = LongArray(LANE) { 0x7fffffff00000000L }
+
+    // The narrow IAMAX filter is the only kernel that examines the high words of double lanes.
+    private object NarrowAbsoluteBits {
+        @JvmField val species = SPECIES.withLanes(Int::class.java)
+        @JvmField val highWordMask = LongArray(LANE) { 0x7fffffff00000000L }
+    }
 
     fun lanes(): Int = LANE
 
@@ -270,9 +274,10 @@ internal object SimdVectorOps {
      * candidates fall back to scalar work to bound rescans without reaching another two-lane mask.
      */
     private fun iamaxNarrowFiltered(v: DoubleArray, vOff: Int, len: Int): Int {
-        val maskBits = LongVector.fromArray(LONG_SPECIES, HIGH_WORD_MASK_BITS, 0)
-        val mask = maskBits.reinterpretShape(INT_SPECIES, 0) as IntVector
-        var threshold = IntVector.broadcast(INT_SPECIES, -1)
+        val intSpecies = NarrowAbsoluteBits.species
+        val maskBits = LongVector.fromArray(LONG_SPECIES, NarrowAbsoluteBits.highWordMask, 0)
+        val mask = maskBits.reinterpretShape(intSpecies, 0) as IntVector
+        var threshold = IntVector.broadcast(intSpecies, -1)
         var bestAbs = 0.0
         var winner = 0
         var candidateBlocks = 0
@@ -304,7 +309,7 @@ internal object SimdVectorOps {
                     val remaining = index + ScalarEngine.iamax(v, index, end - index, 1)
                     return if (abs(v[remaining]) > bestAbs) remaining - vOff else winner
                 }
-                threshold = IntVector.broadcast(INT_SPECIES, (bestAbs.toRawBits() ushr 32).toInt() - 1)
+                threshold = IntVector.broadcast(intSpecies, (bestAbs.toRawBits() ushr 32).toInt() - 1)
             } else {
                 candidateBlocks = 0
                 index += 8 * LANE
@@ -423,7 +428,7 @@ internal object SimdVectorOps {
     /** Inline so the returned integer vector remains a register value at the narrow filter's load site. */
     @Suppress("NOTHING_TO_INLINE")
     private inline fun narrowSignStripped(v: DoubleVector, mask: IntVector): IntVector =
-        (v.reinterpretShape(INT_SPECIES, 0) as IntVector).and(mask)
+        (v.reinterpretShape(NarrowAbsoluteBits.species, 0) as IntVector).and(mask)
 
     /**
      * Explicit lanes permit the reordered floating-point reduction that HotSpot will not generate
