@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -29,7 +29,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 env:
   CI_VERSION: ${{ inputs.ciVersion || '0.0.0-ci' }}
@@ -53,7 +52,6 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 2
 
       - name: Set up build
         uses: ./.github/actions/setup-build
@@ -150,6 +148,8 @@ jobs:
           bash tests/test-verification-scripts.sh
           bash koblas-bench/test-scripts.sh
           bash .github/scripts/test-consumer-ci.sh
+          javac -d "$RUNNER_TEMP/snapshot-tests" .github/scripts/VerifySnapshot*.java
+          java -cp "$RUNNER_TEMP/snapshot-tests" VerifySnapshotTest
         if: inputs.fullTargets == true
 
       # One task graph shares compilation and analysis between checks and documentation lint.
@@ -163,6 +163,9 @@ jobs:
                     :koblas:linuxX64Test --rerun :koblas-bench:linuxX64Test --rerun)
           fi
           ./gradlew "${tasks[@]}" "${args[@]}"
+
+      - name: Verify Kotlin sources are unchanged
+        run: git diff --exit-code -- '*.kt' '*.kts'
 
       - name: Upload test reports
         if: always()
@@ -286,7 +289,6 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 2
 
       - name: Set up build
         uses: ./.github/actions/setup-build

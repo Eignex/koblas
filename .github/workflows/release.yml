@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 # Superseded snapshot runs are pointless, but a tag publish must never be cancelled.
 concurrency:
@@ -62,7 +61,7 @@ jobs:
     if: >-
       !cancelled() && needs.prepare.result == 'success' && (needs.validate.result == 'success' || (github.event_name ==
       'workflow_run' && github.event.workflow_run.conclusion == 'success'))
-    needs: [ prepare, validate ]
+    needs: [prepare, validate]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -76,6 +75,13 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.prepare.outputs.revision }}
+      - name: Isolate the snapshot publication attempt
+        if: env.IS_SNAPSHOT == 'true'
+        shell: bash
+        run: |
+          # Maven counts uploads per artifact; a fresh version keeps every target on build one.
+          # Resolve here so rerunning only a failed publish job also gets a fresh version.
+          echo "RELEASE_VERSION=${RELEASE_VERSION%-SNAPSHOT}-ci.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}-SNAPSHOT" >> "$GITHUB_ENV"
       - name: Set up build
         uses: ./.github/actions/setup-build
         with:
@@ -126,6 +132,11 @@ jobs:
         run: >-
           ./gradlew -Ptargets.full :koblas:publishAllPublicationsToSonatypeSnapshotsRepository
           -PciVersion="$RELEASE_VERSION"
+      - name: Verify one snapshot pin for every publication
+        if: env.IS_SNAPSHOT == 'true'
+        run: |
+          pin=$(java .github/scripts/VerifySnapshot.java "$RELEASE_VERSION" koblas/build/publications)
+          echo "Published ${GITHUB_REPOSITORY#*/} pin: \`$pin\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Create GitHub Release
         if: github.ref_type == 'tag' && env.IS_SNAPSHOT == 'false' && env.IS_TEST_RELEASE != 'true'
         uses: softprops/action-gh-release@v3
