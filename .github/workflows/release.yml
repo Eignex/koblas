@@ -86,7 +86,8 @@ jobs:
         uses: ./.github/actions/setup-build
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-          cache-read-only: 'true'
+          # Snapshot runs on main save the full-target dependencies that no build job resolves.
+          cache-read-only: ${{ needs.prepare.outputs.is_snapshot != 'true' }}
           native-cache: 'true'
           target-profile: full
       - name: Publish RC to GitHub only
