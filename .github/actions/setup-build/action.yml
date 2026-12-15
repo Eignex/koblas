@@ -34,7 +34,7 @@ runs:
       with:
         path: ~/.konan
         key: ${{ runner.os }}-${{ runner.arch }}-konan-${{ inputs.target-profile }}-${{ hashFiles('**/*.gradle.kts',
-          '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-konan-
     - name: Restore Kotlin Native toolchain
       if: inputs.native-cache == 'true' && inputs.cache-read-only == 'true'
@@ -42,7 +42,7 @@ runs:
       with:
         path: ~/.konan
         key: ${{ runner.os }}-${{ runner.arch }}-konan-${{ inputs.target-profile }}-${{ hashFiles('**/*.gradle.kts',
-          '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-konan-
     - name: Cache encrypted configuration state
       if: inputs.cache-encryption-key != '' && inputs.cache-read-only != 'true'
@@ -53,9 +53,9 @@ runs:
           tests/consumers/.gradle/configuration-cache
           tests/ios-consumer/.gradle/configuration-cache
         key: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ inputs.target-profile }}-${{ hashFiles('**/*.gradle.kts',
-          '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}-${{ github.sha }}
+          '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-${{ github.sha }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ inputs.target-profile }}-${{
-          hashFiles('**/*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}-
+          hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-
     - name: Restore encrypted configuration state
       if: inputs.cache-encryption-key != '' && inputs.cache-read-only == 'true'
       uses: actions/cache/restore@v6
@@ -65,6 +65,6 @@ runs:
           tests/consumers/.gradle/configuration-cache
           tests/ios-consumer/.gradle/configuration-cache
         key: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ inputs.target-profile }}-${{ hashFiles('**/*.gradle.kts',
-          '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}-${{ github.sha }}
+          '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-${{ github.sha }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ inputs.target-profile }}-${{
-          hashFiles('**/*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}-
+          hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-
