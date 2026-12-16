@@ -23,6 +23,7 @@ internal class BuiltinEngine(
     val roles: KernelSet = KernelSet(),
     val host: KernelProvider? = null,
     private val tuning: EngineTuning? = null,
+    portableIndexedDot: Boolean = false,
 ) : VectorKernels, IndexedKernels {
     override val implementations = ScalarEngine.implementations.filterTo(mutableSetOf()) { it.vector }
     override val providers: List<KernelProvider> by lazy {
@@ -38,7 +39,11 @@ internal class BuiltinEngine(
     }
 
     private val owned: Array<KernelProvider> = EngineImplementation.entries.map { operation ->
-        val leaf = if (operation.indexed) roles.indexed else roles.vectors
+        val leaf = when {
+            portableIndexedDot && operation == IndexedDot -> ScalarEngine
+            operation.indexed -> roles.indexed
+            else -> roles.vectors
+        }
         if (operation in leaf.implementations) leaf else ScalarEngine
     }.toTypedArray()
     private val minimums = IntArray(owned.size) { i ->
