@@ -52,6 +52,7 @@ internal fun standardEngine(
     vendorLookup: Boolean = true,
     host: HostPlatform = hostPlatform(),
     owned: BuiltinEngine? = simdEngine,
+    portableIndexedDot: Boolean = false,
     openVendor: (Vendor) -> KernelProvider? = ::vendorEngine,
 ): KernelProvider {
     if (host.architecture == Architecture.Other) return ScalarEngine
@@ -62,6 +63,7 @@ internal fun standardEngine(
         owned?.roles ?: KernelSet(),
         selected,
         EngineTuning(runtime, host, selected?.vendor, ownedSimd = owned != null),
+        portableIndexedDot = portableIndexedDot,
     )
 }
 

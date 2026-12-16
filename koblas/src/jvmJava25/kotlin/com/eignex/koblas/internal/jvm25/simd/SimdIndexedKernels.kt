@@ -4,6 +4,7 @@ import com.eignex.koblas.*
 import com.eignex.koblas.EngineImplementation
 import com.eignex.koblas.internal.kernels.IndexedKernels
 import jdk.incubator.vector.DoubleVector
+import jdk.incubator.vector.VectorOperators
 
 /**
  * Only two-lane indexed dots measured faster than scalar loops. Indexed gather, scatter and axpy stay scalar:
@@ -38,17 +39,15 @@ internal object SimdIndexedKernels : IndexedKernels {
         var k = 0
         // The body fills exactly two lanes, so a wider unit runs the scalar tail alone rather than drop entries.
         val bound = if (vectorDot) SPECIES.loopBound(count) else 0
-        var s = 0.0
+        var sum = DoubleVector.zero(SPECIES)
         while (k < bound) {
             val gathered = DoubleVector.zero(SPECIES)
                 .withLane(0, dense[indices[indexOffset + k]])
                 .withLane(1, dense[indices[indexOffset + k + 1]])
-            // Accumulate in storage order to match the portable indexed dot.
-            val products = DoubleVector.fromArray(SPECIES, values, valueOffset + k).mul(gathered)
-            s += products.lane(0)
-            s += products.lane(1)
+            sum = multiplyAdd(DoubleVector.fromArray(SPECIES, values, valueOffset + k), gathered, sum)
             k += LANE
         }
+        var s = sum.reduceLanes(VectorOperators.ADD)
         while (k < count) {
             s += values[valueOffset + k] * dense[indices[indexOffset + k]]
             k++

@@ -34,8 +34,23 @@ class SimdIndexedKernelsTest {
     }
 
     @Test
-    fun `indexed dot dense preserves portable rounding`() {
+    fun `indexed dot dense agrees with the portable implementation`() {
         forEachPattern(::assertDotDenseAgreesWithReference)
+    }
+
+    @Test
+    fun `owned indexed dot agrees bitwise with the portable implementation`() {
+        Assume.assumeTrue("the indexed vector leaf requires two lanes", simdAvailable && SimdIndexedKernels.vectorDot)
+        val owned = KoblasEngine.select("owned")
+        val sparse = SparseVector.wrap(20, IntArray(20) { it }, DoubleArray(20) { 1.0 })
+        val dense = DenseVector.wrap(DoubleArray(20).also {
+            it[0] = 1e16
+            it[1] = 1.0
+            it[2] = -1e16
+            it[3] = 1.0
+        })
+
+        assertEquals(KoblasEngine.scalar.dot(sparse, dense).toRawBits(), owned.dot(sparse, dense).toRawBits())
     }
 
     private fun assertDotDenseAgreesWithReference(x: Pattern) {
@@ -43,7 +58,7 @@ class SimdIndexedKernelsTest {
 
         val actual = SimdIndexedKernels.dot(x.indices, x.indexOffset, x.values, x.valueOffset, x.count, x.dense)
 
-        assertEquals(expected.toRawBits(), actual.toRawBits(), "dot ${x.context}")
+        assertClose(expected, actual, "dot ${x.context}")
     }
 
     private fun forEachPattern(block: (Pattern) -> Unit) {
