@@ -34,7 +34,7 @@ class SimdIndexedKernelsTest {
     }
 
     @Test
-    fun `indexed dot dense agrees with the portable implementation`() {
+    fun `indexed dot dense preserves portable rounding`() {
         forEachPattern(::assertDotDenseAgreesWithReference)
     }
 
@@ -43,7 +43,7 @@ class SimdIndexedKernelsTest {
 
         val actual = SimdIndexedKernels.dot(x.indices, x.indexOffset, x.values, x.valueOffset, x.count, x.dense)
 
-        assertClose(expected, actual, "dot ${x.context}")
+        assertEquals(expected.toRawBits(), actual.toRawBits(), "dot ${x.context}")
     }
 
     private fun forEachPattern(block: (Pattern) -> Unit) {
