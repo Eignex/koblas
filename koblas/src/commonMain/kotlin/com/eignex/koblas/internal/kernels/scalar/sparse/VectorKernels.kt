@@ -16,12 +16,21 @@ internal fun indexedDotDense(
     denseOffset: Int = 0,
     denseStride: Int = 1,
 ): Double {
-    var sum = 0.0
-    for (k in 0 until count) {
-        val index = denseOffset + indices[indexOffset + k] * denseStride
-        sum += values[valueOffset + k] * dense[index]
+    // Two independent sums match the owned indexed vector leaf without fusing products.
+    var even = 0.0
+    var odd = 0.0
+    var k = 0
+    while (k + 1 < count) {
+        val evenIndex = denseOffset + indices[indexOffset + k] * denseStride
+        val oddIndex = denseOffset + indices[indexOffset + k + 1] * denseStride
+        even += values[valueOffset + k] * dense[evenIndex]
+        odd += values[valueOffset + k + 1] * dense[oddIndex]
+        k += 2
     }
-    return sum
+    val sum = even + odd
+    if (k == count) return sum
+    val tailIndex = denseOffset + indices[indexOffset + k] * denseStride
+    return sum + values[valueOffset + k] * dense[tailIndex]
 }
 
 internal fun indexedDotSparse(

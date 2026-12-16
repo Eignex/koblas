@@ -3,6 +3,7 @@ package com.eignex.koblas.internal.jvm25.simd
 import com.eignex.koblas.*
 import com.eignex.koblas.EngineImplementation
 import com.eignex.koblas.internal.kernels.IndexedKernels
+import com.eignex.koblas.internal.kernels.scalar.sparse.indexedDotDense
 import jdk.incubator.vector.DoubleVector
 
 /**
@@ -35,20 +36,20 @@ internal object SimdIndexedKernels : IndexedKernels {
         count: Int,
         dense: DoubleArray,
     ): Double {
+        if (!vectorDot) return indexedDotDense(indices, indexOffset, values, valueOffset, count, dense)
         var k = 0
-        // The body fills exactly two lanes, so a wider unit runs the scalar tail alone rather than drop entries.
-        val bound = if (vectorDot) SPECIES.loopBound(count) else 0
-        var s = 0.0
+        val bound = SPECIES.loopBound(count)
+        var accumulator = DoubleVector.zero(SPECIES)
         while (k < bound) {
             val gathered = DoubleVector.zero(SPECIES)
                 .withLane(0, dense[indices[indexOffset + k]])
                 .withLane(1, dense[indices[indexOffset + k + 1]])
-            // Accumulate in storage order to match the portable indexed dot.
+            // Separate the products from their sums to match the portable indexed dot.
             val products = DoubleVector.fromArray(SPECIES, values, valueOffset + k).mul(gathered)
-            s += products.lane(0)
-            s += products.lane(1)
+            accumulator = accumulator.add(products)
             k += LANE
         }
+        var s = accumulator.lane(0) + accumulator.lane(1)
         while (k < count) {
             s += values[valueOffset + k] * dense[indices[indexOffset + k]]
             k++
