@@ -101,7 +101,7 @@ operations and sum; those gaps never acquire portable timings. The optional five
 `lab/recipes/status-sweep.json`, also covers portable and automatic Kotlin/Native. Every owned engine must support every workload; exact vendor gaps stay untimed.
 
 The recipe matches the local Mac arm64 platform used by Klause's status sweep. It checks `main` every 120
-seconds, runs at priority 98 with four vCPUs (up to three single-thread cases), and requests an 1800-second
+seconds, runs at priority 98 with one vCPU (one case at a time), and requests a 5400-second
 active-time ceiling including preparation for the four JVM arms. Queue waits and pauses are outside that ceiling. The recipe requests three
 independent repetitions using `repeats=3` and `repeatOrder=pass`: run the full inventory once before
 starting the next repetition.
