@@ -6,6 +6,7 @@ import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.triangularProvider
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.scheduling.forEachPanel
+import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrowOptional
 import com.eignex.koblas.internal.storage.dense.*
 
@@ -86,7 +87,7 @@ internal fun triangularMatrix(
     right: Boolean,
     alpha: Double,
     solve: Boolean,
-    arrays: Scratch?,
+    arrays: BufferPool?,
     tOffset: Int = 0,
     ldt: Int = order,
     bOffset: Int = 0,
@@ -240,7 +241,7 @@ private fun triangularUpdate(
     targetCount: Int,
     sourceStart: Int,
     sourceCount: Int,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     val triangleOffset = tOffset + triangleWindow(order, transposed, targetStart, sourceStart)
     if (right) {

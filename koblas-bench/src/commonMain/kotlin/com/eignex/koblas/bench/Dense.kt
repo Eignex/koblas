@@ -292,7 +292,7 @@ private fun vectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
 
 /** All admitted workloads run on the engine the arm pinned. */
 internal fun engineArm(case: BenchCase, engine: KoblasEngine): ArmChoice.Accepted {
-    val work = if (case.operation.startsWith("sp")) sparseWork(case, engine) else denseWork(case, engine)
+    val work = denseWork(case, engine)
     return ArmChoice.Accepted(work.copy(provider = case.routingKey()?.provider(engine) ?: "scheduled"))
 }
 
@@ -377,19 +377,18 @@ private fun gemmWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     val b = Fixtures.matrix(if (tb) n else k, if (tb) k else n, 2)
     val original = Fixtures.matrix(m, n, 3)
     val c = Fixtures.matrix(m, n, 3)
-    val scratch = if (case.options["workspace"] == "retained") Scratch() else null
     return level23(
         engine, case,
         "reset-and-arithmetic",
         verify = {
             val expected = DenseReference.gemm(alpha, a, ta, b, tb, beta, original)
             original.values.copyInto(c.values)
-            engine.gemm(alpha, a, ta, b, tb, beta, c, scratch = scratch)
+            engine.gemm(alpha, a, ta, b, tb, beta, c)
             DenseReference.check(expected, c.values, "${case.id} gemm")
         },
     ) {
         original.values.copyInto(c.values)
-        engine.gemm(alpha, a, ta, b, tb, beta, c, scratch = scratch)
+        engine.gemm(alpha, a, ta, b, tb, beta, c)
         c.values[0]
     }
 }

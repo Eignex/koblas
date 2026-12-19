@@ -343,7 +343,7 @@ public class KernelBoundariesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"VectorKernels", "IndexedKernels", "PanelKernels", "PackedProductKernels", "TriangularKernels"})
+    @ValueSource(strings = {"VectorKernels", "PanelKernels", "PackedProductKernels", "TriangularKernels"})
     void roleImplementationsRejectTypedResultsWithoutTheirParentBytecode(String role) {
         ClassDesc provider = ClassDesc.of("com.eignex.koblas.internal.kernels." + role);
         byte[] declaration = ClassFile.of().build(ClassDesc.of("com.eignex.koblas.internal.RoleBackend"), builder -> builder

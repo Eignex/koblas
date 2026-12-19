@@ -78,7 +78,7 @@ class CasesFileTest {
         }
 
         // The digest protects benchmark identities used to compare captures.
-        assertEquals("3cc1e8b6093e05397085ed3ef49c23c8635d36042467d33c620c7b1fc76c4f85", digest)
+        assertEquals("487f041f85819605e16f5466cb4b77f6959053ab067ff5e4d71ef23ccd532a3e", digest)
     }
 
     @Test
@@ -87,8 +87,8 @@ class CasesFileTest {
 
         assertEquals(SWEPT, cases.filter { "sweep" in it.suites }.map { it.operation }.toSet())
         assertEquals(168, cases.count { "sweep" in it.suites })
-        assertEquals(321, cases.size)
-        assertEquals(169, Cases.select(cases).size)
+        assertEquals(234, cases.size)
+        assertEquals(82, Cases.select(cases).size)
         assertEquals(cases.size, cases.map { it.id }.toSet().size)
     }
 

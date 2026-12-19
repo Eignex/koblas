@@ -19,22 +19,6 @@ class CasesTest {
     }
 
     @Test
-    fun `retained workspace is an explicit gemm workload option`() {
-        val id = "gemm+16x16x4096+uniform+transA=T+workspace=retained"
-
-        val case = Cases.parse(id).single()
-
-        assertEquals(id, case.id)
-        assertEquals("retained", case.options["workspace"])
-        for (invalid in listOf(
-            "gemm+16x16x4096+uniform+workspace=temporary",
-            "dot+4096+uniform+workspace=retained",
-        )) {
-            assertFailsWith<IllegalArgumentException> { Cases.parse(invalid) }
-        }
-    }
-
-    @Test
     fun `shrinking rank update batches require a nonempty sequence`() {
         for (operation in listOf("ger-shrinking", "ger-window-shrinking")) {
             assertFailsWith<IllegalArgumentException> { Cases.parse("$operation+1+uniform") }
@@ -88,11 +72,10 @@ class CasesTest {
             # comment
             dot+32+uniform
             gemm+32x21x48+uniform+transA=T
-            spdot+4096+sparse-uniform+density=0.01
             dot+8388609+uniform+stride=257
         """.trimIndent())
 
-        assertEquals(listOf("dot", "gemm", "spdot", "dot"), cases.map { it.operation })
+        assertEquals(listOf("dot", "gemm", "dot"), cases.map { it.operation })
         assertEquals("gemm+32x21x48+uniform+transA=T", cases[1].id)
     }
 
@@ -116,7 +99,7 @@ class CasesTest {
 
     @Test
     fun `vector timings reject unrelated boundaries`() {
-        for (operation in listOf("scal+64+uniform", "ger+8x4+uniform", "spgather+64+sparse-uniform+density=0.25")) {
+        for (operation in listOf("scal+64+uniform", "ger+8x4+uniform")) {
             assertEquals("arithmetic", Cases.parse("$operation+timing=arithmetic").single().options["timing"])
             for (timing in listOf("pack-plus-compute", "prepacked-compute", "reset-and-arithmetic", "unknown")) {
                 assertFailsWith<IllegalArgumentException> { Cases.parse("$operation+timing=$timing") }
@@ -134,46 +117,5 @@ class CasesTest {
 
         assertEquals(expected, actual)
         assertFailsWith<IllegalArgumentException> { Cases.parse("$canonical\n$reordered") }
-    }
-
-    /**
-     * The support distribution is a fixture fact, so it is rejected where it means nothing rather than being
-     * accepted and ignored. One-shot is the only timing mode, so any other one is rejected too.
-     */
-    @Test
-    fun `a support distribution and a timing mode are accepted only where they apply`() {
-        val supported = Cases.parse("spmm+9x4x7+sparse-uniform+density=0.1+support=banded+mode=oneshot").single()
-        assertEquals("banded", supported.option("support", "uniform"))
-
-        assertFailsWith<IllegalArgumentException> {
-            Cases.parse("spdot+4096+sparse-uniform+density=0.1+support=banded")
-        }
-        assertFailsWith<IllegalArgumentException> {
-            Cases.parse("spmm+9x4x7+sparse-uniform+density=0.1+support=diagonal+mode=oneshot")
-        }
-        assertFailsWith<IllegalArgumentException> {
-            Cases.parse("spmm+9x4x7+sparse-uniform+density=0.1+mode=oneshot+reuse=4")
-        }
-        assertFailsWith<IllegalArgumentException> {
-            Cases.parse("spmm+9x4x7+sparse-uniform+density=0.1+mode=amortized")
-        }
-        assertFailsWith<IllegalArgumentException> {
-            Cases.parse("spsymm+9x4+sparse-triangular+density=0.1+mode=amortized+reuse=4+side=L+uplo=L")
-        }
-    }
-
-    // How the dense block is stored decides whether a group of right-hand sides is adjacent rows or adjacent
-    // columns; the other sparse operations have no such operand, so the option is refused there.
-    @Test
-    fun `a transposed dense operand is accepted only where a sparse product takes one`() {
-        val case = Cases.parse("spmm+9x4x7+sparse-uniform+density=0.25+mode=oneshot+transB=T").single()
-        assertEquals("T", case.option("transB", "N"))
-        assertEquals("spmm+9x4x7+sparse-uniform+density=0.25+mode=oneshot+transB=T", case.id)
-        for (id in listOf(
-            "spmm-right+9x4x7+sparse-uniform+density=0.25+mode=oneshot+transB=T",
-            "spgemv+9x7+sparse-uniform+density=0.25+mode=oneshot+transB=T",
-        )) {
-            assertFailsWith<IllegalArgumentException> { Cases.parse(id) }
-        }
     }
 }

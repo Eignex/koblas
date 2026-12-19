@@ -2,6 +2,7 @@ package com.eignex.koblas.internal.scheduling.dense
 
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
+import com.eignex.koblas.internal.kernels.kernels
 import com.eignex.koblas.internal.storage.MAX_IDLE_LENGTHS
 import kotlin.random.Random
 import kotlin.test.Test
@@ -104,9 +105,17 @@ class SymmetricSchedulingTest {
         val b = DenseMatrix.wrap(order, 1, DoubleArray(order) { (it % 5 - 2) / 4.0 })
         val c = DenseMatrix.wrap(order, 1, DoubleArray(order) { (it % 3 - 1) / 2.0 })
 
-        blas.symm(0.875, a, b, -0.25, c, lower = true, scratch = workspace)
+        blas.kernels.scheduleSymm(
+            0.875, a.values, 0, order, order, b.values, 0, order,
+            -0.25, c.values, 0, order, order, 1, true, false, workspace,
+        )
         val afterOne = workspace.idleLengths()
-        repeat(3) { blas.symm(0.875, a, b, -0.25, c, lower = true, scratch = workspace) }
+        repeat(3) {
+            blas.kernels.scheduleSymm(
+                0.875, a.values, 0, order, order, b.values, 0, order,
+                -0.25, c.values, 0, order, order, 1, true, false, workspace,
+            )
+        }
 
         val context = "${blas.name} over ${order / SYMMETRIC_BLOCK} blocks"
         assertTrue(afterOne > 0, "$context borrowed nothing")

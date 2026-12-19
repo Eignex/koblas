@@ -3,7 +3,7 @@ package com.eignex.koblas
 import kotlin.test.assertEquals
 
 /** The logical entries of [a] in contiguous storage of their own, which is what the oracle is handed. */
-internal fun contiguousCopy(a: Matrix): DenseMatrix = DenseMatrix.wrap(
+internal fun contiguousCopy(a: DenseMatrix): DenseMatrix = DenseMatrix.wrap(
     a.rows,
     a.cols,
     DoubleArray(a.rows * a.cols) { a[it % a.rows, it / a.rows] },

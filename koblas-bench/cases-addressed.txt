@@ -11,10 +11,6 @@ gemm+65x127x33+uniform+transB=T
 symm+129x31+uniform+side=L+uplo=L
 syr2k+129x31+uniform+uplo=U+transA=T
 trsm+64x16+triangular+side=L+uplo=L+transA=N+diag=N
-spmm+257x8x129+sparse-uniform+density=0.01+mode=oneshot
-gemm+16x16x4096+uniform+workspace=retained
-gemm+17x9x31+uniform+workspace=retained+layout=borrowed
-gemm+17x9x31+uniform+transB=T+workspace=retained+layout=borrowed
 # Disjoint calibration holdouts exercise selected vector regions and matrix orientation variants.
 dot+257+uniform
 dot+65537+uniform
@@ -22,7 +18,6 @@ copy+257+uniform+stride=-2
 axpy+257+uniform+stride=2
 nrm2+257+uniform
 iamax+257+uniform
-spdot+132+sparse-uniform+density=0.25
 gemm+256x256x256+uniform+transB=T
 gemm+512x512x512+uniform+transA=T
 symm+256x256+uniform+side=R+uplo=U

@@ -5,26 +5,23 @@
 package com.eignex.koblas
 
 import com.eignex.koblas.internal.engine.*
-import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.operations.*
-import com.eignex.koblas.internal.storage.*
-import com.eignex.koblas.internal.storage.dense.*
 
 /**
- * Dense and sparse BLAS through one immutable engine.
+ * Dense Levels 1-3 BLAS over primitive [DoubleArray] windows through one immutable engine.
  *
- * BLAS routines are typed members. The portable engine runs the shared schedule over its own kernels; the
- * default [koblas] engine routes between owned kernels by measured cutoffs; an automatic engine also uses one
- * optional host library above its cutoffs and otherwise runs the same schedule over its owned kernels; a
- * named vendor engine from [KoblasEngine.vendor] uses portable coverage for routines its library does not
- * export. [KoblasEngine.exactVendor] exposes only the vendor for comparisons. [koblas] selects the owned
- * engine unless startup configuration overrides it.
+ * The portable engine runs the shared schedule over its own kernels; the default [koblas] engine routes
+ * between owned kernels by measured cutoffs; an automatic engine also uses one optional host library above
+ * its cutoffs and otherwise runs the same schedule over its owned kernels; a named vendor engine from
+ * [KoblasEngine.vendor] uses portable coverage for routines its library does not export.
+ * [KoblasEngine.exactVendor] exposes only the vendor for comparisons. [koblas] selects the owned engine
+ * unless startup configuration overrides it.
  *
- * Operands are typed containers; dense views retain their offsets and strides. Routines validate logical
- * dimensions and preserve BLAS no-read rules. Copies, AXPY and matrix operations stage destructive aliases,
- * borrowing from a [Scratch] when one is given. Rotations and swaps have their own overlap requirements.
- * Primitive array windows stay internal. Rounding, reduction order and unspecified
- * exceptional results belong to the selected arithmetic.
+ * Matrix operands are column-major: entry `A(i, j)` lives at `offset + i + j * ld`. Vector operands address
+ * `n` entries at `offset + i * stride` with nonzero (positive or negative) stride. Routines validate window
+ * bounds and preserve BLAS no-read rules. Copies, AXPY and matrix operations stage destructive aliases
+ * internally. Rotations and swaps require callers to stage destructive partial overlaps. Rounding, reduction
+ * order and unspecified exceptional results belong to the selected arithmetic.
  */
 public interface KoblasEngine {
 
@@ -35,7 +32,7 @@ public interface KoblasEngine {
          * Accepts owned, auto, scalar, simd or a [Vendor.vendorName], ignoring case and surrounding whitespace.
          * Owned is the default: the owned kernels under the platform's measured cutoffs, without a host
          * library. Auto adds the first available compatible vendor above its cutoffs.
-         * Assign the result to [koblas] during ordered startup to configure convenience operations.
+         * Assign the result to [koblas] during ordered startup to configure the default engine.
          *
          * @throws IllegalArgumentException for an unknown name.
          * @throws IllegalStateException when the requested engine is unavailable.
@@ -95,461 +92,397 @@ public interface KoblasEngine {
     /** Kernel providers and the selected host library, including capabilities and host provenance. */
     public val providers: List<KoblasEngine> get() = listOf(this)
 
-    // Typed vector and matrix operations.
+    // Level 1: vector operations.
 
-    /** Dot product of equally sized vectors; sparse operands evaluate only stored positions. */
-    public fun dot(a: DenseVector, b: DenseVector): Double = dotVectorStorage(a, b)
+    /** Dot product of two length-[n] windows. */
+    public fun dot(
+        n: Int,
+        x: DoubleArray,
+        y: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+    ): Double = dotDenseWindow(n, x, xOffset, xStride, y, yOffset, yStride)
 
-    /** Copies [a] into equally sized [b], preserving sparse source structure and staging destructive aliases. */
-    public fun copy(a: DenseVector, b: DenseVector): Unit = copyIntoVector(a, b)
+    /** Copies [n] entries from [x] into [y], staging destructive overlaps. */
+    public fun copy(
+        n: Int,
+        x: DoubleArray,
+        y: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+    ): Unit = copyDenseWindow(n, x, xOffset, xStride, y, yOffset, yStride)
 
-    /** Adds `alpha * x` into equally sized [y]; zero [alpha] reads no entries and aliases are staged. */
-    public fun axpy(alpha: Double, x: DenseVector, y: DenseVector): Unit = axpyVector(alpha, x, y)
+    /** Adds `alpha * x` into [y] over [n] entries; zero [alpha] reads no entries and destructive aliases are staged. */
+    public fun axpy(
+        n: Int,
+        alpha: Double,
+        x: DoubleArray,
+        y: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+    ): Unit = axpyDenseWindow(n, alpha, x, xOffset, xStride, y, yOffset, yStride)
 
-    /** Dot product of equally sized vectors; sparse operands evaluate only stored positions. */
-    public fun dot(a: DenseVector, b: SparseVector): Double = dotSparseDense(b, a)
+    /** Scales [n] entries of [x] in place by [alpha]. */
+    public fun scale(
+        n: Int,
+        alpha: Double,
+        x: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+    ): Unit = scaleDenseWindow(n, alpha, x, xOffset, xStride)
 
-    /** Copies [a] into equally sized [b], preserving sparse source structure and staging destructive aliases. */
-    public fun copy(a: DenseVector, b: SparseVector): Unit = copyIntoVector(a, b)
+    /** Rescaled Euclidean norm over [n] entries, or zero when empty. */
+    public fun nrm2(
+        n: Int,
+        x: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+    ): Double = nrm2DenseWindow(n, x, xOffset, xStride)
 
-    /** Adds `alpha * x` into equally sized [y]; zero [alpha] reads no entries and aliases are staged. */
-    public fun axpy(alpha: Double, x: DenseVector, y: SparseVector): Unit = axpyVector(alpha, x, y)
+    /** Sum of absolute values over [n] entries, or zero when empty. */
+    public fun asum(
+        n: Int,
+        x: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+    ): Double = asumDenseWindow(n, x, xOffset, xStride)
 
-    /** Dot product of equally sized vectors; sparse operands evaluate only stored positions. */
-    public fun dot(a: SparseVector, b: DenseVector): Double = dotSparseDense(a, b)
+    /** Plain sum over [n] entries. Reduction order and rounding follow the selected kernel. */
+    public fun sum(
+        n: Int,
+        x: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+    ): Double = sumDenseWindow(n, x, xOffset, xStride)
 
-    /** Copies [a] into equally sized [b], preserving sparse source structure and staging destructive aliases. */
-    public fun copy(a: SparseVector, b: DenseVector): Unit = copyIntoVector(a, b)
+    /** Logical index in `0 until n` of a maximum-magnitude entry, or `-1` when empty. Ties and NaNs follow the selected kernel. */
+    public fun iamax(
+        n: Int,
+        x: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+    ): Int = iamaxDenseWindow(n, x, xOffset, xStride)
 
-    /** Adds `alpha * x` into equally sized [y]; zero [alpha] reads no entries and aliases are staged. */
-    public fun axpy(alpha: Double, x: SparseVector, y: DenseVector): Unit = axpySparseDense(alpha, x, y)
+    /** Plane rotation `(c, s, -s, c)` over [n] entries. Equal mappings are safe; callers must stage partial overlaps. */
+    public fun rot(
+        n: Int,
+        x: DoubleArray,
+        y: DoubleArray,
+        c: Double,
+        s: Double,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+    ): Unit = rotDenseWindow(n, x, xOffset, xStride, y, yOffset, yStride, c, s)
 
-    /** Dot product of equally sized vectors; sparse operands evaluate only stored positions. */
-    public fun dot(a: SparseVector, b: SparseVector): Double = dotVectorStorage(a, b)
+    /** Exchanges [n] entries between [x] and [y]. Callers must stage partial overlaps, as for [rot]. */
+    public fun swap(
+        n: Int,
+        x: DoubleArray,
+        y: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+    ): Unit = swapDenseWindow(n, x, xOffset, xStride, y, yOffset, yStride)
 
-    /** Copies [a] into equally sized [b], preserving sparse source structure and staging destructive aliases. */
-    public fun copy(a: SparseVector, b: SparseVector): Unit = copyIntoVector(a, b)
+    // Level 2: matrix-vector operations.
 
-    /** Adds `alpha * x` into equally sized [y]; zero [alpha] reads no entries and aliases are staged. */
-    public fun axpy(alpha: Double, x: SparseVector, y: SparseVector): Unit = axpyVector(alpha, x, y)
+    /**
+     * `y = alpha * op(A) * x + beta * y` for `A` of shape `m x n` (column-major).
+     * A zero [alpha] reads neither matrix nor input vector, and a zero [beta] overwrites [y] without reading it.
+     * [transpose] selects `Aᵀ`. Aliases with [y] are staged.
+     */
+    public fun gemv(
+        m: Int,
+        n: Int,
+        alpha: Double,
+        a: DoubleArray,
+        x: DoubleArray,
+        beta: Double,
+        y: DoubleArray,
+        transpose: Boolean = false,
+        aOffset: Int = 0,
+        lda: Int = m,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+    ): Unit = multiplyMatrixVector(m, n, alpha, a, aOffset, lda, x, xOffset, xStride, beta, y, yOffset, yStride, transpose)
 
-    /** Scales stored entries in place, preserving views and sparse structure. Non-finite behavior follows the selected kernel. */
-    public fun scale(v: DenseVector, alpha: Double): Unit = scaleVector(alpha, v)
+    /**
+     * `y = alpha * A * x + beta * y` for symmetric `n x n` [a], reading only the [lower] or upper triangle.
+     * A zero [alpha] reads neither matrix nor input vector, and a zero [beta] overwrites [y] without reading it.
+     */
+    public fun symv(
+        n: Int,
+        alpha: Double,
+        a: DoubleArray,
+        x: DoubleArray,
+        beta: Double,
+        y: DoubleArray,
+        lower: Boolean = true,
+        aOffset: Int = 0,
+        lda: Int = n,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+    ): Unit = multiplySymmetricVector(n, alpha, a, aOffset, lda, x, xOffset, xStride, beta, y, yOffset, yStride, lower)
 
-    /** Rescaled Euclidean norm; sparse storage reduces only its stored values. An empty vector has norm zero. */
-    public fun nrm2(v: DenseVector): Double = kernels.vectorKernels.nrm2(v.values, v.offset, v.size, v.stride)
+    /** Adds `alpha * x * yᵀ` to `m x n` matrix [a], staging aliased inputs. */
+    public fun ger(
+        m: Int,
+        n: Int,
+        alpha: Double,
+        x: DoubleArray,
+        y: DoubleArray,
+        a: DoubleArray,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+        aOffset: Int = 0,
+        lda: Int = m,
+    ): Unit = updateDenseRank(m, n, alpha, x, xOffset, xStride, y, yOffset, yStride, a, aOffset, lda)
 
-    /** Sum of absolute values of stored entries, or zero for an empty vector. */
-    public fun asum(v: DenseVector): Double = kernels.vectorKernels.asum(v.values, v.offset, v.size, v.stride)
+    /** Adds `alpha * x * xᵀ` to the selected triangle of `n x n` [a]. Aliased inputs are staged. */
+    public fun syr(
+        n: Int,
+        alpha: Double,
+        x: DoubleArray,
+        a: DoubleArray,
+        lower: Boolean = true,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        aOffset: Int = 0,
+        lda: Int = n,
+    ): Unit = updateSymmetricRank(n, alpha, x, xOffset, xStride, a, aOffset, lda, lower)
 
-    /** Plain sum of stored entries. Reduction order and rounding follow the selected kernel. */
-    public fun sum(v: DenseVector): Double = kernels.vectorKernels.sum(v.values, v.offset, v.size, v.stride)
+    /** Adds `alpha * (x * yᵀ + y * xᵀ)` to the selected triangle of `n x n` [a]. Aliased inputs are staged. */
+    public fun syr2(
+        n: Int,
+        alpha: Double,
+        x: DoubleArray,
+        y: DoubleArray,
+        a: DoubleArray,
+        lower: Boolean = true,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+        yOffset: Int = 0,
+        yStride: Int = 1,
+        aOffset: Int = 0,
+        lda: Int = n,
+    ): Unit = updateSymmetricRankTwo(n, alpha, x, xOffset, xStride, y, yOffset, yStride, a, aOffset, lda, lower)
 
-    /** Scales stored entries in place, preserving views and sparse structure. Non-finite behavior follows the selected kernel. */
-    public fun scale(v: SparseVector, alpha: Double): Unit = scaleVector(alpha, v)
+    /**
+     * Solves `op(A) * x = b` in place using the selected triangle of `n x n` [a].
+     * [transpose] transposes it and [unitDiag] assumes a unit diagonal. Aliased matrix entries are staged.
+     * No singularity check is performed.
+     */
+    public fun trsv(
+        n: Int,
+        a: DoubleArray,
+        x: DoubleArray,
+        lower: Boolean,
+        transpose: Boolean = false,
+        unitDiag: Boolean = false,
+        aOffset: Int = 0,
+        lda: Int = n,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+    ): Unit = applyTriangularVector(n, a, aOffset, lda, x, xOffset, xStride, lower, transpose, unitDiag, solve = true)
 
-    /** Rescaled Euclidean norm; sparse storage reduces only its stored values. An empty vector has norm zero. */
-    public fun nrm2(v: SparseVector): Double = kernels.vectorKernels.nrm2(v.values, v.offset, v.nnz)
+    /**
+     * Multiplies `x = op(A) * x` in place using the selected triangle of `n x n` [a].
+     * [transpose] transposes it and [unitDiag] assumes a unit diagonal. Aliased matrix entries are staged.
+     */
+    public fun trmv(
+        n: Int,
+        a: DoubleArray,
+        x: DoubleArray,
+        lower: Boolean,
+        transpose: Boolean = false,
+        unitDiag: Boolean = false,
+        aOffset: Int = 0,
+        lda: Int = n,
+        xOffset: Int = 0,
+        xStride: Int = 1,
+    ): Unit = applyTriangularVector(n, a, aOffset, lda, x, xOffset, xStride, lower, transpose, unitDiag, solve = false)
 
-    /** Sum of absolute values of stored entries, or zero for an empty vector. */
-    public fun asum(v: SparseVector): Double = kernels.vectorKernels.asum(v.values, v.offset, v.nnz)
+    // Level 3: matrix-matrix operations.
 
-    /** Plain sum of stored entries. Reduction order and rounding follow the selected kernel. */
-    public fun sum(v: SparseVector): Double = kernels.vectorKernels.sum(v.values, v.offset, v.nnz)
-
-    /** Logical index of a maximum-magnitude entry, or minus one when empty. Ties and NaNs follow the selected kernel. */
-    public fun iamax(v: DenseVector): Int = kernels.vectorKernels.iamax(v.values, v.offset, v.size, v.stride)
-
-    /** Plane rotation of equally sized vectors. Equal mappings are safe; callers must stage other destructive overlaps. */
-    public fun rot(x: DenseVector, y: DenseVector, c: Double, s: Double) {
-        requireSameSize(x.size, y.size, "rot")
-        kernels.vectorKernels.rot(x.values, x.offset, y.values, y.offset, x.size, c, s, x.stride, y.stride)
-    }
-
-    /** Exchanges equally sized vectors. Callers must stage destructive overlaps, as for [rot]. */
-    public fun swap(a: DenseVector, b: DenseVector) {
-        requireSameSize(a.size, b.size, "swap")
-        kernels.vectorKernels.swap(a.values, a.offset, b.values, b.offset, a.size, a.stride, b.stride)
-    }
-
-    /** Writes stored [source] entries into [destination], leaving absent positions untouched. Aliased sources are staged. */
-    public fun scatter(source: SparseVector, destination: DenseVector): Unit = scatterSparseDense(source, destination)
-
-    /** Reads [source] at [destination]'s stored indices. The vectors must have equal sizes and distinct coefficient buffers. */
-    public fun gather(source: DenseVector, destination: SparseVector): Unit = gatherVector(source, destination, false)
-
-    /** Reads and zeroes [source] at [destination]'s stored indices, with the size and buffer requirements of [gather]. */
-    public fun gatherZero(source: DenseVector, destination: SparseVector): Unit = gatherVector(
-        source,
-        destination,
-        true,
+    /**
+     * `C = alpha * op(A) * op(B) + beta * C` (BLAS `dgemm`), with logical shapes `op(A): m x k`,
+     * `op(B): k x n`, `C: m x n`.
+     *
+     * Inputs sharing [c]'s storage are snapshotted first. A zero [alpha] or empty [k] scales [c] without
+     * reading operands; a zero [beta] overwrites [c] without reading it.
+     */
+    public fun gemm(
+        m: Int,
+        n: Int,
+        k: Int,
+        alpha: Double,
+        a: DoubleArray,
+        transposeA: Boolean,
+        b: DoubleArray,
+        transposeB: Boolean,
+        beta: Double,
+        c: DoubleArray,
+        aOffset: Int = 0,
+        lda: Int = if (transposeA) k else m,
+        bOffset: Int = 0,
+        ldb: Int = if (transposeB) n else k,
+        cOffset: Int = 0,
+        ldc: Int = m,
+    ): Unit = multiplyDenseMatrices(
+        m, n, k, alpha, a, aOffset, lda, transposeA, b, bOffset, ldb, transposeB, beta, c, cOffset, ldc,
     )
 
     /**
-     * `y = alpha * op(A) * x + beta * y`. Views retain their offsets and strides; aliases are staged.
-     * A zero [alpha] reads neither matrix nor input vector, and a zero [beta] overwrites [y] without reading it.
-     * [transpose] selects the transposed matrix.
-     */
-    public fun gemv(
-        alpha: Double,
-        a: DenseMatrix,
-        x: DenseVector,
-        beta: Double,
-        y: DenseVector,
-        transpose: Boolean = false,
-        scratch: Scratch? = null,
-    ) {
-        multiplyMatrixVector(alpha, a, x, beta, y, transpose, scratch)
-    }
-
-    /**
-     * `y = alpha * op(A) * x + beta * y`. Views retain their offsets and strides; aliases are staged.
-     * A zero [alpha] reads neither matrix nor input vector, and a zero [beta] overwrites [y] without reading it.
-     * [transpose] selects the transposed matrix.
-     */
-    public fun gemv(
-        alpha: Double,
-        a: SparseMatrix,
-        x: DenseVector,
-        beta: Double,
-        y: DenseVector,
-        transpose: Boolean = false,
-        scratch: Scratch? = null,
-    ) {
-        requireGemvOperands(a, transpose, x.size, y.size)
-        multiplySparseMatrixVector(alpha, a, x, beta, y, transpose, scratch)
-    }
-
-    /**
-     * `y = alpha * A * x + beta * y`. Views retain their offsets and strides; aliases are staged.
-     * A zero [alpha] reads neither matrix nor input vector, and a zero [beta] overwrites [y] without reading it.
-     * [lower] selects the stored triangle of the symmetric matrix.
-     */
-    public fun symv(
-        alpha: Double,
-        a: DenseMatrix,
-        x: DenseVector,
-        beta: Double,
-        y: DenseVector,
-        lower: Boolean = true,
-        scratch: Scratch? = null,
-    ) {
-        multiplySymmetricVector(alpha, a, x, beta, y, lower, scratch)
-    }
-
-    /**
-     * `y = alpha * A * x + beta * y`. Views retain their offsets and strides; aliases are staged.
-     * A zero [alpha] reads neither matrix nor input vector, and a zero [beta] overwrites [y] without reading it.
-     * [lower] selects the stored triangle of the symmetric matrix.
-     */
-    public fun symv(
-        alpha: Double,
-        a: SparseMatrix,
-        x: DenseVector,
-        beta: Double,
-        y: DenseVector,
-        lower: Boolean = true,
-        scratch: Scratch? = null,
-    ) {
-        requireSymvOperands(a, x.size, y.size)
-        multiplySparseSymmetricVector(alpha, a, x, beta, y, lower, scratch)
-    }
-
-    /** Adds `alpha * x * yᵀ` to [a], requiring matching logical dimensions and staging aliased inputs. */
-    public fun ger(alpha: Double, x: DenseVector, y: DenseVector, a: DenseMatrix, scratch: Scratch? = null) {
-        updateDenseRank(alpha, x, y, a, scratch)
-    }
-
-    /** Adds `alpha * x * xᵀ` to the selected triangle of square [a]. Aliased inputs are staged. */
-    public fun syr(alpha: Double, x: DenseVector, a: DenseMatrix, lower: Boolean = true, scratch: Scratch? = null) {
-        updateSymmetricRank(alpha, x, a, lower, scratch)
-    }
-
-    /** Adds `alpha * (x * yᵀ + y * xᵀ)` to the selected triangle of square [a]. Aliased inputs are staged. */
-    public fun syr2(
-        alpha: Double,
-        x: DenseVector,
-        y: DenseVector,
-        a: DenseMatrix,
-        lower: Boolean = true,
-        scratch: Scratch? = null,
-    ) {
-        updateSymmetricRankTwo(alpha, x, y, a, lower, scratch)
-    }
-
-    /**
-     * Solves `op(A) * x = b` in place using the selected triangle. [transpose] transposes it and [unitDiag] assumes a unit diagonal.
-     * Views preserve their addressing and aliased matrix entries are staged. No singularity check is performed.
-     */
-    public fun trsv(
-        a: DenseMatrix,
-        x: DenseVector,
-        lower: Boolean,
-        transpose: Boolean = false,
-        unitDiag: Boolean = false,
-        scratch: Scratch? = null,
-    ) {
-        applyTriangularVector(a, x, lower, transpose, unitDiag, true, scratch)
-    }
-
-    /**
-     * Solves `op(A) * x = b` in place using the selected triangle. [transpose] transposes it and [unitDiag] assumes a unit diagonal.
-     * Views preserve their addressing and aliased matrix entries are staged. No singularity check is performed.
-     */
-    public fun trsv(
-        a: SparseMatrix,
-        x: DenseVector,
-        lower: Boolean,
-        transpose: Boolean = false,
-        unitDiag: Boolean = false,
-        scratch: Scratch? = null,
-    ) {
-        requireTriangularVectorOperands(a, x.size, "trsv")
-        applySparseTriangularVector(a, x, lower, transpose, unitDiag, true, scratch)
-    }
-
-    /**
-     * Multiplies `x = op(A) * x` in place using the selected triangle. [transpose] transposes it and [unitDiag] assumes a unit diagonal.
-     * Views preserve their addressing and aliased matrix entries are staged. No singularity check is performed.
-     */
-    public fun trmv(
-        a: DenseMatrix,
-        x: DenseVector,
-        lower: Boolean,
-        transpose: Boolean = false,
-        unitDiag: Boolean = false,
-        scratch: Scratch? = null,
-    ) {
-        applyTriangularVector(a, x, lower, transpose, unitDiag, false, scratch)
-    }
-
-    /**
-     * Multiplies `x = op(A) * x` in place using the selected triangle. [transpose] transposes it and [unitDiag] assumes a unit diagonal.
-     * Views preserve their addressing and aliased matrix entries are staged. No singularity check is performed.
-     */
-    public fun trmv(
-        a: SparseMatrix,
-        x: DenseVector,
-        lower: Boolean,
-        transpose: Boolean = false,
-        unitDiag: Boolean = false,
-        scratch: Scratch? = null,
-    ) {
-        requireTriangularVectorOperands(a, x.size, "trmv")
-        applySparseTriangularVector(a, x, lower, transpose, unitDiag, false, scratch)
-    }
-
-    /** Copies equally shaped matrices, staging destructive aliases and leaving destination padding untouched. */
-    public fun copy(a: DenseMatrix, b: DenseMatrix): Unit = copyIntoMatrix(a, b)
-
-    /** Copies equally shaped matrices into CSC storage, retaining stored nonzero entries and negative zeros. */
-    public fun copy(a: DenseMatrix, b: SparseMatrix): Unit = copyIntoMatrix(a, b)
-
-    /** Copies equally shaped matrices, preserving stored zeros and overwriting absent positions with zero. */
-    public fun copy(a: SparseMatrix, b: DenseMatrix): Unit = copyIntoMatrix(a, b)
-
-    /** Copies equally shaped matrices, preserving the source pattern and stored zeros and staging destructive aliases. */
-    public fun copy(a: SparseMatrix, b: SparseMatrix): Unit = copyIntoMatrix(a, b)
-
-    // Dense matrix products and triangular operations.
-
-    /**
-     * `C = alpha · op(A) · op(B) + beta · C` (BLAS `dgemm`), with shapes `op(A): m×k`, `op(B): k×n`, `C: m×n`.
-     *
-     * An input that shares [c]'s storage is snapshotted first. A zero [alpha] or an empty shared dimension
-     * scales [c] and reads no operand; a zero [beta] overwrites [c] without reading it.
-     *
-     * Scaling placement and accumulation order depend on the selected implementation, including whether
-     * [alpha] scales operand entries or partial sums, so rounding, overflow and non-finite results may differ
-     * between implementations and transpose modes.
-     */
-    public fun gemm(
-        alpha: Double,
-        a: DenseMatrix,
-        transposeA: Boolean,
-        b: DenseMatrix,
-        transposeB: Boolean,
-        beta: Double,
-        c: DenseMatrix,
-        scratch: Scratch? = null,
-    ): Unit = multiplyDenseMatrices(alpha, a, transposeA, b, transposeB, beta, c, scratch)
-
-    /**
-     * `C = alpha · op(A) · op(B) + beta · C` in only the selected triangle (Netlib `GEMMTR`, commonly exposed as
-     * `gemmt`). `op(A)` is `n×k`, `op(B)` is `k×n`, and [c] is `n×n`. The opposite triangle is neither read nor
-     * written. Overlap and multipliers follow [gemm].
+     * `C = alpha * op(A) * op(B) + beta * C` in only the selected triangle of `n x n` [c] (Netlib `GEMMTR`).
+     * `op(A)` is `n x k`, `op(B)` is `k x n`. The opposite triangle is neither read nor written.
      */
     public fun gemmt(
+        n: Int,
+        k: Int,
         alpha: Double,
-        a: DenseMatrix,
+        a: DoubleArray,
         transposeA: Boolean,
-        b: DenseMatrix,
+        b: DoubleArray,
         transposeB: Boolean,
         beta: Double,
-        c: DenseMatrix,
+        c: DoubleArray,
         lower: Boolean = true,
-        scratch: Scratch? = null,
-    ): Unit = multiplyDenseMatricesInTriangle(alpha, a, transposeA, b, transposeB, beta, c, lower, scratch)
+        aOffset: Int = 0,
+        lda: Int = if (transposeA) k else n,
+        bOffset: Int = 0,
+        ldb: Int = if (transposeB) n else k,
+        cOffset: Int = 0,
+        ldc: Int = n,
+    ): Unit = multiplyDenseMatricesInTriangle(
+        n, k, alpha, a, aOffset, lda, transposeA, b, bOffset, ldb, transposeB, beta, c, cOffset, ldc, lower,
+    )
 
     /**
-     * `C = alpha · A · B + beta · C`, or `C = alpha · B · A + beta · C` when [right] (BLAS `dsymm`). Only the
-     * [lower] or upper triangle of the symmetric [a] is read. Overlap and multipliers follow [gemm].
+     * `C = alpha * A * B + beta * C`, or `C = alpha * B * A + beta * C` when [right] (BLAS `dsymm`),
+     * with `B` and `C` of shape `m x n`. Only the [lower] or upper triangle of symmetric [a] is read.
      */
     public fun symm(
+        m: Int,
+        n: Int,
         alpha: Double,
-        a: DenseMatrix,
-        b: DenseMatrix,
+        a: DoubleArray,
+        b: DoubleArray,
         beta: Double,
-        c: DenseMatrix,
+        c: DoubleArray,
         lower: Boolean = true,
         right: Boolean = false,
-        scratch: Scratch? = null,
-    ): Unit = multiplySymmetricMatrices(alpha, a, b, beta, c, lower, right, scratch)
+        aOffset: Int = 0,
+        lda: Int = if (right) n else m,
+        bOffset: Int = 0,
+        ldb: Int = m,
+        cOffset: Int = 0,
+        ldc: Int = m,
+    ): Unit = multiplySymmetricMatrices(
+        m, n, alpha, a, aOffset, lda, b, bOffset, ldb, beta, c, cOffset, ldc, lower, right,
+    )
 
     /**
-     * `C = alpha · A·Aᵀ + beta · C`, or `alpha · Aᵀ·A + beta · C` when [transpose] (BLAS `dsyrk`). Only the
-     * [lower] or upper triangle is written. One product, so [alpha] and the accumulation order carry the
-     * latitude [gemm] describes.
+     * `C = alpha * A * Aᵀ + beta * C`, or `alpha * Aᵀ * A + beta * C` when [transpose] (BLAS `dsyrk`).
+     * [c] is `n x n`; [a] is `n x k` (or `k x n` when [transpose]). Only the selected triangle is written.
      */
     public fun syrk(
+        n: Int,
+        k: Int,
         alpha: Double,
-        a: DenseMatrix,
+        a: DoubleArray,
         transpose: Boolean,
         beta: Double,
-        c: DenseMatrix,
+        c: DoubleArray,
         lower: Boolean = true,
-        scratch: Scratch? = null,
-    ): Unit = updateSymmetricRankK(alpha, a, transpose, beta, c, lower, scratch)
+        aOffset: Int = 0,
+        lda: Int = if (transpose) k else n,
+        cOffset: Int = 0,
+        ldc: Int = n,
+    ): Unit = updateSymmetricRankK(n, k, alpha, a, aOffset, lda, transpose, beta, c, cOffset, ldc, lower)
 
     /**
-     * `C = alpha · (op(A) · op(B)ᵀ + op(B) · op(A)ᵀ) + beta · C` (BLAS `dsyr2k`), where `op` transposes when
-     * [transpose]. Only the [lower] or upper triangle is written. The implementation may accumulate the two
-     * products separately or in one traversal, with the rounding differences [gemm] describes.
+     * `C = alpha * (op(A) * op(B)ᵀ + op(B) * op(A)ᵀ) + beta * C` (BLAS `dsyr2k`) in the selected triangle
+     * of `n x n` [c]. Both [a] and [b] are `n x k` (or `k x n` when [transpose]).
      */
     public fun syr2k(
+        n: Int,
+        k: Int,
         alpha: Double,
-        a: DenseMatrix,
-        b: DenseMatrix,
+        a: DoubleArray,
+        b: DoubleArray,
         transpose: Boolean,
         beta: Double,
-        c: DenseMatrix,
+        c: DoubleArray,
         lower: Boolean = true,
-        scratch: Scratch? = null,
-    ): Unit = updateSymmetricRankTwoK(alpha, a, b, transpose, beta, c, lower, scratch)
+        aOffset: Int = 0,
+        lda: Int = if (transpose) k else n,
+        bOffset: Int = 0,
+        ldb: Int = if (transpose) k else n,
+        cOffset: Int = 0,
+        ldc: Int = n,
+    ): Unit = updateSymmetricRankTwoK(
+        n, k, alpha, a, aOffset, lda, b, bOffset, ldb, transpose, beta, c, cOffset, ldc, lower,
+    )
 
     /**
-     * `B = alpha · op(T)⁻¹ · B` in place, or `B = alpha · B · op(T)⁻¹` when [right] (BLAS `dtrsm`). Flags follow
-     * [trsv]; the right-hand sides are the columns of [b] from the left and its rows from the right.
+     * `B = alpha * op(A)⁻¹ * B` in place, or `B = alpha * B * op(A)⁻¹` when [right] (BLAS `dtrsm`),
+     * where [b] has shape `m x n` and triangular [a] has order `n` (when [right]) or `m` (when left).
      */
     public fun trsm(
-        a: DenseMatrix,
-        b: DenseMatrix,
+        m: Int,
+        n: Int,
+        a: DoubleArray,
+        b: DoubleArray,
         lower: Boolean,
         transpose: Boolean = false,
         unitDiag: Boolean = false,
         right: Boolean = false,
         alpha: Double = 1.0,
-        scratch: Scratch? = null,
-    ): Unit = applyDenseTriangularMatrix(a, b, lower, transpose, unitDiag, right, alpha, true, scratch)
+        aOffset: Int = 0,
+        lda: Int = if (right) n else m,
+        bOffset: Int = 0,
+        ldb: Int = m,
+    ): Unit = applyDenseTriangularMatrix(
+        m, n, a, aOffset, lda, b, bOffset, ldb, lower, transpose, unitDiag, right, alpha, solve = true,
+    )
 
-    /** `B = alpha · op(T) · B`, or `B = alpha · B · op(T)` when [right] (BLAS `dtrmm`), the counterpart of [trsm]. */
+    /** `B = alpha * op(A) * B`, or `B = alpha * B * op(A)` when [right] (BLAS `dtrmm`), counterpart of [trsm]. */
     public fun trmm(
-        a: DenseMatrix,
-        b: DenseMatrix,
+        m: Int,
+        n: Int,
+        a: DoubleArray,
+        b: DoubleArray,
         lower: Boolean,
         transpose: Boolean = false,
         unitDiag: Boolean = false,
         right: Boolean = false,
         alpha: Double = 1.0,
-        scratch: Scratch? = null,
-    ): Unit = applyDenseTriangularMatrix(a, b, lower, transpose, unitDiag, right, alpha, false, scratch)
-
-    // Sparse matrix operations over validated CSC storage.
-
-    /**
-     * `C = alpha · A · B + beta · C`, or `C = alpha · B · A + beta · C` when [right], interpreting the square
-     * sparse [a] as symmetric from exactly its selected [lower] or upper triangle. A zero [alpha] reads neither
-     * input and a zero [beta] does not read [c]. Shared input and destination storage is staged.
-     */
-    public fun symm(
-        alpha: Double,
-        a: SparseMatrix,
-        b: DenseMatrix,
-        beta: Double,
-        c: DenseMatrix,
-        lower: Boolean = true,
-        right: Boolean = false,
-        scratch: Scratch? = null,
-    ): Unit = multiplySymmetricMatrices(alpha, a, b, beta, c, lower, right, scratch)
-
-    /**
-     * `C = alpha · op(A) · op(B) + beta · C` (Sparse BLAS `usmm`) for a sparse [a] against a dense [b], or
-     * `C = alpha · op(B) · op(A) + beta · C` when [right]. A zero [beta] overwrites [c] without reading it.
-     *
-     * [right] exists because [a] is distinguished by being the sparse operand and cannot be swapped, so without a
-     * side the product of a dense matrix by a sparse one would only be reachable by transposing the result.
-     */
-    public fun gemm(
-        alpha: Double,
-        a: SparseMatrix,
-        transposeA: Boolean,
-        b: DenseMatrix,
-        transposeB: Boolean,
-        beta: Double,
-        c: DenseMatrix,
-        right: Boolean = false,
-        scratch: Scratch? = null,
-    ): Unit = multiplySparseMatrix(alpha, a, transposeA, b, transposeB, beta, c, right, scratch)
-
-    /**
-     * Dense selected-triangle `C = alpha · op(A) · op(A)ᵀ + beta · C` for a sparse [a]. Only the [lower] or upper
-     * triangle of [c] is read or written, and products involving implicit zeros are not evaluated.
-     */
-    public fun syrk(
-        alpha: Double,
-        a: SparseMatrix,
-        transpose: Boolean,
-        beta: Double,
-        c: DenseMatrix,
-        lower: Boolean = true,
-        scratch: Scratch? = null,
-    ): Unit = updateSymmetricRankK(alpha, a, transpose, beta, c, lower, scratch)
-
-    /**
-     * `B = alpha · op(T)⁻¹ · B` in place, or `B = alpha · B · op(T)⁻¹` when [right] (Sparse BLAS `ussm`), with the
-     * flags of the sparse [trsv]. A missing diagonal entry behaves as zero and singularity is not reported. From
-     * the right a stored zero off the diagonal is skipped, as reference `dtrsm` skips a zero coefficient.
-     */
-    public fun trsm(
-        a: SparseMatrix,
-        b: DenseMatrix,
-        lower: Boolean,
-        transpose: Boolean = false,
-        unitDiag: Boolean = false,
-        right: Boolean = false,
-        alpha: Double = 1.0,
-        scratch: Scratch? = null,
-    ): Unit = sparseTriangularMatrix(a, b, lower, transpose, unitDiag, right, alpha, solve = true, scratch)
-
-    /**
-     * `B = alpha · op(T) · B` in place, or `B = alpha · B · op(T)` when [right]. Zero or missing diagonal entries
-     * participate normally. From the right a stored zero off the diagonal is skipped, as reference `dtrmm` skips
-     * a zero coefficient.
-     */
-    public fun trmm(
-        a: SparseMatrix,
-        b: DenseMatrix,
-        lower: Boolean,
-        transpose: Boolean = false,
-        unitDiag: Boolean = false,
-        right: Boolean = false,
-        alpha: Double = 1.0,
-        scratch: Scratch? = null,
-    ): Unit = sparseTriangularMatrix(a, b, lower, transpose, unitDiag, right, alpha, solve = false, scratch)
+        aOffset: Int = 0,
+        lda: Int = if (right) n else m,
+        bOffset: Int = 0,
+        ldb: Int = m,
+    ): Unit = applyDenseTriangularMatrix(
+        m, n, a, aOffset, lda, b, bOffset, ldb, lower, transpose, unitDiag, right, alpha, solve = false,
+    )
 }
 
 /**
- * The shared BLAS engine used by convenience operations and libraries using this Koblas instance.
+ * The shared BLAS engine used by libraries targeting this Koblas instance.
  *
  * Initialized from `koblas.engine` on JVM, then `KOBLAS_ENGINE`, or else the owned kernels under the
  * platform's measured cutoffs. A host library is looked up only when a setting names one or asks for `auto`.

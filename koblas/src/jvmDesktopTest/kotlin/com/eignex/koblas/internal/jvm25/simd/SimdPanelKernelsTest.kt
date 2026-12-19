@@ -72,31 +72,6 @@ class SimdPanelKernelsTest {
         }
     }
 
-    // Vector work over adjacent right-hand sides and portable work over a strided group, which is the whole
-    // of what staging one buys.
-    @Test
-    fun `the sparse right hand side panel names a vector body only where its sides are adjacent`() {
-        val kernels = kernels ?: return skipped()
-        val lanes = lanes()
-
-        assertEquals(
-            kernels.name,
-            kernels.implementationFor(PanelWork.SparseRightHandSides, WIDE, 4),
-            "adjacent right-hand sides",
-        )
-        assertEquals(
-            ScalarEngine.name,
-            kernels.implementationFor(PanelWork.SparseRightHandSides, WIDE, 4, contiguous = false),
-            "strided right-hand sides",
-        )
-        assertEquals(
-            ScalarEngine.name,
-            kernels.implementationFor(PanelWork.SparseRightHandSides, lanes - 1, 4),
-            "fewer adjacent right-hand sides than one lane block",
-        )
-        assertTrue(kernels.executionGroup(PanelWork.SparseRightHandSides, WIDE, 64) >= 1)
-    }
-
     // A reduction reads the shared vector once for every column it is handed, so the grouping is the whole
     // column count rather than anything derived from the lane count.
     @Test

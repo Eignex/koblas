@@ -162,7 +162,7 @@ internal object ReferenceBlas {
         }
     }
 
-    fun syr(alpha: Double, x: Vector, a: DenseMatrix, lower: Boolean = true) {
+    fun syr(alpha: Double, x: DenseVector, a: DenseMatrix, lower: Boolean = true) {
         for (j in 0 until a.rows) {
             for (i in 0 until a.rows) {
                 if (lower && i < j) continue
@@ -172,7 +172,7 @@ internal object ReferenceBlas {
         }
     }
 
-    fun syr2(alpha: Double, x: Vector, y: Vector, a: DenseMatrix, lower: Boolean = true) {
+    fun syr2(alpha: Double, x: DenseVector, y: DenseVector, a: DenseMatrix, lower: Boolean = true) {
         for (j in 0 until a.rows) {
             for (i in 0 until a.rows) {
                 if (lower && i < j) continue

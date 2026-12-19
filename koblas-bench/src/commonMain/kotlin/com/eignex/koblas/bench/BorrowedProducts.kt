@@ -30,10 +30,9 @@ internal fun borrowedProductWork(case: BenchCase, engine: KoblasEngine): CaseWor
             expected[c.offset + i + j * c.leadingDimension] = result[i + j * rows]
         }
     }
-    val scratch = if (case.options["workspace"] == "retained") Scratch() else null
     fun apply(): Double {
         original.copyInto(c.values)
-        engine.gemm(alpha, a, ta, b, tb, beta, c, scratch = scratch)
+        engine.gemm(alpha, a, ta, b, tb, beta, c)
         return c[0, 0]
     }
     apply()

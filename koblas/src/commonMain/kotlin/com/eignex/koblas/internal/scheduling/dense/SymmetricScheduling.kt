@@ -4,6 +4,7 @@ package com.eignex.koblas.internal.scheduling.dense
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.KernelProvider
+import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrowOptional
 
 /*
@@ -60,7 +61,7 @@ internal fun symmetricProduct(
     rows: Int,
     columns: Int,
     right: Boolean,
-    arrays: Scratch?,
+    arrays: BufferPool?,
     aOffset: Int = 0,
     lda: Int = order,
     bOffset: Int = 0,

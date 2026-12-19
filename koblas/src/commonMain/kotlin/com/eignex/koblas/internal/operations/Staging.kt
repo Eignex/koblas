@@ -2,16 +2,16 @@
 
 package com.eignex.koblas.internal.operations
 
-import com.eignex.koblas.*
 import com.eignex.koblas.internal.storage.*
 import com.eignex.koblas.internal.storage.dense.*
 
-/* Alias snapshots use arrays loans; callers decide which operands need staging.
- * Sparse snapshots share read-only structure and copy only values.
- */
-
 /** [block] over [values], or over a copy of it when [aliased]. */
-internal inline fun <T> staged(arrays: Scratch?, values: DoubleArray, aliased: Boolean, block: (DoubleArray) -> T): T {
+internal inline fun <T> staged(
+    arrays: BufferPool?,
+    values: DoubleArray,
+    aliased: Boolean,
+    block: (DoubleArray) -> T,
+): T {
     if (!aliased) return block(values)
     return arrays.borrow(values.size) { copy ->
         values.copyInto(copy)
@@ -19,52 +19,52 @@ internal inline fun <T> staged(arrays: Scratch?, values: DoubleArray, aliased: B
     }
 }
 
-/** Equal mappings have no cross-index dependency; partial aliases need a snapshot. */
-internal fun DenseVector.stableFor(destination: DenseVector): DenseVector =
-    if (!sameVectorMapping(this, destination) && overlaps(destination)) DenseVector.wrap(toDoubleArray()) else this
-
-/** Opaque storage may read the destination without exposing its buffer. */
-internal fun Vector.stableFor(destination: DenseVector): Vector = when (this) {
-    is SparseVector -> if (values === destination.values) copyVectorStorage(this) else this
-    is DenseVector -> stableFor(destination)
-    else -> DenseVector.wrap(toDoubleArray())
-}
-
 /** A matrix snapshot keeps its geometry in primitive fields rather than a temporary container. */
 internal inline fun <T> stagedRegion(
-    arrays: Scratch?,
-    a: DenseMatrix,
+    arrays: BufferPool?,
+    aValues: DoubleArray,
+    aOffset: Int,
+    aRows: Int,
+    aCols: Int,
+    aLda: Int,
     destination: DoubleArray,
     lower: Boolean? = null,
     unitDiag: Boolean = false,
     block: (DoubleArray, Int, Int) -> T,
 ): T {
-    if (a.values !== destination) return block(a.values, a.offset, a.leadingDimension)
-    return arrays.borrow(DenseMatrix.entryCount(a.rows, a.cols)) { copy ->
-        val values = a.values
-        val offset = a.offset
-        val lda = a.leadingDimension
-        copyTriangle(a.rows, a.cols, lower, unitDiag, copy) { i, j -> values[offset + i + j * lda] }
-        block(copy, 0, a.rows)
+    if (aValues !== destination) return block(aValues, aOffset, aLda)
+    return arrays.borrow(entryCount(aRows, aCols)) { copy ->
+        copyTriangle(aRows, aCols, lower, unitDiag, copy) { i, j -> aValues[aOffset + i + j * aLda] }
+        block(copy, 0, aRows)
     }
 }
 
 /** Primitive snapshot geometry for exact rectangle overlap, excluding the parent's padding. */
 internal inline fun <T> stagedRegion(
-    arrays: Scratch?,
-    a: DenseMatrix,
-    destination: DenseMatrix,
+    arrays: BufferPool?,
+    aValues: DoubleArray,
+    aOffset: Int,
+    aRows: Int,
+    aCols: Int,
+    aLda: Int,
+    bValues: DoubleArray,
+    bOffset: Int,
+    bRows: Int,
+    bCols: Int,
+    bLda: Int,
     lower: Boolean? = null,
     unitDiag: Boolean = false,
     block: (DoubleArray, Int, Int) -> T,
 ): T {
-    if (!regionsOverlap(a, destination)) return block(a.values, a.offset, a.leadingDimension)
-    return stagedRegion(arrays, a, destination.values, lower, unitDiag, block)
+    if (!regionsOverlap(aValues, aOffset, aRows, aCols, aLda, bValues, bOffset, bRows, bCols, bLda)) {
+        return block(aValues, aOffset, aLda)
+    }
+    return stagedRegion(arrays, aValues, aOffset, aRows, aCols, aLda, bValues, lower, unitDiag, block)
 }
 
 /** Snapshot logical entries into a loan without creating a temporary vector descriptor. */
 internal inline fun <T> stagedWindow(
-    arrays: Scratch?,
+    arrays: BufferPool?,
     values: DoubleArray,
     offset: Int,
     size: Int,
@@ -81,22 +81,29 @@ internal inline fun <T> stagedWindow(
 
 /** Matrix snapshots against a vector preserve primitive geometry for every backend. */
 internal inline fun <T> stagedRegionAgainst(
-    arrays: Scratch?,
-    a: DenseMatrix,
-    vector: DenseVector,
+    arrays: BufferPool?,
+    aValues: DoubleArray,
+    aOffset: Int,
+    aRows: Int,
+    aCols: Int,
+    aLda: Int,
+    vecValues: DoubleArray,
+    vecOffset: Int,
+    vecSize: Int,
+    vecStride: Int,
     lower: Boolean? = null,
     unitDiag: Boolean = false,
     block: (DoubleArray, Int, Int) -> T,
 ): T {
-    if (!regionWindowOverlap(a, vector.values, vector.offset, vector.size, vector.stride)) {
-        return block(a.values, a.offset, a.leadingDimension)
+    if (!regionWindowOverlap(aValues, aOffset, aRows, aCols, aLda, vecValues, vecOffset, vecSize, vecStride)) {
+        return block(aValues, aOffset, aLda)
     }
-    return stagedRegion(arrays, a, vector.values, lower, unitDiag, block)
+    return stagedRegion(arrays, aValues, aOffset, aRows, aCols, aLda, vecValues, lower, unitDiag, block)
 }
 
 /** Primitive window pair with one loan for identical mappings, even for single entries with different strides. */
 internal inline fun <T> stagedWindows(
-    arrays: Scratch?,
+    arrays: BufferPool?,
     x: DoubleArray,
     xOffset: Int,
     xSize: Int,
@@ -109,7 +116,7 @@ internal inline fun <T> stagedWindows(
     yAliased: Boolean,
     block: (DoubleArray, Int, Int, DoubleArray, Int, Int) -> T,
 ): T = stagedWindow(arrays, x, xOffset, xSize, xStride, xAliased) { xv, xo, xs ->
-    if (x === y && xOffset == yOffset && xSize == ySize && (xSize <= 1 || xStride == yStride)) {
+    if (sameVectorMapping(x, xOffset, xSize, xStride, y, yOffset, ySize, yStride)) {
         block(xv, xo, xs, xv, xo, xs)
     } else {
         stagedWindow(arrays, y, yOffset, ySize, yStride, yAliased) { yv, yo, ys -> block(xv, xo, xs, yv, yo, ys) }

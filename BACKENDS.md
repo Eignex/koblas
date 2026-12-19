@@ -63,8 +63,7 @@ more than the faster reduction saves. Other JVM vectors retain their owned kerne
 calls retain the owned schedule: transfer-inclusive
 measurements have not established a broad vendor crossover. These are internal cutoffs, not user settings.
 Explicitly naming a vendor uses it for every operation it exports. JDK 17–24, Android and iOS automatically
-use portable Kotlin.
-Sparse operations always keep portable CSC traversal. See the [benchmark reference](koblas-bench/REFERENCE.md)
+use portable Kotlin. See the [benchmark reference](koblas-bench/REFERENCE.md)
 for tuning and measurement details.
 
 ## Exact engines for comparisons

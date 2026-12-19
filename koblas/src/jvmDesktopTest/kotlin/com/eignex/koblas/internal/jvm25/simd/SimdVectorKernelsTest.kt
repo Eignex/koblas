@@ -91,7 +91,7 @@ class SimdVectorKernelsTest {
     fun `a strided run is scalar work whatever the operation`() {
         if (!simdAvailable) return skipped()
 
-        for (operation in EngineImplementation.entries.takeWhile { it != EngineImplementation.IndexedDot }) {
+        for (operation in EngineImplementation.entries.filter { it.vector }) {
             assertEquals(
                 ScalarEngine.name,
                 kernels.implementationFor(operation, WIDE, contiguous = false),

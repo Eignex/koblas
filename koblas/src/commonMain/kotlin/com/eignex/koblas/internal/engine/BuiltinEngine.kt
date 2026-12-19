@@ -11,7 +11,6 @@ import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
 /** Fixed arithmetic roles, with scalar coverage for every omitted role. */
 internal open class KernelSet(
     val vectors: VectorKernels = ScalarEngine,
-    val indexed: IndexedKernels = ScalarEngine,
     open val panels: PanelKernels = ScalarEngine,
     open val products: PackedProductKernels = ScalarEngine,
     open val triangular: TriangularKernels = ScalarEngine,
@@ -23,14 +22,12 @@ internal class BuiltinEngine(
     val roles: KernelSet = KernelSet(),
     val host: KernelProvider? = null,
     private val tuning: EngineTuning? = null,
-    portableIndexedDot: Boolean = false,
-) : VectorKernels, IndexedKernels {
+) : VectorKernels {
     override val implementations = ScalarEngine.implementations.filterTo(mutableSetOf()) { it.vector }
     override val providers: List<KernelProvider> by lazy {
         listOfNotNull(
             host,
             roles.vectors,
-            roles.indexed,
             roles.panels,
             roles.products,
             roles.triangular,
@@ -39,12 +36,7 @@ internal class BuiltinEngine(
     }
 
     private val owned: Array<KernelProvider> = EngineImplementation.entries.map { operation ->
-        val leaf = when {
-            portableIndexedDot && operation == IndexedDot -> ScalarEngine
-            operation.indexed -> roles.indexed
-            else -> roles.vectors
-        }
-        if (operation in leaf.implementations) leaf else ScalarEngine
+        if (operation in roles.vectors.implementations) roles.vectors else ScalarEngine
     }.toTypedArray()
     private val minimums = IntArray(owned.size) { i ->
         maxOf(
@@ -57,19 +49,6 @@ internal class BuiltinEngine(
     private val hostMaximums = IntArray(
         owned.size,
     ) { tuning?.hostMaximum(EngineImplementation.entries[it]) ?: Int.MAX_VALUE }
-
-    /**
-     * The indexed role callers receive. Where no indexed operation can leave the portable leaf at any length,
-     * as on x86 JVMs, short sparse calls skip per-call selection, which would cost about as much as their
-     * arithmetic.
-     */
-    val indexedRole: IndexedKernels =
-        if (EngineImplementation.entries.any { it.indexed && selectable(it) }) this else ScalarEngine
-
-    private fun selectable(operation: EngineImplementation): Boolean {
-        val i = operation.ordinal
-        return owned[i] !== ScalarEngine || hostAdjacent[i] >= 0 || hostStrided[i] >= 0
-    }
 
     private fun hostMinimum(operation: EngineImplementation, contiguous: Boolean): Int =
         if (host == null || operation !in host.implementations) {
@@ -108,15 +87,6 @@ internal class BuiltinEngine(
         return if (provider === ScalarEngine) action(ScalarEngine) else action(provider.vectorKernels)
     }
 
-    private inline fun <R> withIndexed(
-        operation: EngineImplementation,
-        length: Int,
-        action: (IndexedKernels) -> R,
-    ): R {
-        val provider = vectorProvider(operation, length, true)
-        return if (provider === ScalarEngine) action(ScalarEngine) else action(provider.indexedKernels)
-    }
-
     override fun dot(
         a: DoubleArray,
         aOff: Int,
@@ -128,14 +98,19 @@ internal class BuiltinEngine(
     ): Double = withVector(Dot, len, aStride == 1 && bStride == 1) {
         it.dot(a, aOff, b, bOff, len, aStride, bStride)
     }
+
     override fun sum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double =
         withVector(Sum, len, vStride == 1) { it.sum(v, vOff, len, vStride) }
+
     override fun nrm2(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double =
         withVector(Nrm2, len, vStride == 1) { it.nrm2(v, vOff, len, vStride) }
+
     override fun asum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double =
         withVector(Asum, len, vStride == 1) { it.asum(v, vOff, len, vStride) }
+
     override fun iamax(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Int =
         withVector(Iamax, len, vStride == 1) { it.iamax(v, vOff, len, vStride) }
+
     override fun axpy(
         y: DoubleArray,
         yOff: Int,
@@ -148,12 +123,15 @@ internal class BuiltinEngine(
     ) = withVector(Axpy, len, yStride == 1 && xStride == 1) {
         it.axpy(y, yOff, alpha, x, xOff, len, yStride, xStride)
     }
+
     override fun scale(v: DoubleArray, vOff: Int, alpha: Double, len: Int, vStride: Int) =
         withVector(Scale, len, vStride == 1) { it.scale(v, vOff, alpha, len, vStride) }
+
     override fun swap(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int, aStride: Int, bStride: Int) =
         withVector(Swap, len, aStride == 1 && bStride == 1) {
             it.swap(a, aOff, b, bOff, len, aStride, bStride)
         }
+
     override fun rot(
         x: DoubleArray,
         xOff: Int,
@@ -166,79 +144,6 @@ internal class BuiltinEngine(
         yStride: Int,
     ) = withVector(Rot, len, xStride == 1 && yStride == 1) {
         it.rot(x, xOff, y, yOff, len, c, s, xStride, yStride)
-    }
-    override fun dot(
-        indices: IntArray,
-        indexOffset: Int,
-        values: DoubleArray,
-        valueOffset: Int,
-        count: Int,
-        dense: DoubleArray,
-    ): Double = withIndexed(IndexedDot, count) {
-        it.dot(indices, indexOffset, values, valueOffset, count, dense)
-    }
-
-    override fun dot(
-        xIndices: IntArray,
-        xIndexOffset: Int,
-        xValues: DoubleArray,
-        xValueOffset: Int,
-        xCount: Int,
-        yIndices: IntArray,
-        yIndexOffset: Int,
-        yValues: DoubleArray,
-        yValueOffset: Int,
-        yCount: Int,
-    ): Double = withIndexed(IndexedSparseDot, maxOf(xCount, yCount)) {
-        it.dot(
-            xIndices, xIndexOffset, xValues, xValueOffset, xCount,
-            yIndices, yIndexOffset, yValues, yValueOffset, yCount,
-        )
-    }
-
-    override fun axpy(
-        indices: IntArray,
-        indexOffset: Int,
-        values: DoubleArray,
-        valueOffset: Int,
-        count: Int,
-        alpha: Double,
-        destination: DoubleArray,
-    ): Unit = withIndexed(IndexedAxpy, count) {
-        it.axpy(indices, indexOffset, values, valueOffset, count, alpha, destination)
-    }
-
-    override fun scatter(
-        indices: IntArray,
-        indexOffset: Int,
-        values: DoubleArray,
-        valueOffset: Int,
-        count: Int,
-        destination: DoubleArray,
-    ): Unit = withIndexed(IndexedScatter, count) {
-        it.scatter(indices, indexOffset, values, valueOffset, count, destination)
-    }
-
-    override fun gather(
-        indices: IntArray,
-        indexOffset: Int,
-        values: DoubleArray,
-        valueOffset: Int,
-        count: Int,
-        source: DoubleArray,
-    ): Unit = withIndexed(IndexedGather, count) {
-        it.gather(indices, indexOffset, values, valueOffset, count, source)
-    }
-
-    override fun gatherZero(
-        indices: IntArray,
-        indexOffset: Int,
-        values: DoubleArray,
-        valueOffset: Int,
-        count: Int,
-        source: DoubleArray,
-    ): Unit = withIndexed(IndexedGatherZero, count) {
-        it.gatherZero(indices, indexOffset, values, valueOffset, count, source)
     }
 
     override fun copy(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int, aStride: Int, bStride: Int) =

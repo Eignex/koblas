@@ -46,7 +46,7 @@ class JvmBackendTest {
         val expected = DenseMatrix.wrap(order, order, a.values.copyOf())
         ReferenceBlas.gemm(0.875, a, false, b, true, -0.25, expected)
 
-        koblas.gemm(0.875, a, false, b, true, -0.25, a, scratch = Scratch())
+        koblas.gemm(0.875, a, false, b, true, -0.25, a)
 
         assertClose(expected.values, a.values, "aliased default host product")
     }

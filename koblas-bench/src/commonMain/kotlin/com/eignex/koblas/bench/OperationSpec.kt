@@ -50,7 +50,7 @@ internal val operationSpecs: Map<String, OperationSpec> = mapOf(
         required = setOf("uplo", "transA", "diag"),
         transposed = TrmvTransposed,
     ),
-    "gemm" to OperationSpec(3, Gemm, optional = setOf("transA", "transB", "workspace", "layout"), level = 3),
+    "gemm" to OperationSpec(3, Gemm, optional = setOf("transA", "transB", "layout"), level = 3),
     "symm" to OperationSpec(2, Symm, required = setOf("side", "uplo"), level = 3),
     "gemmt" to OperationSpec(2, Gemmt, required = setOf("uplo", "transA", "transB"), level = 3),
     "syrk" to OperationSpec(2, Syrk, required = setOf("uplo", "transA"), level = 3),
@@ -59,49 +59,6 @@ internal val operationSpecs: Map<String, OperationSpec> = mapOf(
         OperationSpec(2, Trsm, fixture = "triangular", required = setOf("side", "uplo", "transA", "diag"), level = 3),
     "trmm" to
         OperationSpec(2, Trmm, fixture = "triangular", required = setOf("side", "uplo", "transA", "diag"), level = 3),
-    "spdot" to sparseVector(IndexedDot),
-    "spdot-raw" to sparseVector(IndexedDot),
-    "spdot-sparse" to sparseVector(IndexedSparseDot),
-    "spaxpy" to sparseVector(IndexedAxpy),
-    "spaxpy-raw" to sparseVector(IndexedAxpy),
-    "spdot-column" to sparseVector(),
-    "spdot-column-raw" to sparseVector(),
-    "spaxpy-column" to sparseVector(),
-    "spaxpy-column-raw" to sparseVector(),
-    "spscatter-column" to sparseVector(),
-    "spscatter-column-raw" to sparseVector(),
-    "spnrm2" to sparseVector(Nrm2),
-    "spasum" to sparseVector(Asum),
-    "spscatter" to sparseVector(IndexedScatter),
-    "spscatter-raw" to sparseVector(IndexedScatter),
-    "spgather" to sparseVector(IndexedGather, setOf("timing")),
-    "spgather-zero" to sparseVector(IndexedGatherZero),
-    "spdot-slice" to sparseVector(IndexedDot),
-    "spaxpy-slice" to sparseVector(IndexedAxpy),
-    "spscatter-slice" to sparseVector(IndexedScatter),
-    "spgemv" to sparseMatrix(2, optional = setOf("transA")),
-    "spmm" to sparseMatrix(3, optional = setOf("transA", "transB")),
-    "spmm-right" to sparseMatrix(3, optional = setOf("transA")),
-    "spsymv" to sparseMatrix(1, setOf("mode", "uplo"), triangular = true),
-    "spsymm" to sparseMatrix(2, setOf("mode", "side", "uplo"), triangular = true),
-    "sptrsv" to sparseMatrix(1, setOf("mode", "uplo", "transA", "diag"), triangular = true),
-    "sptrmv" to sparseMatrix(1, setOf("mode", "uplo", "transA", "diag"), triangular = true),
-    "sptrsm" to sparseMatrix(2, setOf("mode", "side", "uplo", "transA", "diag"), triangular = true),
-    "sptrmm" to sparseMatrix(2, setOf("mode", "side", "uplo", "transA", "diag"), triangular = true),
-    "spsyrk-dense" to sparseMatrix(2, setOf("uplo")),
-)
-
-private fun sparseVector(implementation: EngineImplementation? = null, optional: Set<String> = emptySet()) =
-    OperationSpec(1, implementation, "sparse-uniform", setOf("density"), optional)
-
-private fun sparseMatrix(
-    dimensions: Int,
-    required: Set<String> = setOf("mode"),
-    optional: Set<String> = emptySet(),
-    triangular: Boolean = false,
-) = OperationSpec(
-    dimensions, fixture = if (triangular) "sparse-triangular" else "sparse-uniform",
-    required = setOf("density") + required, optional = setOf("support") + optional,
 )
 
 internal val BenchCase.spec: OperationSpec get() = operationSpecs.getValue(operation)

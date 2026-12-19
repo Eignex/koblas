@@ -11,10 +11,7 @@ import javax.inject.Inject
 plugins {
     id("com.eignex.kmp")
     id("com.eignex.publish.github")
-    kotlin("plugin.serialization")
 }
-
-val utilPin = "0.0.1-ci.49519077438.1-20261215.103019-1"
 
 val fullTargets = providers.gradleProperty("targets.full").isPresent
 
@@ -29,7 +26,7 @@ eignexBuild {
 }
 
 eignexPublish {
-    description.set("Portable dense and sparse BLAS for Kotlin Multiplatform with JVM SIMD and optional host bindings.")
+    description.set("Portable dense BLAS for Kotlin Multiplatform with JVM SIMD and optional host bindings.")
     githubRepo.set("Eignex/koblas")
     // Kotlin/Native has no Linux ARM64 host, so the multiplatform publication is never created there. Releases
     // are built elsewhere; skipping publication lets ARM benchmark workers configure the JVM build.
@@ -43,7 +40,6 @@ kotlin {
     compilerOptions {
         allWarningsAsErrors.set(true)
         freeCompilerArgs.add("-Xexpect-actual-classes")
-        optIn.add("com.eignex.koblas.UnsafeKoblasApi")
     }
     jvm()
     linuxX64()
@@ -62,37 +58,6 @@ kotlin {
                     withLinux()
                     withApple()
                 }
-            }
-        }
-    }
-
-    sourceSets {
-        commonMain.dependencies {
-            implementation("com.eignex:util:$utilPin") {
-                version { strictly(utilPin) }
-            }
-            api("org.jetbrains.kotlinx:kotlinx-serialization-core")
-        }
-        commonTest.dependencies {
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json")
-        }
-    }
-}
-
-// Timestamped KMP roots redirect to mutable platform snapshots; pin the consumed variants too.
-dependencies {
-    constraints {
-        for (platform in listOf(
-            "jvm",
-            "linuxx64",
-            "linuxarm64",
-            "mingwx64",
-            "macosarm64",
-            "iosarm64",
-            "iossimulatorarm64",
-        )) {
-            add("commonMainImplementation", "com.eignex:util-$platform:$utilPin") {
-                version { strictly(utilPin) }
             }
         }
     }
@@ -238,38 +203,17 @@ data class JvmCheckProfile(
 val vectorArguments = listOf("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
 val allocationArguments = vectorArguments + listOf("-XX:-TieredCompilation", "-XX:CompileThreshold=1000")
 val profiles = buildList {
-    val windowBoundaries = listOf(
-        "-XX:CompileCommand=dontinline,com.eignex.koblas.DenseVector\$Companion::wrap",
-        "-XX:CompileCommand=dontinline,com.eignex.koblas.DenseMatrix\$Companion::wrap",
-        "-XX:CompileCommand=dontinline,com.eignex.koblas.SparseMatrix\$Companion::wrapTrusted*",
-        "-XX:CompileCommand=dontinline,com.eignex.koblas.DenseMatrix::columnView",
-        "-XX:CompileCommand=dontinline,com.eignex.koblas.DenseMatrix::view",
-    )
-    for (family in listOf("Reduction", "AliasStaging", "MatrixAlias", "SparseAlias", "ViewFactory")) {
-        for (scalarOnly in listOf(false, true)) {
-            add(JvmCheckProfile(
-                if (scalarOnly) "scalar${family}AllocationCheckC1" else "simd${family}AllocationCheck",
-                "com.eignex.koblas.internal.operations.${family}AllocationCheck",
-                arguments = listOf(if (scalarOnly) "scalar" else "simd"),
-                vmArguments = windowBoundaries + if (scalarOnly) listOf("-XX:TieredStopAtLevel=1") else allocationArguments,
-                standardCheck = true,
-                requiresSimd = !scalarOnly,
-            ))
-        }
-    }
-    for (family in listOf("Dense", "Sparse")) {
-        for ((suffix, flags) in listOf(
-            "" to emptyList(),
-            "NoFma" to listOf("-XX:-UseFMA"),
-            "NarrowNoFma" to listOf("-XX:MaxVectorSize=16", "-XX:-UseFMA"),
-        )) {
-            add(JvmCheckProfile(
-                "simd${family}AllocationCheck$suffix",
-                "com.eignex.koblas.${family.lowercase()}.Simd${family}AllocationCheck",
-                vmArguments = allocationArguments + flags,
-                standardCheck = true,
-            ))
-        }
+    for ((suffix, flags) in listOf(
+        "" to emptyList(),
+        "NoFma" to listOf("-XX:-UseFMA"),
+        "NarrowNoFma" to listOf("-XX:MaxVectorSize=16", "-XX:-UseFMA"),
+    )) {
+        add(JvmCheckProfile(
+            "simdDenseAllocationCheck$suffix",
+            "com.eignex.koblas.dense.SimdDenseAllocationCheck",
+            vmArguments = allocationArguments + flags,
+            standardCheck = true,
+        ))
     }
     for ((suffix, flags) in listOf(
         "" to emptyList(),

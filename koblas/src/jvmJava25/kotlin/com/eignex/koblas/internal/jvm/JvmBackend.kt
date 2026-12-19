@@ -14,9 +14,8 @@ internal object JvmBackend {
     val default: KernelProvider get() =
         standardEngine(EngineRuntime.Jvm, JvmBackend::class.java.module.isNativeAccessEnabled)
 
-    // The owned default keeps indexed-dot rounding independent of the JVM vector width.
     val owned: KernelProvider
-        get() = standardEngine(EngineRuntime.Jvm, vendorLookup = false, portableIndexedDot = true)
+        get() = standardEngine(EngineRuntime.Jvm, vendorLookup = false)
 
     fun open(vendor: Vendor): KernelProvider? = JvmVendorLibrary.open(vendor)?.let(::JvmVendorBlas)
 }

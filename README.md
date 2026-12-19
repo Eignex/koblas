@@ -15,22 +15,11 @@
 [![codecov](https://codecov.io/gh/eignex/koblas/branch/main/graph/badge.svg)](https://codecov.io/gh/eignex/koblas)
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
-Dense and sparse double-precision BLAS Levels 1–3 for Kotlin Multiplatform, using `DoubleArray` storage.
+Dense double-precision BLAS Levels 1–3 for Kotlin Multiplatform, operating directly on `DoubleArray` windows.
 Every supported operation works without a native library. JVM SIMD and optional native acceleration
-are selected automatically. Factorizations and general solvers belong to consumers.
+are selected automatically. Matrix containers, factorizations and solvers belong to consumers.
 
 ## Setup
-
-Configure repositories, including the snapshot repository for the pinned util dependency:
-
-```kotlin
-repositories {
-    mavenCentral()
-    maven("https://central.sonatype.com/repository/maven-snapshots/") {
-        mavenContent { snapshotsOnly() }
-    }
-}
-```
 
 Add the dependency to your JVM or `commonMain` source set:
 
@@ -44,23 +33,21 @@ On desktop JDK 25+, enable SIMD with `--add-modules=jdk.incubator.vector`.
 ## Kotlin
 
 ```kotlin
-import com.eignex.koblas.*
+import com.eignex.koblas.koblas
 
-val a = DenseMatrix.ofRows(arrayOf(
-    doubleArrayOf(2.0, 1.0),
-    doubleArrayOf(1.0, 3.0),
-))
-val x = DenseVector.of(doubleArrayOf(3.0, 5.0))
-val y = DenseVector.zero(a.rows)
-koblas.gemv(1.0, a, x, 0.0, y)
+// Column-major 2x2 matrix [[2, 1], [1, 3]]
+val a = doubleArrayOf(2.0, 1.0, 1.0, 3.0)
+val x = doubleArrayOf(3.0, 5.0)
+val y = DoubleArray(2)
+koblas.gemv(2, 2, 1.0, a, x, 0.0, y)
 ```
 
-GEMV computes `y = alpha * a * x + beta * y` into the supplied destination.
+GEMV computes `y = alpha * a * x + beta * y` into the supplied destination array.
 
 ## Guides
 
 - [Engines and native libraries](BACKENDS.md): automatic selection, enabling acceleration and explicit engines.
-- [Architecture](ARCHITECTURE.md): storage, operation preparation, shared scheduling, and arithmetic kernels.
-- [Usage](USAGE.md): vector and matrix operations, reusable arrays, views, and Java and mobile setup.
-- [API overview](koblas/module.md): typed dense and sparse operations.
+- [Architecture](ARCHITECTURE.md): window validation, alias staging, shared scheduling, and arithmetic kernels.
+- [Usage](USAGE.md): Levels 1–3 routines, offsets, strides, leading dimensions, and Java and mobile setup.
+- [API overview](koblas/module.md): dense Levels 1–3 BLAS operations.
 - [Benchmarks](koblas-bench/README.md): reproducible comparisons and measurement reports.

@@ -2,21 +2,11 @@
 
 package com.eignex.koblas.internal.storage.dense
 
-import com.eignex.koblas.*
-
 /** Whether the logical matrix occupies the whole buffer in compact column-major order. */
-internal val DenseMatrix.isWholeBuffer: Boolean
-    get() = offset == 0 && leadingDimension == rows && values.size.toLong() == rows.toLong() * cols
+internal fun isWholeMatrix(values: DoubleArray, offset: Int, rows: Int, cols: Int, lda: Int): Boolean =
+    offset == 0 && lda == rows && values.size.toLong() == rows.toLong() * cols
 
-/** Whether this vector spans its entire backing array in order. */
-internal val DenseVector.isWholeBuffer: Boolean
-    get() = offset == 0 && stride == 1 && values.size == size
-
-/** Exact overlap of a vector window and the logical columns of [a], ignoring column padding. */
-internal fun regionWindowOverlap(a: DenseMatrix, values: DoubleArray, offset: Int, count: Int, stride: Int): Boolean =
-    regionWindowOverlap(a.values, a.offset, a.rows, a.cols, a.leadingDimension, values, offset, count, stride)
-
-/** Exact overlap for an internal matrix region without constructing a submatrix view. */
+/** Exact overlap of a vector window and the logical columns of a matrix region, ignoring column padding. */
 internal fun regionWindowOverlap(
     matrix: DoubleArray,
     matrixOffset: Int,
@@ -58,8 +48,6 @@ internal fun windowsOverlap(
     val low = maxOf(minOf(aOffset.toLong(), aLast), minOf(bOffset.toLong(), bLast))
     val high = minOf(maxOf(aOffset.toLong(), aLast), maxOf(bOffset.toLong(), bLast))
     if (low > high) return false
-    // For equal spacings the intersecting bounds contain a shared entry exactly when the two origins belong to
-    // the same index lattice.
     val step = kotlin.math.abs(aStride.toLong())
     if (step == kotlin.math.abs(bStride.toLong())) return (aOffset.toLong() - bOffset) % step == 0L
     val aShorter = aCount <= bCount
@@ -77,48 +65,52 @@ internal fun windowsOverlap(
 }
 
 /** Whether two logical rectangles touch, excluding the gaps between their columns. */
-internal fun regionsOverlap(a: DenseMatrix, b: DenseMatrix): Boolean {
-    if (a.values !== b.values || a.rows == 0 || a.cols == 0 || b.rows == 0 || b.cols == 0) return false
+internal fun regionsOverlap(
+    aValues: DoubleArray,
+    aOffset: Int,
+    aRows: Int,
+    aCols: Int,
+    aLda: Int,
+    bValues: DoubleArray,
+    bOffset: Int,
+    bRows: Int,
+    bCols: Int,
+    bLda: Int,
+): Boolean {
+    if (aValues !== bValues || aRows == 0 || aCols == 0 || bRows == 0 || bCols == 0) return false
     var left = 0
     var right = 0
-    while (left < a.cols && right < b.cols) {
-        val aStart = a.offset + left * a.leadingDimension
-        val bStart = b.offset + right * b.leadingDimension
-        if (aStart < bStart + b.rows && bStart < aStart + a.rows) return true
+    while (left < aCols && right < bCols) {
+        val aStart = aOffset + left * aLda
+        val bStart = bOffset + right * bLda
+        if (aStart < bStart + bRows && bStart < aStart + aRows) return true
         if (aStart < bStart) left++ else right++
     }
     return false
 }
 
 /** Whether two regions have identical logical-to-physical addressing. */
-internal fun sameRegion(a: DenseMatrix, b: DenseMatrix): Boolean =
-    a.values === b.values && a.offset == b.offset && a.rows == b.rows && a.cols == b.cols &&
-        a.leadingDimension == b.leadingDimension
+internal fun sameRegion(
+    aValues: DoubleArray,
+    aOffset: Int,
+    aRows: Int,
+    aCols: Int,
+    aLda: Int,
+    bValues: DoubleArray,
+    bOffset: Int,
+    bRows: Int,
+    bCols: Int,
+    bLda: Int,
+): Boolean = aValues === bValues && aOffset == bOffset && aRows == bRows && aCols == bCols && aLda == bLda
 
 /** Identical logical vector addressing can share one immutable snapshot. */
-internal fun sameVectorMapping(a: DenseVector, b: DenseVector): Boolean =
-    a.values === b.values && a.offset == b.offset && a.size == b.size && (a.size <= 1 || a.stride == b.stride)
-
-/** Whether these vectors address at least one common buffer entry. */
-internal fun DenseVector.overlaps(other: DenseVector): Boolean =
-    windowsOverlap(values, offset, size, stride, other.values, other.offset, other.size, other.stride)
-
-internal fun copyDenseMatrix(source: DenseMatrix): DenseMatrix {
-    val result = DenseMatrix.zero(source.rows, source.cols)
-    copyDenseColumns(source, result)
-    return result
-}
-
-/** The caller supplies equal shapes and stages destructive aliases before copying column windows. */
-internal fun copyDenseColumns(source: DenseMatrix, destination: DenseMatrix) {
-    if (source.rows == 0 || source.cols == 0) return
-    for (j in 0 until source.cols) {
-        val start = source.offset + j * source.leadingDimension
-        source.values.copyInto(
-            destination.values,
-            destination.offset + j * destination.leadingDimension,
-            start,
-            start + source.rows,
-        )
-    }
-}
+internal fun sameVectorMapping(
+    aValues: DoubleArray,
+    aOffset: Int,
+    aSize: Int,
+    aStride: Int,
+    bValues: DoubleArray,
+    bOffset: Int,
+    bSize: Int,
+    bStride: Int,
+): Boolean = aValues === bValues && aOffset == bOffset && aSize == bSize && (aSize <= 1 || aStride == bStride)

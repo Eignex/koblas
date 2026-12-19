@@ -64,15 +64,6 @@ ger-shrinking+34+uniform
 ger-window-shrinking+34+uniform
 ger-shrinking+198+uniform
 ger-window-shrinking+198+uniform
-spdot-slice+64+sparse-uniform+density=0.125
-spaxpy-slice+64+sparse-uniform+density=0.125
-spscatter-slice+64+sparse-uniform+density=0.125
-spdot-slice+4096+sparse-uniform+density=0.125
-spaxpy-slice+4096+sparse-uniform+density=0.125
-spscatter-slice+4096+sparse-uniform+density=0.125
-spdot-slice+65536+sparse-uniform+density=0.125
-spaxpy-slice+65536+sparse-uniform+density=0.125
-spscatter-slice+65536+sparse-uniform+density=0.125
 
 # Dense norms and Klause indexed norm controls; SUM has no vendor BLAS symbol.
 nrm2+64+uniform

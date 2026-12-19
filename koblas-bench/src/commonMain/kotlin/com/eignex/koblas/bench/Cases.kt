@@ -16,8 +16,7 @@ internal data class BenchCase(
 internal object Cases {
     private val fixtures = operationSpecs.values.mapTo(mutableSetOf()) { it.fixture }
     private val optionOrder =
-        listOf("density", "support", "mode", "side", "uplo", "transA", "transB", "diag", "timing",
-            "workspace", "layout", "stride")
+        listOf("side", "uplo", "transA", "transB", "diag", "timing", "layout", "stride")
 
     fun parse(text: String): List<BenchCase> {
         val cases = text.lineSequence().mapIndexedNotNull { index, raw ->
@@ -85,15 +84,10 @@ internal object Cases {
 
     private fun validateOption(name: String, value: String, invalid: (String) -> Nothing) {
         when (name) {
-            "density" -> if (value.toDoubleOrNull()?.let { it > 0.0 && it <= 1.0 } != true)
-                invalid("invalid density '$value'")
-            "support" -> if (value !in SUPPORTS) invalid("invalid support '$value'")
-            "mode" -> if (value != "oneshot") invalid("invalid mode '$value'")
             "side" -> if (value !in setOf("L", "R")) invalid("invalid side '$value'")
             "uplo" -> if (value !in setOf("L", "U")) invalid("invalid uplo '$value'")
             "transA", "transB" -> if (value !in setOf("N", "T")) invalid("invalid transpose '$value'")
             "diag" -> if (value !in setOf("N", "U")) invalid("invalid diag '$value'")
-            "workspace" -> if (value != "retained") invalid("workspace must be retained")
             "layout" -> if (value != "borrowed") invalid("layout must be borrowed")
             "stride" -> if (value.toIntOrNull()?.let { it != 0 && it != Int.MIN_VALUE } != true)
                 invalid("invalid stride '$value'")
@@ -121,7 +115,4 @@ internal object Cases {
             invalid("$operation supports only timing=arithmetic as an explicit override")
         }
     }
-
-    /** Sparse fixture distributions have different costs even at one density. */
-    private val SUPPORTS = setOf("uniform", "banded", "skewed", "empty", "mixed")
 }

@@ -30,7 +30,7 @@ class StatusTimingTest {
     }
 
     @Test fun `an exact vendor gap remains unsupported without fabricating a timing`() {
-        val case = Cases.parse("spdot-raw+64+sparse-uniform+density=0.125").single()
+        val case = Cases.parse("sum+64+uniform").single()
         val unsupported = csv(case.id, value = "", status = "unsupported", samples = 0, forks = 0, provider = "")
 
         val timing = readStatusTiming("accelerate-jvm", case, 3, unsupported)

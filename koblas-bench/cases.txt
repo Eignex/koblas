@@ -54,79 +54,19 @@ ger+512x512+uniform
 syr+512+uniform+uplo=L
 trsv+1024+triangular+uplo=U+transA=N+diag=N
 trmv+1024+triangular+uplo=L+transA=N+diag=N
-spdot+4096+sparse-uniform+density=0.01
-spdot-raw+64+sparse-uniform+density=0.125
-spdot-raw+4096+sparse-uniform+density=0.0625
-spdot-raw+65536+sparse-uniform+density=0.015625
-spdot-raw+262144+sparse-uniform+density=0.03125
-spdot-sparse+4096+sparse-uniform+density=0.01
-spaxpy+4096+sparse-uniform+density=0.01
-spaxpy-raw+64+sparse-uniform+density=0.125
-spaxpy-raw+4096+sparse-uniform+density=0.0625
-spaxpy-raw+65536+sparse-uniform+density=0.015625
-spaxpy-raw+262144+sparse-uniform+density=0.03125
-spnrm2+4096+sparse-uniform+density=0.01
-spasum+4096+sparse-uniform+density=0.01
-spscatter+4096+sparse-uniform+density=0.01
-spscatter-raw+64+sparse-uniform+density=0.125
-spscatter-raw+4096+sparse-uniform+density=0.0625
-spscatter-raw+65536+sparse-uniform+density=0.015625
-spscatter-raw+262144+sparse-uniform+density=0.03125
-spgather+4096+sparse-uniform+density=0.01
-spgather-zero+4096+sparse-uniform+density=0.01
-spgemv+257x129+sparse-uniform+density=0.01+mode=oneshot
-spgemv+257x129+sparse-uniform+density=0.01+mode=oneshot+transA=T
-spmm+257x8x129+sparse-uniform+density=0.01+mode=oneshot
-spsymv+129+sparse-triangular+density=0.02+mode=oneshot+uplo=L
-spsymm+129x8+sparse-triangular+density=0.02+mode=oneshot+side=L+uplo=L
-spsymm+8x129+sparse-triangular+density=0.02+mode=oneshot+side=R+uplo=U
-sptrsv+129+sparse-triangular+density=0.02+mode=oneshot+uplo=L+transA=N+diag=N
-sptrmv+129+sparse-triangular+density=0.02+mode=oneshot+uplo=U+transA=T+diag=U
-sptrsm+129x8+sparse-triangular+density=0.02+mode=oneshot+side=L+uplo=L+transA=N+diag=N
-sptrsm+8x129+sparse-triangular+density=0.02+mode=oneshot+side=R+uplo=U+transA=T+diag=U
-sptrmm+129x8+sparse-triangular+density=0.02+mode=oneshot+side=L+uplo=U+transA=T+diag=U
-sptrmm+8x129+sparse-triangular+density=0.02+mode=oneshot+side=R+uplo=L+transA=N+diag=N
-spsyrk-dense+129x65+sparse-uniform+density=0.02+uplo=U
-spsyrk-dense+129x65+sparse-uniform+density=0.02+uplo=L
 # The support distributions, at one shape and one density, because where the stored entries are costs as
 # much as how many there are: a band keeps a scatter's destination resident, a skewed support puts most of
 # the work in an eighth of the columns, an empty one leaves a quarter of them with nothing, and a mixed one
 # alternates short columns with long.
-spmm+257x8x129+sparse-uniform+density=0.01+support=banded+mode=oneshot
-spmm+257x8x129+sparse-uniform+density=0.01+support=skewed+mode=oneshot
-spmm+257x8x129+sparse-uniform+density=0.01+support=empty+mode=oneshot
-spmm+257x8x129+sparse-uniform+density=0.01+support=mixed+mode=oneshot
-spmm+257x8x129+sparse-uniform+density=0.01+support=banded+mode=oneshot+transA=T
 # Right-hand side counts, which is what a panel of them is cut from, and two densities either side of where
 # staging a panel adjacent pays for its copy.
-spmm+257x1x129+sparse-uniform+density=0.01+mode=oneshot
-spmm+257x32x129+sparse-uniform+density=0.01+mode=oneshot
-spmm+257x64x129+sparse-uniform+density=0.01+mode=oneshot
-spmm+257x8x129+sparse-uniform+density=0.1+mode=oneshot
-spmm+257x8x129+sparse-uniform+density=0.25+mode=oneshot
-spmm+257x64x129+sparse-uniform+density=0.25+mode=oneshot
-spmm+257x64x129+sparse-uniform+density=0.25+mode=oneshot+transA=T
 # The same product with the sparse operand on the right, on the arm the row is published under rather than
 # through the generic entry point, whose engine is the platform's.
-spmm-right+257x8x129+sparse-uniform+density=0.01+mode=oneshot
-spmm-right+257x8x129+sparse-uniform+density=0.25+mode=oneshot
-spmm-right+257x8x129+sparse-uniform+density=0.01+mode=oneshot+transA=T
 # The matrix-vector product over every distribution, where a scatter's conflicts and a reduction's gathers
 # are what separate them.
-spgemv+257x129+sparse-uniform+density=0.01+support=banded+mode=oneshot
-spgemv+257x129+sparse-uniform+density=0.01+support=skewed+mode=oneshot
-spgemv+257x129+sparse-uniform+density=0.01+support=banded+mode=oneshot+transA=T
-spgemv+257x129+sparse-uniform+density=0.1+mode=oneshot
 # Sparse against sparse, where the cost is discovery and accumulation rather than panels.
-spsyrk-dense+129x65+sparse-uniform+density=0.1+uplo=L
 # The symmetric and triangular block routines at a denser support and more right-hand sides, which is where
 # a panel of them is worth staging adjacent.
-spsymm+129x64+sparse-triangular+density=0.1+mode=oneshot+side=L+uplo=L
-spsymm+64x129+sparse-triangular+density=0.1+mode=oneshot+side=R+uplo=L
-sptrsm+129x64+sparse-triangular+density=0.1+mode=oneshot+side=L+uplo=L+transA=N+diag=N
-sptrsm+129x64+sparse-triangular+density=0.1+mode=oneshot+side=L+uplo=L+transA=T+diag=N
-sptrmm+129x64+sparse-triangular+density=0.1+mode=oneshot+side=L+uplo=L+transA=N+diag=N
-sptrsm+129x64+sparse-triangular+density=0.1+support=banded+mode=oneshot+side=L+uplo=L+transA=N+diag=N
 
 # Skinny, depth tails, and single through many RHS transition baselines.
 gemm+257x3x1+uniform
@@ -155,10 +95,6 @@ scal+64+uniform+timing=arithmetic+suite=default,sweep
 scal+256+uniform+timing=arithmetic+suite=default,sweep
 scal+4096+uniform+timing=arithmetic+suite=default,sweep
 scal+65536+uniform+timing=arithmetic
-spgather+4096+sparse-uniform+density=0.01+timing=arithmetic
-spgather+4096+sparse-uniform+density=0.25+timing=arithmetic
-spgather+65536+sparse-uniform+density=0.01+timing=arithmetic
-spgather+65536+sparse-uniform+density=0.25+timing=arithmetic
 
 # Opt-in coarse size sweeps. Shared n=4096 cases are listed above, once.
 # Explicit tiny inputs, SIMD tails, host-call neighborhoods, and larger working sets.
@@ -331,28 +267,5 @@ trsm+256x64+triangular+side=L+uplo=U+transA=T+diag=U
 trmm+256x64+triangular+side=L+uplo=U+transA=T+diag=N
 
 # Raw indexed windows used by sparse solvers, including the selected engine fallback.
-spdot-slice+64+sparse-uniform+density=0.0625
-spdot-slice+128+sparse-uniform+density=0.125
-spdot-slice+512+sparse-uniform+density=0.125
-spdot-slice+2048+sparse-uniform+density=0.125
-spdot-slice+8192+sparse-uniform+density=0.125
-spaxpy-slice+64+sparse-uniform+density=0.0625
-spaxpy-slice+128+sparse-uniform+density=0.125
-spaxpy-slice+512+sparse-uniform+density=0.125
-spaxpy-slice+2048+sparse-uniform+density=0.125
-spaxpy-slice+8192+sparse-uniform+density=0.125
-spscatter-slice+64+sparse-uniform+density=0.0625
-spscatter-slice+128+sparse-uniform+density=0.125
-spscatter-slice+512+sparse-uniform+density=0.125
-spscatter-slice+2048+sparse-uniform+density=0.125
-spscatter-slice+8192+sparse-uniform+density=0.125
 
 # Matched selected CSC columns at 8, 64, 512 and 4096 stored entries, all at offset three.
-spdot-column+64+sparse-uniform+density=0.125
-spdot-column+512+sparse-uniform+density=0.125
-spdot-column+4096+sparse-uniform+density=0.125
-spdot-column+32768+sparse-uniform+density=0.125
-spdot-column-raw+64+sparse-uniform+density=0.125
-spdot-column-raw+512+sparse-uniform+density=0.125
-spdot-column-raw+4096+sparse-uniform+density=0.125
-spdot-column-raw+32768+sparse-uniform+density=0.125

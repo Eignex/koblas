@@ -22,8 +22,7 @@ class StatusSweepTest {
                 !Modifier.isStatic(it.modifiers) && !it.name.startsWith("get") && '$' !in it.name
             }.map { it.name }.toSet()
         val cases = workloads()
-        val names = mapOf("scale" to "scal", "scatter" to "spscatter-raw", "gather" to "spgather",
-            "gatherZero" to "spgather-zero")
+        val names = mapOf("scale" to "scal")
         val covered = cases.map { it.operation }.toSet()
 
         assertTrue(routines.all { names.getOrElse(it) { it } in covered },
@@ -37,9 +36,6 @@ class StatusSweepTest {
         assertTrue(cases.filter { it.operation == "dot" }.map { it.dimension(0) }.containsAll(listOf(31, 32, 33)))
         assertTrue(cases.filter { it.operation == "iamax" }.map { it.dimension(0) }.containsAll(listOf(255, 256, 257)))
         assertTrue(cases.mapNotNull { it.options["stride"] }.toSet().containsAll(setOf("2", "-1", "-2")))
-        val indexed = cases.filter { it.operation == "spdot-raw" }
-            .map { Fixtures.storedCount(it.dimension(0), it.options.getValue("density").toDouble()) }
-        assertTrue(indexed.containsAll(listOf(15, 16, 17)))
     }
 
     @Test fun `core sweep samples packing and schedule boundaries with alternate orientations`() {
@@ -54,8 +50,7 @@ class StatusSweepTest {
             it.dimension(0) > PRODUCT_BLOCK_ROWS &&
                 it.dimension(1) > PRODUCT_BLOCK_COLUMNS && it.dimension(2) > PRODUCT_BLOCK_DEPTH
         }
-        assertTrue(crossing.any { it.options["layout"] == "borrowed" && "workspace" !in it.options })
-        assertTrue(crossing.any { it.options["layout"] == "borrowed" && it.options["workspace"] == "retained" })
+        assertTrue(crossing.any { it.options["layout"] == "borrowed" })
         for (operation in listOf("trsm", "trmm")) {
             assertTrue(cases.any {
                 it.operation == operation && it.option("side", "L") == "L" &&
@@ -67,18 +62,8 @@ class StatusSweepTest {
             })
         }
         for ((option, value) in listOf("transA" to "T", "transB" to "T", "uplo" to "U", "diag" to "U")) {
-            assertTrue(cases.any { !it.operation.startsWith("sp") && it.options[option] == value })
+            assertTrue(cases.any { it.options[option] == value })
         }
-    }
-
-    @Test fun `core sweep samples sparse distributions and densities`() {
-        val cases = workloads().filter { it.operation.startsWith("sp") }
-
-        assertTrue(cases.map { it.option("support", "uniform") }.toSet()
-            .containsAll(setOf("uniform", "banded", "skewed", "empty", "mixed")))
-        assertTrue(cases.map { it.options.getValue("density").toDouble() }.toSet().containsAll(setOf(0.01, 0.125, 0.5)))
-        assertTrue(cases.any { it.operation == "spmm-right" })
-        assertTrue(cases.any { it.operation == "spmm" && it.options["transB"] == "T" })
     }
 
     @Test fun `extended profile retains core cases and adds larger working sets`() {
@@ -92,8 +77,8 @@ class StatusSweepTest {
 
     @Test fun `versioned inventories have frozen canonical membership`() {
         for ((profile, digest) in mapOf(
-            "status-v4" to "96e473342b0ea5bb7f08d10d43b1c4ac8d01596a5ae1c1c96467fc04525f5d98",
-            "extended-v2" to "7d262588e7b043cddbf50587e561cf091bbed79cb0741af8ea8fe478644ef163",
+            "status-v4" to "a98acdd34f41f32142d11d206734e7dceebe5ee9fb4c99763ccd82dda2633c94",
+            "extended-v2" to "22e0a3a598ed20fad392fe78eae9f0cf1a8dcdfc17023b7d965fc9700535a484",
         )) {
             val cases = workloads(profile)
             val bytes = cases.joinToString("\n") { it.id }.toByteArray()
@@ -135,7 +120,7 @@ class StatusSweepTest {
         val cases = KoblasLabSuite.plan(BenchRequest(parameters + mapOf("targets" to targets,
             "platform" to "mac", "arch" to "arm64")))
 
-        assertEquals(133, cases.size)
+        assertEquals(84, cases.size)
         for (case in cases) {
             assertEquals(targets, case.parameters["targets"])
             assertEquals("median_ns,median_ns/jvm-scalar,median_ns/jvm-simd,median_ns/native,median_ns/native-auto",
@@ -151,7 +136,7 @@ class StatusSweepTest {
         val cases = KoblasLabSuite.plan(BenchRequest(parameters + mapOf("targets" to targets.joinToString(","),
             "vendor" to "accelerate", "platform" to "mac", "arch" to "arm64", "arm-order" to "rotate")))
 
-        assertEquals(133, cases.size)
+        assertEquals(84, cases.size)
         for ((index, case) in cases.withIndex()) {
             val offset = index % targets.size
             assertEquals((targets.drop(offset) + targets.take(offset)).joinToString(","), case.parameters["targets"])
