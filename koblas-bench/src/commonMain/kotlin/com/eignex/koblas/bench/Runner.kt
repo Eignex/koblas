@@ -174,9 +174,7 @@ internal fun BenchCase.routingKey(): RoutingKey? {
     val selected = implementation ?: return null
     val transposedGemv = selected == EngineImplementation.GemvTransposed
     val vector = spec.level == 1
-    val rows = if (operation.startsWith("sp")) {
-        Fixtures.storedCount(dimension(0), option("density", "0.01").toDouble())
-    } else dimension(if (transposedGemv) 1 else 0)
+    val rows = dimension(if (transposedGemv) 1 else 0)
     val columns = when {
         vector -> 1
         operation in setOf("gemmt", "syrk", "syr2k") || dimensions.size == 1 -> rows

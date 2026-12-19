@@ -4,63 +4,37 @@ final class JavaInteropSmoke {
     private JavaInteropSmoke() {}
 
     static void run() {
-        DenseMatrix matrix = DenseMatrix.ofRows(new double[][] {
-            {2.0, 1.0},
-            {1.0, 3.0},
-        });
-        DenseMatrix identity = DenseMatrix.diagonal(2);
-        DenseVector vector = DenseVector.of(new double[] {3.0, 5.0});
+        double[] matrix = new double[] {2.0, 1.0, 1.0, 3.0};
+        double[] identity = new double[] {1.0, 0.0, 0.0, 1.0};
+        double[] vector = new double[] {3.0, 5.0};
 
-        DenseMatrix product = DenseMatrix.zero(2, 2);
-        Koblas.getDefault().gemm(1.0, matrix, false, identity, false, 0.0, product, null);
-        DenseVector result = DenseVector.zero(2);
-        Koblas.getDefault().gemv(1.0, product, vector, 0.0, result, false, null);
-        assertArrayEquals(new double[] {11.0, 18.0}, result.toDoubleArray());
-        assertEquals(34.0, Koblas.dot(vector, vector));
+        double[] product = new double[4];
+        Koblas.getDefault().gemm(2, 2, 2, 1.0, matrix, false, identity, false, 0.0, product, 0, 2, 0, 2, 0, 2);
+        double[] result = new double[2];
+        Koblas.getDefault().gemv(2, 2, 1.0, product, vector, 0.0, result, false, 0, 2, 0, 1, 0, 1);
+        assertArrayEquals(new double[] {11.0, 18.0}, result);
+        assertEquals(34.0, Koblas.getDefault().dot(2, vector, vector, 0, 1, 0, 1));
+        assertEquals(8.0, Koblas.getDefault().asum(2, vector, 0, 1));
 
-        DenseVector destination = DenseVector.wrap(new double[2]);
-        Koblas.getDefault().gemv(1.0, matrix, vector, 0.0, destination, false, null);
-        assertArrayEquals(result.toDoubleArray(), destination.toDoubleArray());
-        assertEquals(8.0, Koblas.asum(vector));
-
-        DenseVector view = vector.view(0, vector.getSize(), 1);
-        Koblas.getDefault().scale(view, 2.0);
-        assertArrayEquals(new double[] {6.0, 10.0}, vector.toDoubleArray());
-
-        SparseMatrix sparse = SparseMatrix.ofTriplets(
-            2,
-            2,
-            new int[] {0, 1},
-            new int[] {0, 1},
-            new double[] {2.0, 3.0}
-        );
-        double[] scattered = new double[2];
-        Koblas.getDefault().scatter(SparseVector.wrap(2, new int[] {0}, new double[] {2.0}), DenseVector.wrap(scattered));
-        assertArrayEquals(new double[] {2.0, 0.0}, scattered);
-
-        double[] gemvResult = new double[2];
-        Koblas.getDefault().gemv(1.0, sparse, DenseVector.of(new double[] {4.0, 5.0}), 0.0, DenseVector.wrap(gemvResult), false, null);
-        assertArrayEquals(new double[] {8.0, 15.0}, gemvResult);
+        Koblas.getDefault().scale(2, 2.0, vector, 0, 1);
+        assertArrayEquals(new double[] {6.0, 10.0}, vector);
 
         KoblasEngine engine = KoblasEngine.getScalar();
-        DenseMatrix outputRegion = DenseMatrix.zero(5, 5).view(1, 1, 2, 2);
-        engine.gemm(1.0, sparse, false, identity, false, 0.0, outputRegion, false, new Scratch());
-        assertEquals(2.0, outputRegion.get(0, 0));
-        assertEquals(3.0, outputRegion.get(1, 1));
-        engine.trmm(sparse, outputRegion, true, false, true, false, 1.0, new Scratch());
-        assertEquals(2.0, outputRegion.get(0, 0));
+        double[] padded = new double[25];
+        engine.gemm(2, 2, 2, 1.0, matrix, false, identity, false, 0.0, padded, 0, 2, 0, 2, 6, 5);
+        assertEquals(2.0, padded[6]);
+        assertEquals(3.0, padded[12]);
 
-        DenseVector reverseInput = DenseVector.wrap(new double[] {5.0, 0.0, 3.0}, 2, 2, -2);
+        double[] reverseInput = new double[] {5.0, 0.0, 3.0};
         double[] outputBuffer = new double[] {-7.0, -7.0, -7.0, -7.0, -7.0};
-        DenseVector reverseOutput = DenseVector.wrap(outputBuffer, 3, 2, -2);
-        engine.gemv(1.0, matrix, reverseInput, 0.0, reverseOutput, false, null);
+        engine.gemv(2, 2, 1.0, matrix, reverseInput, 0.0, outputBuffer, false, 0, 2, 2, -2, 3, -2);
         assertArrayEquals(new double[] {-7.0, 18.0, -7.0, 11.0, -7.0}, outputBuffer);
 
-        DenseVector rotatedX = DenseVector.of(new double[] {3.0});
-        DenseVector rotatedY = DenseVector.of(new double[] {4.0});
+        double[] rotatedX = new double[] {3.0};
+        double[] rotatedY = new double[] {4.0};
         // The rotation that takes (3, 4) to (5, 0); only the first is exact in binary, and this asserts bits.
-        engine.rot(rotatedX, rotatedY, 0.6, 0.8);
-        assertEquals(5.0, rotatedX.get(0));
+        engine.rot(1, rotatedX, rotatedY, 0.6, 0.8, 0, 1, 0, 1);
+        assertEquals(5.0, rotatedX[0]);
 
         if (Koblas.getDefault() == null || KoblasEngine.getScalar() == null) {
             throw new AssertionError("Java engine accessors must return engines");

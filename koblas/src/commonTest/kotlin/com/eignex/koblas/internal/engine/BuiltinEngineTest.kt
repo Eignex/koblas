@@ -58,7 +58,7 @@ class BuiltinEngineTest {
             val expected = copy(c)
             ReferenceBlas.gemm(0.875, copy(a), false, copy(b), false, -0.25, expected)
 
-            blas.asEngine().gemm(0.875, a, false, b, false, -0.25, c, scratch = Scratch())
+            blas.asEngine().gemm(0.875, a, false, b, false, -0.25, c)
 
             for (j in 0 until order) {
                 for (i in 0 until order) {
@@ -122,20 +122,6 @@ class BuiltinEngineTest {
     }
 
     @Test
-    fun `a windowed rank update stays portable even when host policy admits all sizes`() {
-        val (recorder, blas) = forced()
-        val a = matrix(6)
-        val expected = matrix(6)
-        val x = DoubleArray(6) { if (it == 0) 0.0 else it.toDouble() }
-        ReferenceBlas.ger(-1.0, x, x, expected)
-
-        blas.ger(-1.0, x, x, a, 1, 1, 5, 5, 1, 1)
-
-        assertContentEquals(expected.values, a.values)
-        assertEquals(emptyList(), recorder.calls)
-    }
-
-    @Test
     fun `a scaled product reaches the library on the same terms as an unscaled one`() {
         val (recorder, blas) = forced()
         val a = matrix(ORDER)
@@ -182,51 +168,24 @@ class BuiltinEngineTest {
             EngineImplementation.Syr2k,
         )) {
             for (sameMatrix in booleanArrayOf(false, true)) {
-                for (useWorkspace in booleanArrayOf(false, true)) {
-                    val (recorder, blas) = forced()
-                    val c = matrix(ORDER)
-                    val b = if (sameMatrix) c else DenseMatrix.wrap(ORDER, ORDER, c.values)
-                    val workspace = if (useWorkspace) Scratch() else null
+                val (recorder, blas) = forced()
+                val c = matrix(ORDER)
+                val b = if (sameMatrix) c else DenseMatrix.wrap(ORDER, ORDER, c.values)
 
-                    when (operation) {
-                        EngineImplementation.Gemm -> blas.gemm(
-                            0.875,
-                            c,
-                            false,
-                            b,
-                            true,
-                            -0.25,
-                            c,
-                            scratch =
-                            workspace,
-                        )
-
-                        EngineImplementation.Gemmt -> blas.gemmt(
-                            0.875,
-                            c,
-                            false,
-                            b,
-                            true,
-                            -0.25,
-                            c,
-                            scratch = workspace,
-                        )
-
-                        EngineImplementation.Symm -> blas.symm(0.875, c, b, -0.25, c, scratch = workspace)
-
-                        EngineImplementation.Syr2k -> blas.syr2k(0.875, c, b, true, -0.25, c, scratch = workspace)
-
-                        else -> error("unexpected product $operation")
-                    }
-
-                    val call = recorder.single()
-                    assertEquals(operation, call.operation)
-                    assertSame(call.matrices[0].values, call.matrices[1].values, "$operation duplicated its snapshot")
-                    assertNotSame(c.values, call.matrices[0].values, "$operation did not stage the shared input")
-                    assertContentEquals(c.values, call.matrices[0].values)
-                    assertSame(c.values, call.matrices[2].values, "$operation staged its destination")
-                    workspace?.let { assertEquals(1, it.available(ORDER * ORDER)) }
+                when (operation) {
+                    EngineImplementation.Gemm -> blas.gemm(0.875, c, false, b, true, -0.25, c)
+                    EngineImplementation.Gemmt -> blas.gemmt(0.875, c, false, b, true, -0.25, c)
+                    EngineImplementation.Symm -> blas.symm(0.875, c, b, -0.25, c)
+                    EngineImplementation.Syr2k -> blas.syr2k(0.875, c, b, true, -0.25, c)
+                    else -> error("unexpected product $operation")
                 }
+
+                val call = recorder.single()
+                assertEquals(operation, call.operation)
+                assertSame(call.matrices[0].values, call.matrices[1].values, "$operation duplicated its snapshot")
+                assertNotSame(c.values, call.matrices[0].values, "$operation did not stage the shared input")
+                assertContentEquals(c.values, call.matrices[0].values)
+                assertSame(c.values, call.matrices[2].values, "$operation staged its destination")
             }
         }
     }
@@ -248,41 +207,6 @@ class BuiltinEngineTest {
     }
 
     @Test
-    fun `the staged copy is borrowed from the caller s workspace`() {
-        val (_, blas) = forced()
-        val workspace = Scratch()
-        val shared = DoubleArray(ORDER * ORDER) { 1.0 + it }
-        val c = DenseMatrix.wrap(ORDER, ORDER, shared)
-
-        blas.gemm(
-            1.0,
-            DenseMatrix.wrap(ORDER, ORDER, shared),
-            false,
-            matrix(ORDER),
-            false,
-            0.0,
-            c,
-            scratch =
-            workspace,
-        )
-        val lent = workspace.available(ORDER * ORDER)
-        blas.gemm(
-            1.0,
-            DenseMatrix.wrap(ORDER, ORDER, shared),
-            false,
-            matrix(ORDER),
-            false,
-            0.0,
-            c,
-            scratch =
-            workspace,
-        )
-
-        assertEquals(1, lent, "the staging was not lent by the workspace")
-        assertEquals(1, workspace.available(ORDER * ORDER), "a second call allocated its own staging")
-    }
-
-    @Test
     fun `borrowed host products pack logical entries`() {
         val (recorder, blas) = forced()
         val parent = matrix(7)
@@ -292,7 +216,7 @@ class BuiltinEngineTest {
         val expectedA = a.toArray()
         val expectedB = b.toArray()
 
-        blas.gemm(1.0, a, false, b, false, 0.0, c, scratch = Scratch())
+        blas.gemm(1.0, a, false, b, false, 0.0, c)
 
         val call = recorder.single()
         assertEquals(EngineImplementation.Gemm, call.operation)
@@ -313,20 +237,12 @@ class BuiltinEngineTest {
         val trailing = parent.view(4, 4, 5, 5)
         val triangle = parent.view(0, 0, 3, 3)
         val beside = parent.view(0, 4, 3, 5)
-        val workspace = Scratch()
 
-        blas.gemv(
-            1.0,
-            panel,
-            DenseVector.wrap(DoubleArray(3)),
-            0.0,
-            DenseVector.wrap(DoubleArray(5)),
-            scratch = workspace,
-        )
-        blas.gemm(1.0, panel, false, beside, false, 1.0, trailing, scratch = workspace)
-        blas.syrk(-1.0, panel, false, 1.0, trailing, scratch = workspace)
-        blas.trsv(triangle, DenseVector.wrap(DoubleArray(3)), lower = true, scratch = workspace)
-        blas.trsm(triangle, beside, lower = true, scratch = workspace)
+        blas.gemv(1.0, panel, DenseVector.wrap(DoubleArray(3)), 0.0, DenseVector.wrap(DoubleArray(5)))
+        blas.gemm(1.0, panel, false, beside, false, 1.0, trailing)
+        blas.syrk(-1.0, panel, false, 1.0, trailing)
+        blas.trsv(triangle, DenseVector.wrap(DoubleArray(3)), lower = true)
+        blas.trsm(triangle, beside, lower = true)
 
         val expected = listOf(
             listOf(panel),
@@ -345,7 +261,6 @@ class BuiltinEngineTest {
                 assertEquals(view.cols, actual.cols)
             }
         }
-        assertEquals(0, workspace.idleLengths(), "a disjoint borrowed call borrowed scratch")
     }
 
     @Test
@@ -360,7 +275,7 @@ class BuiltinEngineTest {
         val c = parent.view(1, 1, 4, 4)
         val entries = a.toArray()
 
-        blas.syrk(-1.0, a, false, 1.0, c, scratch = Scratch())
+        blas.syrk(-1.0, a, false, 1.0, c)
 
         val call = recorder.calls.single()
         assertNotSame(parent.values, call.matrices[0].values)

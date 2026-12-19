@@ -46,11 +46,6 @@ internal object SimdPanelKernels : PanelKernels {
 
             work == PanelWork.ColumnUpdate && contiguous -> COLUMN_UPDATE_GROUP
 
-            work == PanelWork.SparseRightHandSideReduction && !contiguous -> SPARSE_REDUCTION_GROUP
-
-            work == PanelWork.SparseRightHandSides || work == PanelWork.SparseRightHandSideReduction ->
-                if (contiguous) ADJACENT_SPARSE_BLOCKS * LANE else SPARSE_GROUP
-
             work == PanelWork.RankUpdate -> if (LANE <= 2) WIDE_GROUP else NARROW_GROUP
 
             else -> WIDE_GROUP
@@ -345,148 +340,6 @@ internal object SimdPanelKernels : PanelKernels {
         }
     }
 
-    /**
-     * Lanes cover independent right-hand sides. Scalar indices select columns, so no Vector API indexed
-     * load or store is needed.
-     */
-    override fun indexedColumnUpdate(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        rowStride: Int,
-        indexStride: Int,
-        indices: IntArray,
-        values: DoubleArray,
-        fromIndex: Int,
-        columns: Int,
-        rows: Int,
-        y: DoubleArray,
-        yOffset: Int,
-    ) {
-        if (rows <= 0 || columns <= 0) return
-        if (!vectorizes(rows, rowStride == 1)) {
-            ScalarEngine.indexedColumnUpdate(
-                alpha, a, aOffset, rowStride, indexStride, indices, values, fromIndex, columns, rows, y, yOffset,
-            )
-            return
-        }
-        var c = 0
-        while (c + NARROW_GROUP <= columns) {
-            indexedUpdateTwo(
-                a,
-                aOffset + indices[fromIndex + c] * indexStride,
-                aOffset + indices[fromIndex + c + 1] * indexStride,
-                rows,
-                y,
-                yOffset,
-                alpha * values[fromIndex + c],
-                alpha * values[fromIndex + c + 1],
-            )
-            c += NARROW_GROUP
-        }
-        while (c < columns) {
-            updateOne(
-                a,
-                aOffset + indices[fromIndex + c] * indexStride,
-                rows,
-                y,
-                yOffset,
-                alpha * values[fromIndex + c],
-            )
-            c++
-        }
-    }
-
-    /** The indexed rank update in lanes of right-hand sides, the counterpart of [indexedColumnUpdate]. */
-    override fun indexedRankUpdate(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        rowStride: Int,
-        indexStride: Int,
-        indices: IntArray,
-        values: DoubleArray,
-        fromIndex: Int,
-        columns: Int,
-        rows: Int,
-        x: DoubleArray,
-        xOffset: Int,
-    ) {
-        if (rows <= 0 || columns <= 0) return
-        if (!vectorizes(rows, rowStride == 1)) {
-            ScalarEngine.indexedRankUpdate(
-                alpha, a, aOffset, rowStride, indexStride, indices, values, fromIndex, columns, rows, x, xOffset,
-            )
-            return
-        }
-        var c = 0
-        while (c + NARROW_GROUP <= columns) {
-            rankTwoAt(
-                a,
-                aOffset + indices[fromIndex + c] * indexStride,
-                aOffset + indices[fromIndex + c + 1] * indexStride,
-                x,
-                xOffset,
-                rows,
-                alpha * values[fromIndex + c],
-                alpha * values[fromIndex + c + 1],
-            )
-            c += NARROW_GROUP
-        }
-        while (c < columns) {
-            val at = aOffset + indices[fromIndex + c] * indexStride
-            updateOne(x, xOffset, rows, a, at, alpha * values[fromIndex + c])
-            c++
-        }
-    }
-
-    /**
-     * Coupled indexed pass over lanes of right-hand sides.
-     *
-     * Scatter and reduction share an address and a broadcast coefficient. Loading the pivot column
-     * in the loop avoids gathering it into a separate buffer for each column.
-     */
-    override fun indexedCoupledUpdate(
-        alpha: Double,
-        a: DoubleArray,
-        b: DoubleArray,
-        offset: Int,
-        rowStride: Int,
-        indexStride: Int,
-        indices: IntArray,
-        values: DoubleArray,
-        fromIndex: Int,
-        columns: Int,
-        rows: Int,
-        pivot: Int,
-        sums: DoubleArray,
-        sumOffset: Int,
-        excluded: Int,
-        destinationOffset: Int,
-        destinationRowStride: Int,
-        destinationIndexStride: Int,
-    ) {
-        if (rows <= 0 || columns <= 0) return
-        if (!vectorizes(rows, rowStride == 1 && destinationRowStride == 1)) {
-            ScalarEngine.indexedCoupledUpdate(
-                alpha, a, b, offset, rowStride, indexStride, indices, values, fromIndex, columns, rows,
-                pivot, sums, sumOffset, excluded, destinationOffset, destinationRowStride, destinationIndexStride,
-            )
-            return
-        }
-        for (c in 0 until columns) {
-            val t = alpha * values[fromIndex + c]
-            val at = destinationOffset + indices[fromIndex + c] * destinationIndexStride
-            val sourceAt = offset + indices[fromIndex + c] * indexStride
-            // Separate bodies avoid a branch between stores that prevents vector allocation elimination.
-            if (c == excluded) {
-                updateOne(b, pivot, rows, a, at, t)
-            } else {
-                scatterAndReduce(t, a, at, b, pivot, sums, sumOffset, rows, sourceAt)
-            }
-        }
-    }
-
     /** A panel with fewer rows than one lane block, which a column cannot fill and the work runs along. */
     private fun isShort(rows: Int): Boolean = rows in 1 until VECTOR_MINIMUM
 
@@ -526,22 +379,4 @@ internal object SimdPanelKernels : PanelKernels {
 
     /** Columns grouped where the body itself is that wide. */
     private const val NARROW_GROUP = 2
-
-    /**
-     * Group strided right-hand sides to share one walk of the sparse column. These use the portable
-     * body and its group width, independently of the species.
-     */
-    private const val SPARSE_GROUP = 8
-
-    /**
-     * A strided reduction uses one right-hand side so its scalar accumulator can stay in a register.
-     */
-    private const val SPARSE_REDUCTION_GROUP = 1
-
-    /**
-     * Group adjacent right-hand sides in whole lane blocks to use every lane and amortize the sparse
-     * index walk. Eight blocks are the conservative choice from the measured near-parity pair; sparse
-     * scheduling caps the group again to fit its staging buffer.
-     */
-    private const val ADJACENT_SPARSE_BLOCKS = 8
 }

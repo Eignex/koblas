@@ -60,10 +60,9 @@ class NativeVendorBlasTest {
                     task.b.cols,
                     DoubleArray(task.a.rows * task.b.cols) { 1.0 },
                 )
-                val workspace = Scratch()
                 repeat(REPEATS) {
                     destination.values.fill(1.0)
-                    automatic.gemm(1.0, task.a, false, task.b, false, task.beta, destination, scratch = workspace)
+                    automatic.gemm(1.0, task.a, false, task.b, false, task.beta, destination)
                 }
                 task.beta to destination.values
             }
@@ -95,11 +94,10 @@ class NativeVendorBlasTest {
         val futures = (0 until WORKERS).map {
             val worker = Worker.start()
             worker to worker.execute(TransferMode.SAFE, { square }) { operand ->
-                val workspace = Scratch()
                 var last = DoubleArray(0)
                 repeat(REPEATS) {
-                    val shared = operand.copyOf()
-                    automatic.gemm(1.0, shared, false, shared, false, 0.0, shared, scratch = workspace)
+                    val shared = operand.copy()
+                    automatic.gemm(1.0, shared, false, shared, false, 0.0, shared)
                     last = shared.values
                 }
                 last

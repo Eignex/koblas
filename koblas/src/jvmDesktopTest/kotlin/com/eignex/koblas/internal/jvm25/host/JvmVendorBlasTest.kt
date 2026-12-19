@@ -5,7 +5,6 @@ import com.eignex.koblas.dense.ReferenceBlas
 import com.eignex.koblas.internal.host.vendorValues
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
-import com.eignex.koblas.internal.operations.*
 import java.nio.file.Path
 import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
@@ -87,7 +86,7 @@ class JvmVendorBlasTest {
                 val y = DenseVector.wrap(yStorage, yOffset, size, yStride)
                 val expected = ScalarEngine.dot(xStorage, xOffset, yStorage, yOffset, size, xStride, yStride)
 
-                val actual = blas.dotVector(x, y)
+                val actual = blas.dot(x, y)
 
                 assertAgreesWithReference(expected, actual, "dot strides $xStride and $yStride")
             }
@@ -117,7 +116,7 @@ class JvmVendorBlasTest {
                     xStride = xStride,
                 )
 
-                blas.axpyVector(0.5, x, y)
+                blas.axpy(0.5, x, y)
 
                 assertAgreesWithReference(expected, yStorage, "axpy backing buffer at strides $xStride and $yStride")
             }
@@ -128,9 +127,9 @@ class JvmVendorBlasTest {
     fun `an empty vector call returns the identity without touching storage`() = withVendor { blas ->
         val empty = DenseVector.wrap(DoubleArray(0))
 
-        assertEquals(0.0, blas.dotVector(empty, empty))
-        assertEquals(0.0, blas.normVector(empty))
-        assertEquals(0.0, blas.absoluteSumVector(empty))
+        assertEquals(0.0, blas.dot(empty, empty))
+        assertEquals(0.0, blas.nrm2(empty))
+        assertEquals(0.0, blas.asum(empty))
         assertEquals(-1, blas.kernels.vectorKernels.iamax(empty.values, empty.offset, empty.size, empty.stride))
     }
 
@@ -141,7 +140,7 @@ class JvmVendorBlasTest {
         val a = matrix(depth, order, 34)
         val b = matrix(depth, order, 35)
         val c = DenseMatrix.wrap(order, order, vendorValues(order * order, 36))
-        val expected = c.copyOf()
+        val expected = c.copy()
         ReferenceBlas.syr2k(1.25, a, b, true, 0.5, expected)
 
         blas.syr2k(1.25, a, b, true, 0.5, c, true)
@@ -259,7 +258,7 @@ class JvmVendorBlasTest {
                     barrier.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)
                     repeat(REPEATS) {
                         destination.fill(0.0)
-                        blas.axpyVector(alpha, x, y)
+                        blas.axpy(alpha, x, y)
                     }
                     alpha to destination
                 }
@@ -290,7 +289,7 @@ class JvmVendorBlasTest {
                 Callable {
                     barrier.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)
                     var total = 0.0
-                    repeat(REPEATS) { total += blas.dotVector(x, x) }
+                    repeat(REPEATS) { total += blas.dot(x, x) }
                     total / REPEATS
                 }
             }

@@ -77,10 +77,9 @@ internal fun openVendorForMode(mode: String): Pair<KoblasEngine, String> {
 /** Exact vendor calls use the same fixtures, validation and timed bodies as the other engine arms. */
 internal fun vendorArm(case: BenchCase, blas: KoblasEngine): ArmChoice {
     val operation = if (case.operation == "ger-shrinking") EngineImplementation.Ger else case.implementation
-    if (case.operation.startsWith("sp") || operation == null ||
+    if (operation == null ||
         operation in setOf(EngineImplementation.Panels, EngineImplementation.Products,
             EngineImplementation.Triangular) ||
-        operation.name.startsWith("Indexed") ||
         operation == EngineImplementation.Sum) {
         return ArmChoice.Declined("${case.operation} has no vendor entry point in the bound CBLAS surface")
     }

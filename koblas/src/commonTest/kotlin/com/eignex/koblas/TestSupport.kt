@@ -62,8 +62,6 @@ internal fun randomMatrix(rows: Int, cols: Int, rng: Random): DenseMatrix =
 /** An independent copy, so a call can write one of them while the other stays readable. */
 internal fun DenseMatrix.copyOf(): DenseMatrix = DenseMatrix.wrap(rows, cols, values.copyOf())
 
-internal fun SparseMatrix.denseCopy(): DenseMatrix = DenseMatrix.ofRows(toArray())
-
 internal fun wellConditioned(n: Int, rng: Random): DenseMatrix {
     val a = randomMatrix(n, n, rng)
     for (i in 0 until n) a[i, i] = a[i, i] + n

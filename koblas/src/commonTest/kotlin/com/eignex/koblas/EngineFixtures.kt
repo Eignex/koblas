@@ -9,12 +9,10 @@ internal fun engineWithKernels(
     panels: PanelKernels = ScalarEngine,
     products: PackedProductKernels = ScalarEngine,
     triangles: TriangularKernels = ScalarEngine,
-    indexed: IndexedKernels = ScalarEngine,
 ): KoblasEngine = BuiltinEngine(
     "test",
     KernelSet(
         (vectors as? BuiltinEngine)?.roles?.vectors ?: vectors,
-        (indexed as? BuiltinEngine)?.roles?.indexed ?: indexed,
         panels,
         products,
         triangles,

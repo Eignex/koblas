@@ -2,9 +2,9 @@
 
 package com.eignex.koblas.internal.scheduling.dense
 
-import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.KernelProvider
 import com.eignex.koblas.internal.operations.*
+import com.eignex.koblas.internal.storage.BufferPool
 
 /*
  * Every entry point here runs inside its routine's preparation, which has already settled an empty
@@ -37,7 +37,7 @@ internal fun KernelProvider.scheduleGemm(
     ldc: Int,
     rows: Int,
     columns: Int,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     if (columns == 1 && rows > 1) {
         // The column of op(B) is a stored column, or a stored row when B is transposed.
@@ -81,7 +81,7 @@ internal fun KernelProvider.scheduleGemmt(
     rows: Int,
     columns: Int,
     lower: Boolean,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     productWindow(
         this, alpha, a, aOffset, lda, transposeA, b, bOffset, ldb, transposeB,
@@ -106,7 +106,7 @@ internal fun KernelProvider.scheduleSymm(
     columns: Int,
     lower: Boolean,
     right: Boolean,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     scaleRegion(c, cOffset, rows, columns, ldc, beta, vectors = this)
     symmetricProduct(
@@ -129,7 +129,7 @@ internal fun KernelProvider.scheduleSyrk(
     rows: Int,
     columns: Int,
     lower: Boolean,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     productWindow(
         this, alpha, a, aOffset, lda, transpose, a, aOffset, lda, !transpose,
@@ -154,7 +154,7 @@ internal fun KernelProvider.scheduleSyr2k(
     rows: Int,
     columns: Int,
     lower: Boolean,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     val selected = selectedTriangle(lower)
     productWindow(
@@ -182,7 +182,7 @@ internal fun KernelProvider.scheduleTriangularMatrix(
     columns: Int,
     right: Boolean,
     solve: Boolean,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     triangularMatrix(
         this, a, order, b, ldb, if (right) rows else columns,

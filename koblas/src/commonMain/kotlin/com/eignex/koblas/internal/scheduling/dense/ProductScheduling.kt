@@ -7,6 +7,7 @@ import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.operations.applyBeta
 import com.eignex.koblas.internal.scheduling.forEachPanel
+import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrowOptional
 import com.eignex.koblas.internal.storage.dense.selectedRowEnd
 import com.eignex.koblas.internal.storage.dense.selectedRowStart
@@ -76,7 +77,7 @@ internal fun productWindow(
     n: Int,
     k: Int,
     selected: OutputTriangle,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     if (m <= 0 || n <= 0) return
     if (k <= 0) {
@@ -125,7 +126,7 @@ internal fun blockedProduct(
     n: Int,
     k: Int,
     selected: OutputTriangle,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     val blockRows = productBlockRows(kernels, m)
     val blockColumns = productBlockColumns(kernels, n)
@@ -434,7 +435,7 @@ internal fun directProduct(
     n: Int,
     k: Int,
     selected: OutputTriangle,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     val coefficientStride = if (transposeB) ldb else 1
     if (transposeA) {
@@ -497,7 +498,7 @@ private fun reducedProduct(
     n: Int,
     k: Int,
     selected: OutputTriangle,
-    arrays: Scratch?,
+    arrays: BufferPool?,
 ) {
     val group = directPanelGroup(panels, m, k, transposeA = true)
     val gathers = gathersCoefficients(panels, m, k, coefficientStride != 1)

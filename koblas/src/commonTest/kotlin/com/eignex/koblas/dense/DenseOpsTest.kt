@@ -50,7 +50,7 @@ class DenseOpsTest {
                 val expected = contiguousCopy(c)
                 ReferenceBlas.gemm(alpha, contiguousCopy(a), transposeA, contiguousCopy(b), transposeB, beta, expected)
 
-                blas.gemm(alpha, a, transposeA, b, transposeB, beta, c, scratch = Scratch())
+                blas.gemm(alpha, a, transposeA, b, transposeB, beta, c)
 
                 val context = "${blas.name} ${m}x${k}x$n tA=$transposeA tB=$transposeB view=$view a=$alpha b=$beta"
                 assertRegionAgreesWithReference(expected, c, before, context)
@@ -72,7 +72,7 @@ class DenseOpsTest {
         val before = c.values.copyOf()
         ReferenceBlas.gemm(1.0, contiguousCopy(a), false, contiguousCopy(b), false, 0.0, expected)
 
-        blas.gemm(1.0, a, false, b, false, 0.0, c, scratch = Scratch())
+        blas.gemm(1.0, a, false, b, false, 0.0, c)
 
         assertRegionAgreesWithReference(expected, c, before)
     }
@@ -193,7 +193,7 @@ class DenseOpsTest {
                 val before = c.values.copyOf()
                 ReferenceBlas.syrk(-1.0, contiguousCopy(a), transpose, 0.5, expected, lower)
 
-                blas.syrk(-1.0, a, transpose, 0.5, c, lower, scratch = Scratch())
+                blas.syrk(-1.0, a, transpose, 0.5, c, lower)
 
                 assertRegionAgreesWithReference(expected, c, before)
             }
@@ -259,7 +259,7 @@ class DenseOpsTest {
                         val before = b.values.copyOf()
                         ReferenceBlas.trsm(contiguousCopy(a), expected, lower, transpose, unit, right, 0.875)
 
-                        blas.trsm(a, b, lower, transpose, unit, right, 0.875, scratch = Scratch())
+                        blas.trsm(a, b, lower, transpose, unit, right, 0.875)
 
                         assertRegionAgreesWithReference(expected, b, before)
                     }
@@ -284,7 +284,6 @@ class DenseOpsTest {
                         lower = lower,
                         transpose = transpose,
                         unitDiag = unit,
-                        scratch = Scratch(),
                     )
 
                     assertClose(expected, actual, "view vector")
@@ -312,9 +311,9 @@ class DenseOpsTest {
             ReferenceBlas.trsv(contiguousCopy(a), expectedX, lower, unitDiag = true)
             ReferenceBlas.syrk(-1.0, contiguousCopy(panel), false, 1.0, expectedC, lower)
 
-            blas.trsm(a, b, lower, unitDiag = true, scratch = Scratch())
-            blas.trsv(a, DenseVector.wrap(x), lower = lower, unitDiag = true, scratch = Scratch())
-            blas.syrk(-1.0, panel, false, 1.0, c, lower, scratch = Scratch())
+            blas.trsm(a, b, lower, unitDiag = true)
+            blas.trsv(a, DenseVector.wrap(x), lower = lower, unitDiag = true)
+            blas.syrk(-1.0, panel, false, 1.0, c, lower)
 
             assertRegionAgreesWithReference(expectedB, b, beforeB, "unit diagonal trsm")
             assertClose(expectedX, x, "unit diagonal trsv")
@@ -370,13 +369,11 @@ class DenseOpsTest {
         val c = paddedRegion(4, 4).also { it.values.fill(Double.NaN) }
         val before = c.values.copyOf()
         val expected = DenseMatrix.zero(4)
-        val workspace = Scratch()
 
-        blas.gemm(0.0, a, false, b, false, 0.0, c, scratch = workspace)
+        blas.gemm(0.0, a, false, b, false, 0.0, c)
 
         assertRegionAgreesWithReference(expected, c, before)
-        assertEquals(0, workspace.available(16))
-        blas.trsm(a, c, lower = true, alpha = 0.0, scratch = workspace)
+        blas.trsm(a, c, lower = true, alpha = 0.0)
         assertRegionAgreesWithReference(expected, c, before)
     }
 
@@ -410,48 +407,20 @@ class DenseOpsTest {
         assertRegionAgreesWithReference(expected, c, before)
     }
 
-    /** A call whose contract stops before the arithmetic takes no loan, because it stages nothing. */
     @Test
-    fun `a call with nothing to compute never reaches the workspace`() {
-        val rng = Random(20260931)
-        val n = 4
-        val workspace = Scratch()
-        val a = randomMatrix(n, n, rng)
-        val c = randomMatrix(n, n, rng)
-
-        KoblasEngine.scalar.gemm(0.0, a, false, a, false, -0.25, c, scratch = workspace)
-        KoblasEngine.scalar.gemv(
-            0.0,
-            a,
-            DenseVector.wrap(DoubleArray(n)),
-            -0.25,
-            DenseVector.wrap(DoubleArray(n)),
-            transpose = false,
-            scratch = workspace,
-        )
-
-        assertEquals(0, workspace.idleLengths(), "a no-work call borrowed scratch it had no use for")
-    }
-
-    // Every operand shares one empty array, so a call testing for an alias before testing for an empty
-    // destination would take a staging loan for a result that does not exist.
-    @Test
-    fun `a structured call with no output borrows nothing`() = withEngines { blas ->
-        val workspace = Scratch()
+    fun `a structured call with no output leaves empty shared arrays untouched`() = withEngines { blas ->
         val shared = DoubleArray(0)
         val tall = DenseMatrix.wrap(0, 4, shared)
         val wide = DenseMatrix.wrap(4, 0, shared)
         val square = DenseMatrix.wrap(0, 0, shared)
         val destination = DenseMatrix.wrap(0, 4, shared)
 
-        blas.gemmt(0.875, tall, false, wide, false, -0.25, square, scratch = workspace)
-        blas.syrk(0.875, tall, false, -0.25, square, scratch = workspace)
-        blas.syr2k(0.875, tall, tall, false, -0.25, square, scratch = workspace)
-        blas.symm(0.875, square, tall, -0.25, destination, scratch = workspace)
-        blas.trsm(square, tall, lower = true, scratch = workspace)
-        blas.trmm(square, tall, lower = true, scratch = workspace)
-
-        assertEquals(0, workspace.idleLengths(), "a call with no output borrowed scratch it had no use for")
+        blas.gemmt(0.875, tall, false, wide, false, -0.25, square)
+        blas.syrk(0.875, tall, false, -0.25, square)
+        blas.syr2k(0.875, tall, tall, false, -0.25, square)
+        blas.symm(0.875, square, tall, -0.25, destination)
+        blas.trsm(square, tall, lower = true)
+        blas.trmm(square, tall, lower = true)
     }
 
     @Test
@@ -571,7 +540,11 @@ class DenseOpsTest {
         assertShrinkingGerAgreesWithReference { x, y, a ->
             val start = x.indexOfFirst { it != 0.0 }
             val extent = a.rows - start
-            engine.ger(-1.0, x, y, a, start, start, extent, extent, start, start)
+            engine.ger(
+                extent, extent, -1.0, x, y, a.values,
+                xOffset = start, yOffset = start,
+                aOffset = a.offset + start + start * a.leadingDimension, lda = a.leadingDimension,
+            )
         }
     }
 
@@ -586,7 +559,10 @@ class DenseOpsTest {
                 val originalY = y.copyOf()
                 val expected = referenceWindow(a, x, y, rows, columns)
 
-                engine.ger(-0.875, x, y, a, 2, 3, rows, columns, 1, 4)
+                engine.ger(
+                    rows, columns, -0.875, x, y, a.values,
+                    xOffset = 1, yOffset = 4, aOffset = 2 + 3 * 9, lda = 9,
+                )
 
                 assertWindowAgreesWithReference(expected, a, rows, columns)
                 assertContentEquals(originalX, x)
@@ -596,7 +572,7 @@ class DenseOpsTest {
 
     @Test
     fun `windowed GER validates every range before writing even with zero alpha`() = withKoblasEngine { engine ->
-        val valid = intArrayOf(2, 3, 3, 2, 1, 4)
+        val valid = intArrayOf(3, 2, 1, 4, 2 + 3 * 9, 9)
         for (alpha in doubleArrayOf(0.0, -1.0)) {
             for (index in valid.indices) {
                 for (invalid in intArrayOf(-1, Int.MAX_VALUE)) {
@@ -606,8 +582,8 @@ class DenseOpsTest {
 
                     assertFailsWith<DimensionMismatch> {
                         engine.ger(
-                            alpha, DoubleArray(10), DoubleArray(11), a,
-                            args[0], args[1], args[2], args[3], args[4], args[5],
+                            args[0], args[1], alpha, DoubleArray(10), DoubleArray(11), a.values,
+                            xOffset = args[2], yOffset = args[3], aOffset = args[4], lda = args[5],
                         )
                     }
 
@@ -618,21 +594,19 @@ class DenseOpsTest {
     }
 
     @Test
-    fun `empty windows and zero alpha do not read entries or borrow scratch`() = withKoblasEngine { engine ->
+    fun `empty windows and zero alpha do not read entries`() = withKoblasEngine { engine ->
         for (shape in listOf(0 to 0, 0 to 2, 3 to 0, 3 to 2)) {
             val a = DenseMatrix.wrap(9, 8, DoubleArray(72) { Double.NaN })
-            val workspace = Scratch()
             val alpha = if (shape.first > 0 && shape.second > 0) 0.0 else Double.NaN
 
+            val aOffset = if (shape.first == 0 || shape.second == 0) 72 else (9 - shape.first) + (8 - shape.second) * 9
             engine.ger(
-                alpha, a.values, a.values, a,
-                9 - shape.first, 8 - shape.second, shape.first, shape.second,
-                72 - shape.first, 72 - shape.second,
-                scratch = workspace,
+                shape.first, shape.second, alpha, a.values, a.values, a.values,
+                xOffset = 72 - shape.first, yOffset = 72 - shape.second,
+                aOffset = aOffset, lda = 9,
             )
 
             assertContentEquals(DoubleArray(72) { Double.NaN }, a.values)
-            assertEquals(0, workspace.idleLengths())
         }
     }
 
@@ -660,22 +634,19 @@ class DenseOpsTest {
         assertContentEquals(doubleArrayOf(0.0, 0.0, 0.0), destination)
     }
 
-    /** Stepped operands reach addressed panels without borrowing a gather buffer. */
     @Test
-    fun `a strided matvec operand needs no gather buffer`() {
+    fun `a strided matvec operand agrees with the reference`() {
         val n = 6
         val backing = DoubleArray(2 * n) { 1.0 + it }
         val x = DenseVector.wrap(backing, 0, n, 2)
         val a = DenseMatrix.wrap(n, n, DoubleArray(n * n) { 1.0 + (it % 5) * 0.25 })
         val expected = DoubleArray(n).also {
-            koblas.gemv(1.0, a, x, 0.0, DenseVector.wrap(it))
+            KoblasEngine.scalar.gemv(1.0, a, x, 0.0, DenseVector.wrap(it))
         }
-        val workspace = Scratch()
         val destination = DoubleArray(n)
 
-        koblas.gemv(1.0, a, x, 0.0, DenseVector.wrap(destination), scratch = workspace)
+        koblas.gemv(1.0, a, x, 0.0, DenseVector.wrap(destination))
 
         assertContentEquals(expected, destination)
-        assertEquals(0, workspace.available(n), "the addressed call borrowed a gather")
     }
 }

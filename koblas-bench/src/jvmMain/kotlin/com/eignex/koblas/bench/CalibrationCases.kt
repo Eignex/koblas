@@ -36,7 +36,6 @@ internal object CalibrationCases {
             add("$op+8388608+uniform")
             add("$op+4096+uniform+stride=256")
         }
-        for (n in listOf(8192, 65536)) for (op in indexed) add("$op+${n * 4}+sparse-uniform+density=0.25")
     }
     fun nativeTail(): List<String> = vectors.map { "$it+6291456+uniform" } + buildList {
         for (op in vectors) {
@@ -47,7 +46,6 @@ internal object CalibrationCases {
             }
         }
     }
-    private val indexed = listOf("spdot", "spdot-sparse", "spaxpy", "spscatter", "spgather", "spgather-zero")
     fun training(native: Boolean = false): List<String> = buildList {
         for (op in vectors) {
             for (n in listOf(2, 4, 8, 16, 32, 64, 96, 128, 256, 1024, 65536, 1000000)) {
@@ -78,11 +76,6 @@ internal object CalibrationCases {
             listOf(256, 512, 1024, 2048, 8192).map { "16x16x$it" }) {
             for (layout in listOf("", "+layout=borrowed")) add("gemm+$shape+uniform$layout")
         }
-        for (n in listOf(2, 4, 8, 16, 32, 64, 256, 1024)) {
-            for (op in indexed) {
-                add("$op+${n * 4}+sparse-uniform+density=0.25")
-            }
-        }
         addAll(supplement())
         addAll(tail())
         if (native) addAll(nativeTail())
@@ -97,7 +90,7 @@ internal object CalibrationCases {
                     "gemm+257x129x193+uniform+layout=borrowed+transA=T", "gemm+257x257x257+uniform+layout=borrowed",
                     "gemm+384x384x384+uniform+layout=borrowed", "gemm+512x257x129+uniform+layout=borrowed+transB=T",
                     "symm+257x129+uniform+side=R+uplo=U", "trsm+257x129+triangular+side=R+uplo=U+transA=T+diag=N",
-                    "trmm+257x129+triangular+side=R+uplo=U+transA=T+diag=N", "spdot+524288+sparse-uniform+density=0.25",
+                    "trmm+257x129+triangular+side=R+uplo=U+transA=T+diag=N",
                     "gemmt+129x65+uniform+uplo=L+transA=N+transB=N", "symv+17+uniform+uplo=U"))
                 for (op in listOf("dot", "axpy")) {
                     add("$op+8388609+uniform")

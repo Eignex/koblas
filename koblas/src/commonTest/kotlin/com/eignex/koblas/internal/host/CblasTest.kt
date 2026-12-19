@@ -31,7 +31,7 @@ class CblasTest {
             val vector = DenseVector.wrap(values, 1, 1, stride)
             val expected = scalar.kernels.vectorKernels.nrm2(values, 1, 1, stride)
 
-            val actual = vendor.normVector(vector)
+            val actual = vendor.nrm2(vector)
 
             assertNormAgreesWithReference(expected, actual, "${vendor.vendor}, stride=$stride")
         }
@@ -45,7 +45,7 @@ class CblasTest {
             val vector = DenseVector.wrap(values, 1, 1, stride)
             val expected = scalar.kernels.vectorKernels.asum(values, 1, 1, stride)
 
-            val actual = vendor.absoluteSumVector(vector)
+            val actual = vendor.asum(vector)
 
             assertAsumAgreesWithReference(expected, actual, "${vendor.vendor}, stride=$stride")
         }
@@ -74,7 +74,7 @@ class CblasTest {
                 x.values, x.offset, y.values, y.offset, x.size, x.stride, y.stride,
             )
 
-            val actual = vendor.dotVector(x, y)
+            val actual = vendor.dot(x, y)
 
             assertAgreesWithReference(expected, actual, context(vendor, "dot", x, y))
         }
@@ -86,7 +86,7 @@ class CblasTest {
         forEachStride { x ->
             val expected = scalar.kernels.vectorKernels.nrm2(x.values, x.offset, x.size, x.stride)
 
-            val actual = vendor.normVector(x)
+            val actual = vendor.nrm2(x)
 
             assertAgreesWithReference(expected, actual, context(vendor, "nrm2", x))
         }
@@ -98,7 +98,7 @@ class CblasTest {
         forEachStride { x ->
             val expected = scalar.kernels.vectorKernels.asum(x.values, x.offset, x.size, x.stride)
 
-            val actual = vendor.absoluteSumVector(x)
+            val actual = vendor.asum(x)
 
             assertAgreesWithReference(expected, actual, context(vendor, "asum", x))
         }
@@ -165,7 +165,7 @@ class CblasTest {
             val expectedY = y.values.copyOf()
             scalar.kernels.vectorKernels.axpy(expectedY, y.offset, 0.5, x.values, x.offset, x.size, y.stride, x.stride)
 
-            vendor.axpyVector(0.5, x, y)
+            vendor.axpy(0.5, x, y)
 
             assertContentEquals(originalX, x.values, context(vendor, "axpy source", x, y))
             assertAgreesWithReference(expectedY, y.values, context(vendor, "axpy destination", x, y))
@@ -180,7 +180,7 @@ class CblasTest {
             val expectedY = y.values.copyOf()
             for (i in 0 until x.size) expectedY[y.offset + i * y.stride] = x[i]
 
-            vendor.copyIntoVector(x, y)
+            vendor.copy(x, y)
 
             assertContentEquals(originalX, x.values, context(vendor, "copy source", x, y))
             assertContentEquals(expectedY, y.values, context(vendor, "copy destination", x, y))
@@ -416,26 +416,25 @@ class CblasTest {
     fun `an operand sharing the destination gives the answer two separate operands would`() =
         withHost("the staged aliases") { blas ->
             val rng = Random(23)
-            val workspace = Scratch()
             val square = wellConditioned(ORDER, rng)
             val separate = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
 
             val expectedProduct = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
             ReferenceBlas.gemm(ALPHA, separate, false, separate, false, BETA, expectedProduct)
             val product = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
-            blas.gemm(ALPHA, product, false, product, false, BETA, product, scratch = workspace)
+            blas.gemm(ALPHA, product, false, product, false, BETA, product)
 
             val expectedSolve = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
             ReferenceBlas.trsm(separate, expectedSolve, lower = true, alpha = ALPHA)
             val solve = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
-            blas.trsm(solve, solve, lower = true, alpha = ALPHA, scratch = workspace)
+            blas.trsm(solve, solve, lower = true, alpha = ALPHA)
 
             // The first column is the vector operand and the destination at once.
             val expectedGemv = DoubleArray(ORDER)
             ReferenceBlas.gemv(ALPHA, separate, square.values.copyOf(ORDER), 0.0, expectedGemv)
             val matrix = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
             val column = DenseVector.wrap(matrix.values, 0, ORDER)
-            blas.gemv(ALPHA, matrix, column, 0.0, column, scratch = workspace)
+            blas.gemv(ALPHA, matrix, column, 0.0, column)
 
             assertClose(expectedProduct, product, "gemm over one buffer", TOLERANCE)
             assertClose(expectedSolve, solve, "trsm over one buffer", TOLERANCE)

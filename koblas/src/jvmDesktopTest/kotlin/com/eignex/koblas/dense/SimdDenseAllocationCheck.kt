@@ -6,7 +6,8 @@ import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.jvm25.simd.*
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.operations.triangle
-import com.eignex.koblas.internal.scheduling.dense.TRIANGULAR_DIAGONAL_BLOCK
+import com.eignex.koblas.internal.scheduling.dense.*
+import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.testutil.allocation.*
 
 /**
@@ -134,27 +135,14 @@ internal object SimdDenseAllocationCheck {
         }
         checkWholeOperations(engine)
         checkDefaultDispatch()
-        checkVectorViews()
         checkHostComposition(engine)
         checkProducts(engine)
         checkStructuredProducts(engine)
         checkTriangularOperations(engine)
     }
 
-    /** A sparse read of a strided dense view must not turn a Level 1 call into a gathered array. */
-    private fun checkVectorViews() {
-        val backing = DoubleArray(2 * ORDER) { 1.0 + it * 0.01 }
-        val sparse = SparseVector.wrap(ORDER, intArrayOf(0, 7, ORDER - 1), doubleArrayOf(1.5, 0.0, -2.0))
-
-        for (stride in intArrayOf(-2, -1, 1, 2)) {
-            val view = DenseVector.wrap(backing, if (stride < 0) 2 * ORDER - 2 else 1, ORDER, stride)
-            assertAllocationFree("sparse dot dense view stride=$stride") { sparse dot view }
-            assertAllocationFree("dense view dot sparse stride=$stride") { view dot sparse }
-        }
-    }
-
     /**
-     * Measures default-engine lookup and dispatch through convenience and generic entry points.
+     * Measures default-engine lookup and dispatch through the public DoubleArray entry points.
      * Storage selection and wrappers must allocate no descriptors or routes.
      */
     private fun checkDefaultDispatch() {
@@ -162,19 +150,11 @@ internal object SimdDenseAllocationCheck {
         val x = DenseVector.wrap(DoubleArray(ORDER) { 1.0 + (it % 7) * 0.25 })
         val y = DenseVector.wrap(DoubleArray(ORDER) { 0.5 })
         val destination = DenseVector.wrap(DoubleArray(ORDER))
-        val workspace = Scratch()
-        val left = DenseMatrix.wrap(PRODUCT_ORDER, PRODUCT_ORDER, DoubleArray(PRODUCT_ORDER * PRODUCT_ORDER) { 1.0 })
-        val right = DenseMatrix.wrap(PRODUCT_ORDER, PRODUCT_ORDER, DoubleArray(PRODUCT_ORDER * PRODUCT_ORDER) { 0.5 })
-        val product = DenseMatrix.wrap(PRODUCT_ORDER, PRODUCT_ORDER, DoubleArray(PRODUCT_ORDER * PRODUCT_ORDER))
 
-        assertAllocationFree("dot through the default engine") { x dot y }
+        assertAllocationFree("dot through the default engine") { koblas.dot(x, y) }
         assertAllocationFree("gemv through the default engine") {
             koblas.gemv(0.875, matrix, x, -0.25, destination)
             destination[0]
-        }
-        assertAllocationFree("generic product", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-            koblas.gemm(1e-12, left, false, right, false, -0.25, product, scratch = workspace)
-            product.values[0]
         }
     }
 
@@ -196,22 +176,15 @@ internal object SimdDenseAllocationCheck {
         val matrix = DenseMatrix.wrap(ORDER, ORDER, DoubleArray(ORDER * ORDER) { 1.0 + (it % 13) * 0.125 })
         val x = DenseVector.wrap(DoubleArray(ORDER) { 1.0 + (it % 7) * 0.25 })
         val y = DenseVector.wrap(DoubleArray(ORDER) { 0.5 })
-        val workspace = Scratch()
-        val left = DenseMatrix.wrap(PRODUCT_ORDER, PRODUCT_ORDER, DoubleArray(PRODUCT_ORDER * PRODUCT_ORDER) { 1.0 })
-        val product = DenseMatrix.wrap(PRODUCT_ORDER, PRODUCT_ORDER, DoubleArray(PRODUCT_ORDER * PRODUCT_ORDER))
 
         assertAllocationFree("gemv behind a host composition") {
             composed.gemv(0.875, matrix, x, -0.25, y)
             y[0]
         }
-        assertAllocationFree("gemm behind a host composition", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-            composed.gemm(1e-12, left, false, left, false, -0.25, product, scratch = workspace)
-            product.values[0]
-        }
     }
 
     /**
-     * The Level 3 routines whose destination or operand is a triangle, as complete calls. These reach
+     * The Level 3 routines whose destination or operand is a triangle, as complete schedules. These reach
      * borrowed tiles and squares no rectangular product does, so a loan that escaped shows up here.
      */
     private fun checkStructuredProducts(engine: KoblasEngine) {
@@ -220,37 +193,47 @@ internal object SimdDenseAllocationCheck {
         require(products.packsProduct(order, order, order)) {
             "the structured probe at $order cubed is not packed on this machine"
         }
-        val workspace = Scratch()
+        val pool = BufferPool()
         val square = order * order
-        val a = DenseMatrix.wrap(order, order, DoubleArray(square) { 1.0 + (it % 13) * 0.125 })
-        val b = DenseMatrix.wrap(order, order, DoubleArray(square) { 0.5 + (it % 7) * 0.25 })
-        val c = DenseMatrix.wrap(order, order, DoubleArray(square))
+        val a = DoubleArray(square) { 1.0 + (it % 13) * 0.125 }
+        val b = DoubleArray(square) { 0.5 + (it % 7) * 0.25 }
+        val c = DoubleArray(square)
+        val kernels = engine.kernels
 
         for (lower in booleanArrayOf(true, false)) {
             assertAllocationFree("gemmt lower=$lower", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-                engine.gemmt(1e-12, a, false, b, false, -0.25, c, lower, scratch = workspace)
-                c.values[0]
+                kernels.scheduleGemmt(
+                    1e-12, a, 0, order, false, b, 0, order, false, order,
+                    -0.25, c, 0, order, order, order, lower, pool,
+                )
+                c[0]
             }
             assertAllocationFree("syrk lower=$lower", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-                engine.syrk(1e-12, a, false, -0.25, c, lower, scratch = workspace)
-                c.values[0]
+                kernels.scheduleSyrk(1e-12, a, 0, order, false, order, -0.25, c, 0, order, order, order, lower, pool)
+                c[0]
             }
             assertAllocationFree("syr2k lower=$lower", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-                engine.syr2k(1e-12, a, b, false, -0.25, c, lower, scratch = workspace)
-                c.values[0]
+                kernels.scheduleSyr2k(
+                    1e-12, a, 0, order, b, 0, order, false, order,
+                    -0.25, c, 0, order, order, order, lower, pool,
+                )
+                c[0]
             }
         }
         for (right in booleanArrayOf(false, true)) {
             assertAllocationFree("symm right=$right", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-                engine.symm(1e-12, a, b, -0.25, c, lower = true, right = right, scratch = workspace)
-                c.values[0]
+                kernels.scheduleSymm(
+                    1e-12, a, 0, order, order, b, 0, order,
+                    -0.25, c, 0, order, order, order, true, right, pool,
+                )
+                c[0]
             }
         }
     }
 
     /**
      * The triangular routines over the two things a narrow probe would miss: the thin call, whose shrinking
-     * windows are more distinct lengths than a workspace retains, and the substitution's own arrangements,
+     * windows are more distinct lengths than a pool retains, and the substitution's own arrangements,
      * since a left call leaves its right-hand sides strided where a right call finds them adjacent.
      */
     private fun checkTriangularOperations(engine: KoblasEngine) {
@@ -261,14 +244,18 @@ internal object SimdDenseAllocationCheck {
     }
 
     private fun checkThinSolve(engine: KoblasEngine, order: Int) {
-        val workspace = Scratch()
+        val pool = BufferPool()
         val triangle = dominantTriangle(order)
-        val b = DenseMatrix.wrap(order, 1, DoubleArray(order))
+        val b = DoubleArray(order)
+        val kernels = engine.kernels
 
         assertAllocationFree("trsm left order=$order sides=1", WIDE_WARMUP, WIDE_ITERATIONS) {
-            b.values.fill(1.0)
-            engine.trsm(triangle, b, lower = true, scratch = workspace)
-            b.values[0]
+            b.fill(1.0)
+            kernels.scheduleTriangularMatrix(
+                1.0, triangle.values, 0, order, order, triangle(lower = true, unitDiag = false), false,
+                b, 0, order, order, 1, right = false, solve = true, arrays = pool,
+            )
+            b[0]
         }
     }
 
@@ -283,62 +270,62 @@ internal object SimdDenseAllocationCheck {
     }
 
     private fun checkTriangularOrder(engine: KoblasEngine, order: Int) {
-        val workspace = Scratch()
+        val pool = BufferPool()
         val triangle = dominantTriangle(order)
         val group = engine.triangularProvider.rightHandSideGroup(TRIANGULAR_DIAGONAL_BLOCK, UNGROUPED_SIDES)
+        val kernels = engine.kernels
         for (sides in intArrayOf(1, group + 1)) {
-            val left = DenseMatrix.wrap(order, sides, DoubleArray(order * sides))
-            val right = DenseMatrix.wrap(sides, order, DoubleArray(sides * order))
+            val left = DoubleArray(order * sides)
+            val right = DoubleArray(sides * order)
             for (unitDiag in booleanArrayOf(false, true)) {
+                val structure = triangle(lower = true, unitDiag = unitDiag)
                 assertAllocationFree(
                     "trsm left sides=$sides unit=$unitDiag",
                     TRIANGULAR_WARMUP,
                     TRIANGULAR_ITERATIONS,
                 ) {
-                    left.values.fill(1.0)
-                    engine.trsm(triangle, left, lower = true, unitDiag = unitDiag, scratch = workspace)
-                    left.values[0]
+                    left.fill(1.0)
+                    kernels.scheduleTriangularMatrix(
+                        1.0, triangle.values, 0, order, order, structure, false,
+                        left, 0, order, order, sides, right = false, solve = true, arrays = pool,
+                    )
+                    left[0]
                 }
                 assertAllocationFree(
                     "trmm left sides=$sides unit=$unitDiag",
                     TRIANGULAR_WARMUP,
                     TRIANGULAR_ITERATIONS,
                 ) {
-                    left.values.fill(1.0)
-                    engine.trmm(triangle, left, lower = true, unitDiag = unitDiag, scratch = workspace)
-                    left.values[0]
+                    left.fill(1.0)
+                    kernels.scheduleTriangularMatrix(
+                        1.0, triangle.values, 0, order, order, structure, false,
+                        left, 0, order, order, sides, right = false, solve = false, arrays = pool,
+                    )
+                    left[0]
                 }
                 assertAllocationFree(
                     "trsm right sides=$sides unit=$unitDiag",
                     TRIANGULAR_WARMUP,
                     TRIANGULAR_ITERATIONS,
                 ) {
-                    right.values.fill(1.0)
-                    engine.trsm(
-                        triangle,
-                        right,
-                        lower = true,
-                        unitDiag = unitDiag,
-                        right = true,
-                        scratch = workspace,
+                    right.fill(1.0)
+                    kernels.scheduleTriangularMatrix(
+                        1.0, triangle.values, 0, order, order, structure, false,
+                        right, 0, sides, sides, order, right = true, solve = true, arrays = pool,
                     )
-                    right.values[0]
+                    right[0]
                 }
                 assertAllocationFree(
                     "trmm right sides=$sides unit=$unitDiag",
                     TRIANGULAR_WARMUP,
                     TRIANGULAR_ITERATIONS,
                 ) {
-                    right.values.fill(1.0)
-                    engine.trmm(
-                        triangle,
-                        right,
-                        lower = true,
-                        unitDiag = unitDiag,
-                        right = true,
-                        scratch = workspace,
+                    right.fill(1.0)
+                    kernels.scheduleTriangularMatrix(
+                        1.0, triangle.values, 0, order, order, structure, false,
+                        right, 0, sides, sides, order, right = true, solve = false, arrays = pool,
                     )
-                    right.values[0]
+                    right[0]
                 }
             }
         }
@@ -444,7 +431,8 @@ internal object SimdDenseAllocationCheck {
     }
 
     private fun checkWholeProducts(engine: KoblasEngine) {
-        val workspace = Scratch()
+        val pool = BufferPool()
+        val kernels = engine.kernels
         // Both shapes have to be ones this machine's tile geometry really packs, or the deep probe would
         // measure the unpacked route while claiming to measure depth blocks.
         val narrow = maxOf(engine.productProvider.tileRows + 1, PRODUCT_NARROW)
@@ -455,55 +443,63 @@ internal object SimdDenseAllocationCheck {
             "the square product probe at $PRODUCT_ORDER cubed is not packed on this machine"
         }
         val square = PRODUCT_ORDER * PRODUCT_ORDER
-        val wide = DenseMatrix.wrap(PRODUCT_ORDER, PRODUCT_ORDER, DoubleArray(square) { 1.0 })
-        val wideTarget = DenseMatrix.wrap(PRODUCT_ORDER, PRODUCT_ORDER, DoubleArray(square))
-        val deepLeft = DenseMatrix.wrap(
-            narrow,
-            PRODUCT_DEPTH,
-            DoubleArray(narrow * PRODUCT_DEPTH) { 1.0 },
-        )
-        val deepRight = DenseMatrix.wrap(
-            PRODUCT_DEPTH,
-            narrow,
-            DoubleArray(PRODUCT_DEPTH * narrow) { 0.5 },
-        )
-        val deepTarget = DenseMatrix.wrap(narrow, narrow, DoubleArray(narrow * narrow))
+        val wide = DoubleArray(square) { 1.0 }
+        val wideTarget = DoubleArray(square)
+        val deepLeft = DoubleArray(narrow * PRODUCT_DEPTH) { 1.0 }
+        val deepRight = DoubleArray(PRODUCT_DEPTH * narrow) { 0.5 }
+        val deepTarget = DoubleArray(narrow * narrow)
 
         assertAllocationFree("gemm over one depth block", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-            engine.gemm(1e-12, wide, false, wide, false, -0.25, wideTarget, scratch = workspace)
-            wideTarget.values[0]
+            kernels.scheduleGemm(
+                1e-12, wide, 0, PRODUCT_ORDER, false, wide, 0, PRODUCT_ORDER, false,
+                PRODUCT_ORDER, -0.25, wideTarget, 0, PRODUCT_ORDER, PRODUCT_ORDER, PRODUCT_ORDER, pool,
+            )
+            wideTarget[0]
         }
         assertAllocationFree("gemm over several depth blocks", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-            engine.gemm(1e-12, deepLeft, false, deepRight, false, -0.25, deepTarget, scratch = workspace)
-            deepTarget.values[0]
+            kernels.scheduleGemm(
+                1e-12, deepLeft, 0, narrow, false, deepRight, 0, PRODUCT_DEPTH, false,
+                PRODUCT_DEPTH, -0.25, deepTarget, 0, narrow, narrow, narrow, pool,
+            )
+            deepTarget[0]
         }
-        checkUnpackedProducts(engine, workspace)
+        checkUnpackedProducts(engine, pool)
     }
 
     /**
      * The route a product too small to pay for packing takes, in both of its forms: the accumulating one
      * borrows a destination column and the reducing one may borrow a coefficient column to gather into.
      */
-    private fun checkUnpackedProducts(engine: KoblasEngine, workspace: Scratch) {
+    private fun checkUnpackedProducts(engine: KoblasEngine, pool: BufferPool) {
         val rows = 256
         val depth = 512
-        val a = DenseMatrix.wrap(rows, depth, DoubleArray(rows * depth) { 1.0 + (it % 13) * 0.125 })
-        val transposed = DenseMatrix.wrap(depth, rows, DoubleArray(depth * rows) { 1.0 + (it % 13) * 0.125 })
-        val plainRight = DenseMatrix.wrap(depth, 2, DoubleArray(depth * 2) { 0.5 + (it % 7) * 0.25 })
-        val storedRight = DenseMatrix.wrap(2, depth, DoubleArray(2 * depth) { 0.5 + (it % 7) * 0.25 })
-        val target = DenseMatrix.wrap(rows, 2, DoubleArray(rows * 2))
+        val a = DoubleArray(rows * depth) { 1.0 + (it % 13) * 0.125 }
+        val transposed = DoubleArray(depth * rows) { 1.0 + (it % 13) * 0.125 }
+        val plainRight = DoubleArray(depth * 2) { 0.5 + (it % 7) * 0.25 }
+        val storedRight = DoubleArray(2 * depth) { 0.5 + (it % 7) * 0.25 }
+        val target = DoubleArray(rows * 2)
+        val kernels = engine.kernels
 
         assertAllocationFree("unpacked product accumulating columns", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-            engine.gemm(1e-12, a, false, plainRight, false, -0.25, target, scratch = workspace)
-            target.values[0]
+            kernels.scheduleGemm(
+                1e-12, a, 0, rows, false, plainRight, 0, depth, false,
+                depth, -0.25, target, 0, rows, rows, 2, pool,
+            )
+            target[0]
         }
         assertAllocationFree("unpacked product reducing columns", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-            engine.gemm(1e-12, transposed, true, plainRight, false, -0.25, target, scratch = workspace)
-            target.values[0]
+            kernels.scheduleGemm(
+                1e-12, transposed, 0, depth, true, plainRight, 0, depth, false,
+                depth, -0.25, target, 0, rows, rows, 2, pool,
+            )
+            target[0]
         }
         assertAllocationFree("unpacked product over a gathered column", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-            engine.gemm(1e-12, transposed, true, storedRight, true, -0.25, target, scratch = workspace)
-            target.values[0]
+            kernels.scheduleGemm(
+                1e-12, transposed, 0, depth, true, storedRight, 0, 2, true,
+                depth, -0.25, target, 0, rows, rows, 2, pool,
+            )
+            target[0]
         }
     }
 
@@ -535,14 +531,18 @@ internal object SimdDenseAllocationCheck {
             engine.ger(1e-12, vector, second, matrix)
             matrix.values[0]
         }
-        val tiny = DenseMatrix.zero(6)
+        val tiny = DoubleArray(36)
         val tinyX = DoubleArray(6) { it / 8.0 }
         val tinyY = DoubleArray(6) { (6 - it) / 16.0 }
         assertAllocationFree("windowed ger shrinking batch") {
             for (start in 1..5) {
-                engine.ger(-1.0, tinyX, tinyY, tiny, start, start, 6 - start, 6 - start, start, start)
+                val extent = 6 - start
+                engine.ger(
+                    extent, extent, -1.0, tinyX, tinyY, tiny,
+                    xOffset = start, yOffset = start, aOffset = start + start * 6, lda = 6,
+                )
             }
-            tiny.values.last()
+            tiny.last()
         }
         assertAllocationFree("syr") {
             engine.syr(1e-12, vector, matrix)

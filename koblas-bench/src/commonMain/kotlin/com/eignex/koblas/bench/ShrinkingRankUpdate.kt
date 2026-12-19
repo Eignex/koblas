@@ -45,8 +45,8 @@ internal fun shrinkingRankUpdateWork(case: BenchCase, engine: KoblasEngine): Cas
                 val start = step + 1
                 val extent = n - start
                 engine.ger(
-                    -1.0, fixture.x[step], fixture.y[step], fixture.matrix,
-                    start, start, extent, extent, start, start,
+                    extent, extent, -1.0, fixture.x[step], fixture.y[step], fixture.matrix.values,
+                    xOffset = start, yOffset = start, aOffset = start + start * n, lda = n,
                 )
             }
             fixture.matrix.values.last()

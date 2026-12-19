@@ -97,10 +97,7 @@ class TriangularSchedulingTest {
     @Test
     fun `a triangle sharing its own block is staged before the block is scaled`() = withEngines { blas ->
         val order = TRIANGULAR_DIAGONAL_BLOCK + 3
-        val workspace = Scratch()
         for (solve in booleanArrayOf(false, true)) {
-            // A finite matrix throughout, because the operand it shares is the block as well as the
-            // triangle: the poison a separate triangle carries above its diagonal would be data here.
             val triangle = randomMatrix(order, order, rng)
             for (i in 0 until order) triangle[i, i] = 3.0 + i % 2
             val expected = triangle.copyOf()
@@ -112,17 +109,15 @@ class TriangularSchedulingTest {
             val aliased = triangle.copyOf()
 
             if (solve) {
-                blas.trsm(aliased, aliased, lower = true, alpha = ALPHA, scratch = workspace)
+                blas.trsm(aliased, aliased, lower = true, alpha = ALPHA)
             } else {
-                blas.trmm(aliased, aliased, lower = true, alpha = ALPHA, scratch = workspace)
+                blas.trmm(aliased, aliased, lower = true, alpha = ALPHA)
             }
 
             assertClose(expected.values, aliased.values, "aliased triangle solve=$solve", SOLVE_TOLERANCE)
         }
     }
 
-    // More shrinking windows than a workspace retains lengths, so scratch sized by call order rather than by
-    // the schedule's own blocks would be evicted and borrowed again.
     @Test
     fun `a long thin triangular call retains bounded scratch`() = withEngines { blas ->
         val order = (MAX_IDLE_LENGTHS + 2) * TRIANGULAR_DIAGONAL_BLOCK
@@ -132,11 +127,10 @@ class TriangularSchedulingTest {
             val workspace = Scratch()
             val b = DenseMatrix.wrap(order, 1, DoubleArray(order) { (it % 5 - 2) / 4.0 })
             val call = {
-                if (solve) {
-                    blas.trsm(triangle, b, lower = true, scratch = workspace)
-                } else {
-                    blas.trmm(triangle, b, lower = true, scratch = workspace)
-                }
+                blas.kernels.scheduleTriangularMatrix(
+                    1.0, triangle.values, 0, order, order, triangle(lower = true, unitDiag = false), false,
+                    b.values, 0, order, order, 1, right = false, solve = solve, arrays = workspace,
+                )
             }
 
             call()

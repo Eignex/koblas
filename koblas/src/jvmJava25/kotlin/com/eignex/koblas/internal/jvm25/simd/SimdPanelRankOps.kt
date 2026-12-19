@@ -270,39 +270,3 @@ internal fun rankFour(
         i++
     }
 }
-
-/** One position of the coupled pass that does both halves, which is every position but the diagonal. */
-@Suppress("LongParameterList") // the multiplier, the two windows it lands in, and the one it reads
-internal fun scatterAndReduce(
-    t: Double,
-    a: DoubleArray,
-    at: Int,
-    b: DoubleArray,
-    pivot: Int,
-    sums: DoubleArray,
-    sumOffset: Int,
-    rows: Int,
-    sourceAt: Int,
-) {
-    val coefficient = DoubleVector.broadcast(SPECIES, t)
-    var i = 0
-    val bound = SPECIES.loopBound(rows)
-    while (i < bound) {
-        multiplyAdd(
-            DoubleVector.fromArray(SPECIES, b, pivot + i),
-            coefficient,
-            DoubleVector.fromArray(SPECIES, a, at + i),
-        ).intoArray(a, at + i)
-        multiplyAdd(
-            DoubleVector.fromArray(SPECIES, b, sourceAt + i),
-            coefficient,
-            DoubleVector.fromArray(SPECIES, sums, sumOffset + i),
-        ).intoArray(sums, sumOffset + i)
-        i += LANE
-    }
-    while (i < rows) {
-        a[at + i] += t * b[pivot + i]
-        sums[sumOffset + i] += t * b[sourceAt + i]
-        i++
-    }
-}

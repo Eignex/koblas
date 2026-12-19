@@ -7,7 +7,6 @@ import com.eignex.koblas.internal.engine.asEngine
 import com.eignex.koblas.internal.jvm25.host.*
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
-import com.eignex.koblas.internal.operations.dotVector
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
@@ -62,10 +61,10 @@ internal object OneMklInterfaceCheck {
         val a = DenseMatrix.wrap(3, 4, vendorValues(12, 33))
         val b = DenseMatrix.wrap(4, 2, vendorValues(8, 34))
         val c = DenseMatrix.wrap(3, 2, vendorValues(6, 35))
-        val expected = c.copyOf()
+        val expected = c.copy()
         ReferenceBlas.gemm(0.5, a, false, b, false, 0.25, expected)
 
-        val dot = blas.dotVector(x, y)
+        val dot = blas.dot(x, y)
         blas.gemm(0.5, a, false, b, false, 0.25, c)
 
         assertAgreesWithReference(expectedDot, dot, "oneMKL LP64 dot")

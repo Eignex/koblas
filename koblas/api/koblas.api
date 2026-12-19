@@ -1,83 +1,3 @@
-public final class com/eignex/koblas/DenseMatrix : com/eignex/koblas/Matrix {
-	public static final field Companion Lcom/eignex/koblas/DenseMatrix$Companion;
-	public final fun columnView (I)Lcom/eignex/koblas/DenseVector;
-	public static final fun diagonal (I)Lcom/eignex/koblas/DenseMatrix;
-	public static final fun diagonal (ID)Lcom/eignex/koblas/DenseMatrix;
-	public fun equals (Ljava/lang/Object;)Z
-	public final synthetic fun forEachColumns (Lkotlin/jvm/functions/Function1;)V
-	public fun get (II)D
-	public fun getCols ()I
-	public final fun getLeadingDimension ()I
-	public final fun getOffset ()I
-	public fun getRows ()I
-	public final fun getValues ()[D
-	public fun hashCode ()I
-	public static final fun ofRows ([[D)Lcom/eignex/koblas/DenseMatrix;
-	public fun set (IID)V
-	public fun toArray ()[[D
-	public fun toString ()Ljava/lang/String;
-	public final fun view ()Lcom/eignex/koblas/DenseMatrix;
-	public final fun view (I)Lcom/eignex/koblas/DenseMatrix;
-	public final fun view (II)Lcom/eignex/koblas/DenseMatrix;
-	public final fun view (III)Lcom/eignex/koblas/DenseMatrix;
-	public final fun view (IIII)Lcom/eignex/koblas/DenseMatrix;
-	public static synthetic fun view$default (Lcom/eignex/koblas/DenseMatrix;IIIIILjava/lang/Object;)Lcom/eignex/koblas/DenseMatrix;
-	public static final fun wrap (II[D)Lcom/eignex/koblas/DenseMatrix;
-	public static final fun wrap (II[DI)Lcom/eignex/koblas/DenseMatrix;
-	public static final fun wrap (II[DII)Lcom/eignex/koblas/DenseMatrix;
-	public static final fun zero (I)Lcom/eignex/koblas/DenseMatrix;
-	public static final fun zero (II)Lcom/eignex/koblas/DenseMatrix;
-}
-
-public final class com/eignex/koblas/DenseMatrix$Companion {
-	public final fun diagonal (I)Lcom/eignex/koblas/DenseMatrix;
-	public final fun diagonal (ID)Lcom/eignex/koblas/DenseMatrix;
-	public static synthetic fun diagonal$default (Lcom/eignex/koblas/DenseMatrix$Companion;IDILjava/lang/Object;)Lcom/eignex/koblas/DenseMatrix;
-	public final fun ofRows ([[D)Lcom/eignex/koblas/DenseMatrix;
-	public final fun serializer ()Lkotlinx/serialization/KSerializer;
-	public final fun wrap (II[D)Lcom/eignex/koblas/DenseMatrix;
-	public final fun wrap (II[DI)Lcom/eignex/koblas/DenseMatrix;
-	public final fun wrap (II[DII)Lcom/eignex/koblas/DenseMatrix;
-	public static synthetic fun wrap$default (Lcom/eignex/koblas/DenseMatrix$Companion;II[DIIILjava/lang/Object;)Lcom/eignex/koblas/DenseMatrix;
-	public final fun zero (I)Lcom/eignex/koblas/DenseMatrix;
-	public final fun zero (II)Lcom/eignex/koblas/DenseMatrix;
-	public static synthetic fun zero$default (Lcom/eignex/koblas/DenseMatrix$Companion;IIILjava/lang/Object;)Lcom/eignex/koblas/DenseMatrix;
-}
-
-public final class com/eignex/koblas/DenseVector : com/eignex/koblas/Vector {
-	public static final field Companion Lcom/eignex/koblas/DenseVector$Companion;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun get (I)D
-	public final fun getOffset ()I
-	public fun getSize ()I
-	public final fun getStride ()I
-	public final fun getValues ()[D
-	public fun hashCode ()I
-	public static final fun of ([D)Lcom/eignex/koblas/DenseVector;
-	public fun set (ID)V
-	public fun toDoubleArray ()[D
-	public fun toString ()Ljava/lang/String;
-	public final fun view (II)Lcom/eignex/koblas/DenseVector;
-	public final fun view (III)Lcom/eignex/koblas/DenseVector;
-	public static synthetic fun view$default (Lcom/eignex/koblas/DenseVector;IIIILjava/lang/Object;)Lcom/eignex/koblas/DenseVector;
-	public static final fun wrap ([D)Lcom/eignex/koblas/DenseVector;
-	public static final fun wrap ([DI)Lcom/eignex/koblas/DenseVector;
-	public static final fun wrap ([DII)Lcom/eignex/koblas/DenseVector;
-	public static final fun wrap ([DIII)Lcom/eignex/koblas/DenseVector;
-	public static final fun zero (I)Lcom/eignex/koblas/DenseVector;
-}
-
-public final class com/eignex/koblas/DenseVector$Companion {
-	public final fun of ([D)Lcom/eignex/koblas/DenseVector;
-	public final fun serializer ()Lkotlinx/serialization/KSerializer;
-	public final fun wrap ([D)Lcom/eignex/koblas/DenseVector;
-	public final fun wrap ([DI)Lcom/eignex/koblas/DenseVector;
-	public final fun wrap ([DII)Lcom/eignex/koblas/DenseVector;
-	public final fun wrap ([DIII)Lcom/eignex/koblas/DenseVector;
-	public static synthetic fun wrap$default (Lcom/eignex/koblas/DenseVector$Companion;[DIIIILjava/lang/Object;)Lcom/eignex/koblas/DenseVector;
-	public final fun zero (I)Lcom/eignex/koblas/DenseVector;
-}
-
 public final class com/eignex/koblas/DimensionMismatch : java/lang/IllegalArgumentException {
 	public fun <init> (Ljava/lang/String;)V
 }
@@ -93,12 +13,6 @@ public final class com/eignex/koblas/EngineImplementation : java/lang/Enum {
 	public static final field GemvTransposed Lcom/eignex/koblas/EngineImplementation;
 	public static final field Ger Lcom/eignex/koblas/EngineImplementation;
 	public static final field Iamax Lcom/eignex/koblas/EngineImplementation;
-	public static final field IndexedAxpy Lcom/eignex/koblas/EngineImplementation;
-	public static final field IndexedDot Lcom/eignex/koblas/EngineImplementation;
-	public static final field IndexedGather Lcom/eignex/koblas/EngineImplementation;
-	public static final field IndexedGatherZero Lcom/eignex/koblas/EngineImplementation;
-	public static final field IndexedScatter Lcom/eignex/koblas/EngineImplementation;
-	public static final field IndexedSparseDot Lcom/eignex/koblas/EngineImplementation;
 	public static final field Nrm2 Lcom/eignex/koblas/EngineImplementation;
 	public static final field Panels Lcom/eignex/koblas/EngineImplementation;
 	public static final field Products Lcom/eignex/koblas/EngineImplementation;
@@ -125,70 +39,29 @@ public final class com/eignex/koblas/EngineImplementation : java/lang/Enum {
 }
 
 public final class com/eignex/koblas/Koblas {
-	public static final fun asum (Lcom/eignex/koblas/Vector;)D
-	public static final synthetic fun borrow (Lcom/eignex/koblas/Scratch;ILkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public static final fun columnView (Lcom/eignex/koblas/Matrix;I)Lcom/eignex/koblas/Vector;
-	public static final fun copy (Lcom/eignex/koblas/DenseMatrix;)Lcom/eignex/koblas/DenseMatrix;
-	public static final fun copy (Lcom/eignex/koblas/DenseVector;)Lcom/eignex/koblas/DenseVector;
-	public static final fun copy (Lcom/eignex/koblas/Matrix;)Lcom/eignex/koblas/Matrix;
-	public static final fun copy (Lcom/eignex/koblas/SparseMatrix;)Lcom/eignex/koblas/SparseMatrix;
-	public static final fun copy (Lcom/eignex/koblas/SparseVector;)Lcom/eignex/koblas/SparseVector;
-	public static final fun copy (Lcom/eignex/koblas/Vector;)Lcom/eignex/koblas/Vector;
-	public static final fun copyFrom (Lcom/eignex/koblas/Matrix;Lcom/eignex/koblas/Matrix;)V
-	public static final fun copyFrom (Lcom/eignex/koblas/Vector;Lcom/eignex/koblas/Vector;)V
-	public static final fun dot (Lcom/eignex/koblas/Vector;Lcom/eignex/koblas/Vector;)D
-	public static final synthetic fun forEachColumns (Lcom/eignex/koblas/Matrix;Lkotlin/jvm/functions/Function1;)V
-	public static final synthetic fun forEachStored (Lcom/eignex/koblas/Matrix;Lkotlin/jvm/functions/Function3;)V
-	public static final synthetic fun forEachStored (Lcom/eignex/koblas/Vector;Lkotlin/jvm/functions/Function2;)V
 	public static final fun getDefault ()Lcom/eignex/koblas/KoblasEngine;
-	public static final fun norm (Lcom/eignex/koblas/Matrix;Lcom/eignex/koblas/Norm;)D
-	public static final fun norm (Lcom/eignex/koblas/Vector;Lcom/eignex/koblas/Norm;)D
-	public static synthetic fun norm$default (Lcom/eignex/koblas/Matrix;Lcom/eignex/koblas/Norm;ILjava/lang/Object;)D
-	public static synthetic fun norm$default (Lcom/eignex/koblas/Vector;Lcom/eignex/koblas/Norm;ILjava/lang/Object;)D
 	public static final fun setDefault (Lcom/eignex/koblas/KoblasEngine;)V
-	public static final fun sum (Lcom/eignex/koblas/Matrix;)D
-	public static final fun sum (Lcom/eignex/koblas/Matrix;I)Lcom/eignex/koblas/DenseVector;
-	public static final fun sum (Lcom/eignex/koblas/Vector;)D
-	public static final fun transpose (Lcom/eignex/koblas/DenseMatrix;)Lcom/eignex/koblas/DenseMatrix;
-	public static final fun transpose (Lcom/eignex/koblas/Matrix;)Lcom/eignex/koblas/Matrix;
-	public static final fun transpose (Lcom/eignex/koblas/SparseMatrix;)Lcom/eignex/koblas/SparseMatrix;
 }
 
 public abstract interface class com/eignex/koblas/KoblasEngine {
 	public static final field Companion Lcom/eignex/koblas/KoblasEngine$Companion;
-	public fun asum (Lcom/eignex/koblas/DenseVector;)D
-	public fun asum (Lcom/eignex/koblas/SparseVector;)D
-	public fun axpy (DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;)V
-	public fun axpy (DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
-	public fun axpy (DLcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)V
-	public fun axpy (DLcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/SparseVector;)V
-	public fun copy (Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;)V
-	public fun copy (Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/SparseMatrix;)V
-	public fun copy (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;)V
-	public fun copy (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
-	public fun copy (Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;)V
-	public fun copy (Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/SparseMatrix;)V
-	public fun copy (Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)V
-	public fun copy (Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/SparseVector;)V
-	public fun dot (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;)D
-	public fun dot (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)D
-	public fun dot (Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)D
-	public fun dot (Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/SparseVector;)D
+	public fun asum (I[DII)D
+	public static synthetic fun asum$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
+	public fun axpy (ID[D[DIIII)V
+	public static synthetic fun axpy$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DIIIIILjava/lang/Object;)V
+	public fun copy (I[D[DIIII)V
+	public static synthetic fun copy$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)V
+	public fun dot (I[D[DIIII)D
+	public static synthetic fun dot$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)D
 	public static fun exactVendor (Lcom/eignex/koblas/Vendor;)Lcom/eignex/koblas/KoblasEngine;
-	public fun gather (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
-	public fun gatherZero (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
-	public fun gemm (DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;)V
-	public fun gemm (DLcom/eignex/koblas/SparseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun gemm$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun gemm$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun gemmt (DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun gemmt$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun gemv (DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;)V
-	public fun gemv (DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun gemv$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun gemv$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun ger (DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;)V
-	public static synthetic fun ger$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
+	public fun gemm (IIID[DZ[DZD[DIIIIII)V
+	public static synthetic fun gemm$default (Lcom/eignex/koblas/KoblasEngine;IIID[DZ[DZD[DIIIIIIILjava/lang/Object;)V
+	public fun gemmt (IID[DZ[DZD[DZIIIIII)V
+	public static synthetic fun gemmt$default (Lcom/eignex/koblas/KoblasEngine;IID[DZ[DZD[DZIIIIIIILjava/lang/Object;)V
+	public fun gemv (IID[D[DD[DZIIIIII)V
+	public static synthetic fun gemv$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZIIIIIIILjava/lang/Object;)V
+	public fun ger (IID[D[D[DIIIIII)V
+	public static synthetic fun ger$default (Lcom/eignex/koblas/KoblasEngine;IID[D[D[DIIIIIIILjava/lang/Object;)V
 	public fun getId ()Ljava/lang/String;
 	public fun getImplementations ()Ljava/util/Set;
 	public fun getLibraryPath ()Ljava/lang/String;
@@ -199,51 +72,39 @@ public abstract interface class com/eignex/koblas/KoblasEngine {
 	public fun getThreadEvidence ()Lcom/eignex/koblas/ThreadEvidence;
 	public fun getVendor ()Lcom/eignex/koblas/Vendor;
 	public fun getVersion ()Ljava/lang/String;
-	public fun iamax (Lcom/eignex/koblas/DenseVector;)I
-	public fun nrm2 (Lcom/eignex/koblas/DenseVector;)D
-	public fun nrm2 (Lcom/eignex/koblas/SparseVector;)D
-	public fun rot (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;DD)V
-	public fun scale (Lcom/eignex/koblas/DenseVector;D)V
-	public fun scale (Lcom/eignex/koblas/SparseVector;D)V
-	public fun scatter (Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)V
+	public fun iamax (I[DII)I
+	public static synthetic fun iamax$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)I
+	public fun nrm2 (I[DII)D
+	public static synthetic fun nrm2$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
+	public fun rot (I[D[DDDIIII)V
+	public static synthetic fun rot$default (Lcom/eignex/koblas/KoblasEngine;I[D[DDDIIIIILjava/lang/Object;)V
+	public fun scale (ID[DII)V
+	public static synthetic fun scale$default (Lcom/eignex/koblas/KoblasEngine;ID[DIIILjava/lang/Object;)V
 	public static fun select (Ljava/lang/String;)Lcom/eignex/koblas/KoblasEngine;
-	public fun sum (Lcom/eignex/koblas/DenseVector;)D
-	public fun sum (Lcom/eignex/koblas/SparseVector;)D
-	public fun swap (Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;)V
-	public fun symm (DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;DLcom/eignex/koblas/DenseMatrix;ZZLcom/eignex/koblas/Scratch;)V
-	public fun symm (DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;DLcom/eignex/koblas/DenseMatrix;ZZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun symm$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;DLcom/eignex/koblas/DenseMatrix;ZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun symm$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;DLcom/eignex/koblas/DenseMatrix;ZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun symv (DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;)V
-	public fun symv (DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun symv$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun symv$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun syr (DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun syr$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun syr2 (DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun syr2$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun syr2k (DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun syr2k$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun syrk (DLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public fun syrk (DLcom/eignex/koblas/SparseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun syrk$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun syrk$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun trmm (Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;)V
-	public fun trmm (Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun trmm$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun trmm$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun trmv (Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;)V
-	public fun trmv (Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun trmv$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun trmv$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun trsm (Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;)V
-	public fun trsm (Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun trsm$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun trsm$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public fun trsv (Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;)V
-	public fun trsv (Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun trsv$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun trsv$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
+	public fun sum (I[DII)D
+	public static synthetic fun sum$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
+	public fun swap (I[D[DIIII)V
+	public static synthetic fun swap$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)V
+	public fun symm (IID[D[DD[DZZIIIIII)V
+	public static synthetic fun symm$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZZIIIIIIILjava/lang/Object;)V
+	public fun symv (ID[D[DD[DZIIIIII)V
+	public static synthetic fun symv$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DD[DZIIIIIIILjava/lang/Object;)V
+	public fun syr (ID[D[DZIIII)V
+	public static synthetic fun syr$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DZIIIIILjava/lang/Object;)V
+	public fun syr2 (ID[D[D[DZIIIIII)V
+	public static synthetic fun syr2$default (Lcom/eignex/koblas/KoblasEngine;ID[D[D[DZIIIIIIILjava/lang/Object;)V
+	public fun syr2k (IID[D[DZD[DZIIIIII)V
+	public static synthetic fun syr2k$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DZD[DZIIIIIIILjava/lang/Object;)V
+	public fun syrk (IID[DZD[DZIIII)V
+	public static synthetic fun syrk$default (Lcom/eignex/koblas/KoblasEngine;IID[DZD[DZIIIIILjava/lang/Object;)V
+	public fun trmm (II[D[DZZZZDIIII)V
+	public static synthetic fun trmm$default (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIIIILjava/lang/Object;)V
+	public fun trmv (I[D[DZZZIIII)V
+	public static synthetic fun trmv$default (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIIIILjava/lang/Object;)V
+	public fun trsm (II[D[DZZZZDIIII)V
+	public static synthetic fun trsm$default (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIIIILjava/lang/Object;)V
+	public fun trsv (I[D[DZZZIIII)V
+	public static synthetic fun trsv$default (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIIIILjava/lang/Object;)V
 	public static fun vendor (Lcom/eignex/koblas/Vendor;)Lcom/eignex/koblas/KoblasEngine;
 }
 
@@ -256,38 +117,22 @@ public final class com/eignex/koblas/KoblasEngine$Companion {
 }
 
 public final class com/eignex/koblas/KoblasEngine$DefaultImpls {
-	public static fun asum (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;)D
-	public static fun asum (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;)D
-	public static fun axpy (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;)V
-	public static fun axpy (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
-	public static fun axpy (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)V
-	public static fun axpy (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/SparseVector;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/SparseMatrix;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/SparseMatrix;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/SparseVector;)V
-	public static fun dot (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;)D
-	public static fun dot (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)D
-	public static fun dot (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)D
-	public static fun dot (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/SparseVector;)D
-	public static fun gather (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
-	public static fun gatherZero (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/SparseVector;)V
-	public static fun gemm (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;)V
-	public static fun gemm (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun gemm$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun gemm$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun gemmt (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun gemmt$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun gemv (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;)V
-	public static fun gemv (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun gemv$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun gemv$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun ger (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;)V
-	public static synthetic fun ger$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
+	public static fun asum (Lcom/eignex/koblas/KoblasEngine;I[DII)D
+	public static synthetic fun asum$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
+	public static fun axpy (Lcom/eignex/koblas/KoblasEngine;ID[D[DIIII)V
+	public static synthetic fun axpy$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DIIIIILjava/lang/Object;)V
+	public static fun copy (Lcom/eignex/koblas/KoblasEngine;I[D[DIIII)V
+	public static synthetic fun copy$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)V
+	public static fun dot (Lcom/eignex/koblas/KoblasEngine;I[D[DIIII)D
+	public static synthetic fun dot$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)D
+	public static fun gemm (Lcom/eignex/koblas/KoblasEngine;IIID[DZ[DZD[DIIIIII)V
+	public static synthetic fun gemm$default (Lcom/eignex/koblas/KoblasEngine;IIID[DZ[DZD[DIIIIIIILjava/lang/Object;)V
+	public static fun gemmt (Lcom/eignex/koblas/KoblasEngine;IID[DZ[DZD[DZIIIIII)V
+	public static synthetic fun gemmt$default (Lcom/eignex/koblas/KoblasEngine;IID[DZ[DZD[DZIIIIIIILjava/lang/Object;)V
+	public static fun gemv (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZIIIIII)V
+	public static synthetic fun gemv$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZIIIIIIILjava/lang/Object;)V
+	public static fun ger (Lcom/eignex/koblas/KoblasEngine;IID[D[D[DIIIIII)V
+	public static synthetic fun ger$default (Lcom/eignex/koblas/KoblasEngine;IID[D[D[DIIIIIIILjava/lang/Object;)V
 	public static fun getId (Lcom/eignex/koblas/KoblasEngine;)Ljava/lang/String;
 	public static fun getImplementations (Lcom/eignex/koblas/KoblasEngine;)Ljava/util/Set;
 	public static fun getLibraryPath (Lcom/eignex/koblas/KoblasEngine;)Ljava/lang/String;
@@ -295,145 +140,38 @@ public final class com/eignex/koblas/KoblasEngine$DefaultImpls {
 	public static fun getThreadEvidence (Lcom/eignex/koblas/KoblasEngine;)Lcom/eignex/koblas/ThreadEvidence;
 	public static fun getVendor (Lcom/eignex/koblas/KoblasEngine;)Lcom/eignex/koblas/Vendor;
 	public static fun getVersion (Lcom/eignex/koblas/KoblasEngine;)Ljava/lang/String;
-	public static fun iamax (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;)I
-	public static fun nrm2 (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;)D
-	public static fun nrm2 (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;)D
-	public static fun rot (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;DD)V
-	public static fun scale (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;D)V
-	public static fun scale (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;D)V
-	public static fun scatter (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;Lcom/eignex/koblas/DenseVector;)V
-	public static fun sum (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;)D
-	public static fun sum (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseVector;)D
-	public static fun swap (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;)V
-	public static fun symm (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;DLcom/eignex/koblas/DenseMatrix;ZZLcom/eignex/koblas/Scratch;)V
-	public static fun symm (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;DLcom/eignex/koblas/DenseMatrix;ZZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun symm$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;DLcom/eignex/koblas/DenseMatrix;ZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun symm$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;DLcom/eignex/koblas/DenseMatrix;ZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun symv (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;)V
-	public static fun symv (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun symv$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun symv$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;DLcom/eignex/koblas/DenseVector;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun syr (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun syr$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun syr2 (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun syr2$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseVector;Lcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun syr2k (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun syr2k$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun syrk (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static fun syrk (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun syrk$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/DenseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun syrk$default (Lcom/eignex/koblas/KoblasEngine;DLcom/eignex/koblas/SparseMatrix;ZDLcom/eignex/koblas/DenseMatrix;ZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun trmm (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;)V
-	public static fun trmm (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun trmm$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun trmm$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun trmv (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;)V
-	public static fun trmv (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun trmv$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun trmv$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun trsm (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;)V
-	public static fun trsm (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun trsm$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun trsm$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseMatrix;ZZZZDLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static fun trsv (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;)V
-	public static fun trsv (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;)V
-	public static synthetic fun trsv$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/DenseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-	public static synthetic fun trsv$default (Lcom/eignex/koblas/KoblasEngine;Lcom/eignex/koblas/SparseMatrix;Lcom/eignex/koblas/DenseVector;ZZZLcom/eignex/koblas/Scratch;ILjava/lang/Object;)V
-}
-
-public abstract interface class com/eignex/koblas/Matrix {
-	public abstract fun get (II)D
-	public abstract fun getCols ()I
-	public abstract fun getRows ()I
-	public abstract fun set (IID)V
-	public fun toArray ()[[D
-}
-
-public final class com/eignex/koblas/Matrix$DefaultImpls {
-	public static fun toArray (Lcom/eignex/koblas/Matrix;)[[D
-}
-
-public final class com/eignex/koblas/Norm : java/lang/Enum {
-	public static final field Frobenius Lcom/eignex/koblas/Norm;
-	public static final field Infinity Lcom/eignex/koblas/Norm;
-	public static final field MaxAbs Lcom/eignex/koblas/Norm;
-	public static final field One Lcom/eignex/koblas/Norm;
-	public static final field Two Lcom/eignex/koblas/Norm;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/eignex/koblas/Norm;
-	public static fun values ()[Lcom/eignex/koblas/Norm;
-}
-
-public final class com/eignex/koblas/Scratch {
-	public fun <init> ()V
-	public final fun release ([D)V
-	public final fun take (I)[D
-}
-
-public final class com/eignex/koblas/SparseMatrix : com/eignex/koblas/Matrix {
-	public static final field Companion Lcom/eignex/koblas/SparseMatrix$Companion;
-	public final fun columnView (I)Lcom/eignex/koblas/SparseVector;
-	public final fun copyColumnPointers ()[I
-	public final fun copyRowIndices ()[I
-	public fun equals (Ljava/lang/Object;)Z
-	public final synthetic fun forEachColumns (Lkotlin/jvm/functions/Function1;)V
-	public final synthetic fun forEachInColumn (ILkotlin/jvm/functions/Function2;)V
-	public fun get (II)D
-	public final fun getColPointers ()[I
-	public fun getCols ()I
-	public final fun getNnz ()I
-	public final fun getRowIndices ()[I
-	public fun getRows ()I
-	public final fun getValues ()[D
-	public fun hashCode ()I
-	public static final fun ofColumns (IILjava/util/List;)Lcom/eignex/koblas/SparseMatrix;
-	public static final fun ofTriplets (II[I[I[D)Lcom/eignex/koblas/SparseMatrix;
-	public fun set (IID)V
-	public fun toArray ()[[D
-	public fun toString ()Ljava/lang/String;
-	public static final fun wrap (II[I[I[D)Lcom/eignex/koblas/SparseMatrix;
-}
-
-public final synthetic class com/eignex/koblas/SparseMatrix$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
-	public static final field INSTANCE Lcom/eignex/koblas/SparseMatrix$$serializer;
-	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
-	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcom/eignex/koblas/SparseMatrix;
-	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
-	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
-	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcom/eignex/koblas/SparseMatrix;)V
-	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
-	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
-}
-
-public final class com/eignex/koblas/SparseMatrix$Companion {
-	public final fun ofColumns (IILjava/util/List;)Lcom/eignex/koblas/SparseMatrix;
-	public final fun ofTriplets (II[I[I[D)Lcom/eignex/koblas/SparseMatrix;
-	public final fun serializer ()Lkotlinx/serialization/KSerializer;
-	public final fun wrap (II[I[I[D)Lcom/eignex/koblas/SparseMatrix;
-}
-
-public final class com/eignex/koblas/SparseVector : com/eignex/koblas/Vector {
-	public static final field Companion Lcom/eignex/koblas/SparseVector$Companion;
-	public final fun copyIndices ()[I
-	public fun equals (Ljava/lang/Object;)Z
-	public fun get (I)D
-	public final fun getIndices ()[I
-	public final fun getNnz ()I
-	public final fun getOffset ()I
-	public fun getSize ()I
-	public final fun getValues ()[D
-	public fun hashCode ()I
-	public static final fun of (I[I[D)Lcom/eignex/koblas/SparseVector;
-	public fun set (ID)V
-	public fun toDoubleArray ()[D
-	public fun toString ()Ljava/lang/String;
-	public static final fun wrap (I[I[D)Lcom/eignex/koblas/SparseVector;
-}
-
-public final class com/eignex/koblas/SparseVector$Companion {
-	public final fun of (I[I[D)Lcom/eignex/koblas/SparseVector;
-	public final fun serializer ()Lkotlinx/serialization/KSerializer;
-	public final fun wrap (I[I[D)Lcom/eignex/koblas/SparseVector;
+	public static fun iamax (Lcom/eignex/koblas/KoblasEngine;I[DII)I
+	public static synthetic fun iamax$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)I
+	public static fun nrm2 (Lcom/eignex/koblas/KoblasEngine;I[DII)D
+	public static synthetic fun nrm2$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
+	public static fun rot (Lcom/eignex/koblas/KoblasEngine;I[D[DDDIIII)V
+	public static synthetic fun rot$default (Lcom/eignex/koblas/KoblasEngine;I[D[DDDIIIIILjava/lang/Object;)V
+	public static fun scale (Lcom/eignex/koblas/KoblasEngine;ID[DII)V
+	public static synthetic fun scale$default (Lcom/eignex/koblas/KoblasEngine;ID[DIIILjava/lang/Object;)V
+	public static fun sum (Lcom/eignex/koblas/KoblasEngine;I[DII)D
+	public static synthetic fun sum$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
+	public static fun swap (Lcom/eignex/koblas/KoblasEngine;I[D[DIIII)V
+	public static synthetic fun swap$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)V
+	public static fun symm (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZZIIIIII)V
+	public static synthetic fun symm$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZZIIIIIIILjava/lang/Object;)V
+	public static fun symv (Lcom/eignex/koblas/KoblasEngine;ID[D[DD[DZIIIIII)V
+	public static synthetic fun symv$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DD[DZIIIIIIILjava/lang/Object;)V
+	public static fun syr (Lcom/eignex/koblas/KoblasEngine;ID[D[DZIIII)V
+	public static synthetic fun syr$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DZIIIIILjava/lang/Object;)V
+	public static fun syr2 (Lcom/eignex/koblas/KoblasEngine;ID[D[D[DZIIIIII)V
+	public static synthetic fun syr2$default (Lcom/eignex/koblas/KoblasEngine;ID[D[D[DZIIIIIIILjava/lang/Object;)V
+	public static fun syr2k (Lcom/eignex/koblas/KoblasEngine;IID[D[DZD[DZIIIIII)V
+	public static synthetic fun syr2k$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DZD[DZIIIIIIILjava/lang/Object;)V
+	public static fun syrk (Lcom/eignex/koblas/KoblasEngine;IID[DZD[DZIIII)V
+	public static synthetic fun syrk$default (Lcom/eignex/koblas/KoblasEngine;IID[DZD[DZIIIIILjava/lang/Object;)V
+	public static fun trmm (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIII)V
+	public static synthetic fun trmm$default (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIIIILjava/lang/Object;)V
+	public static fun trmv (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIII)V
+	public static synthetic fun trmv$default (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIIIILjava/lang/Object;)V
+	public static fun trsm (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIII)V
+	public static synthetic fun trsm$default (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIIIILjava/lang/Object;)V
+	public static fun trsv (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIII)V
+	public static synthetic fun trsv$default (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIIIILjava/lang/Object;)V
 }
 
 public final class com/eignex/koblas/ThreadEvidence : java/lang/Enum {
@@ -442,20 +180,6 @@ public final class com/eignex/koblas/ThreadEvidence : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/eignex/koblas/ThreadEvidence;
 	public static fun values ()[Lcom/eignex/koblas/ThreadEvidence;
-}
-
-public abstract interface annotation class com/eignex/koblas/UnsafeKoblasApi : java/lang/annotation/Annotation {
-}
-
-public abstract interface class com/eignex/koblas/Vector {
-	public abstract fun get (I)D
-	public abstract fun getSize ()I
-	public abstract fun set (ID)V
-	public fun toDoubleArray ()[D
-}
-
-public final class com/eignex/koblas/Vector$DefaultImpls {
-	public static fun toDoubleArray (Lcom/eignex/koblas/Vector;)[D
 }
 
 public final class com/eignex/koblas/Vendor : java/lang/Enum {

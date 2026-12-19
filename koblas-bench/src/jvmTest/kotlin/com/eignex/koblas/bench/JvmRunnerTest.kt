@@ -7,11 +7,10 @@ import kotlin.test.assertEquals
 
 class JvmRunnerTest {
     @Test
-    fun `measured forks preserve admission for dense and sparse engine workloads`() {
+    fun `measured forks preserve admission for engine workloads`() {
         val cases = Cases.parse("""
             gemm+15x7x31+uniform
             dot+7+uniform
-            spdot+16+sparse-uniform+density=0.25
         """.trimIndent())
         val path = Files.createTempFile("koblas-admission-", ".txt")
         try {

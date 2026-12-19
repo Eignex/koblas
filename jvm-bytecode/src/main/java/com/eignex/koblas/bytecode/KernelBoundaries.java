@@ -33,7 +33,6 @@ public final class KernelBoundaries {
         PROJECT + "internal/kernels/EngineKernels",
         PROJECT + "internal/kernels/KernelProvider",
         PROJECT + "internal/kernels/VectorKernels",
-        PROJECT + "internal/kernels/IndexedKernels",
         PROJECT + "internal/kernels/PanelKernels",
         PROJECT + "internal/kernels/PackedProductKernels",
         PROJECT + "internal/kernels/TriangularKernels",

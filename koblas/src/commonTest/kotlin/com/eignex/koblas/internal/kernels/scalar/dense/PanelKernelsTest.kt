@@ -23,7 +23,7 @@ class PanelKernelsTest {
     }
 
     @Test
-    fun `each panel implementation preserves no read and sparse structure rules`() = withPanelKernels {
+    fun `each panel implementation preserves no read rules`() = withPanelKernels {
         assertPanelContractHolds(it)
     }
 
@@ -54,18 +54,7 @@ class PanelKernelsTest {
         assertExecutionGroupIsUsable(it)
     }
 
-    /**
-     * An address past what a word of twenty-one bits holds, on every backend.
-     *
-     * One test rather than three, because it allocates buffers wide enough to reach past that bound and the
-     * arithmetic in it is a handful of entries.
-     */
-    @Test
-    fun `the indexed panels address past a packed bound`() {
-        withPanelKernels(::assertIndexedPanelsAddressPastAPackedBound)
-    }
-
-    /** A valid dense zero shortcut; indexed leaves retain their separate stored-position behavior. */
+    /** A valid dense zero shortcut. */
     private class ZeroSkippingPanels : PanelKernels by ScalarEngine {
         override val name = "zero-skipping"
         override val implementations = setOf(EngineImplementation.Panels)

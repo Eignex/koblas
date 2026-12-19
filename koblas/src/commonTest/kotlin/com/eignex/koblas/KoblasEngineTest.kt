@@ -18,30 +18,6 @@ import kotlin.test.assertTrue
 
 class KoblasEngineTest {
     @Test
-    fun `zero depth sparse products need no primitive backend`() {
-        val engine = object : KoblasEngine {
-            override val name = "custom"
-        }
-        for (right in booleanArrayOf(false, true)) {
-            for (beta in doubleArrayOf(0.0, 1.0)) {
-                val a = SparseMatrix.wrap(
-                    if (right) 0 else 2,
-                    if (right) 2 else 0,
-                    IntArray(if (right) 3 else 1),
-                    IntArray(0),
-                    DoubleArray(0),
-                )
-                val b = DenseMatrix.wrap(if (right) 2 else 0, if (right) 0 else 2, DoubleArray(0))
-                val c = DenseMatrix.wrap(2, 2, DoubleArray(4) { 3.0 })
-
-                engine.gemm(0.5, a, false, b, false, beta, c, right)
-
-                assertContentEquals(DoubleArray(4) { 3.0 * beta }, c.values)
-            }
-        }
-    }
-
-    @Test
     fun `typed vector calls use the chosen engine primitives`() {
         val engine = object : VectorKernels {
             override val name = "recording"
@@ -130,7 +106,7 @@ class KoblasEngineTest {
     }
 
     @Test
-    fun `typed matrix vector calls preserve views across dense and sparse storage`() {
+    fun `typed matrix vector calls preserve views across transposes and strides`() {
         val dense = DenseMatrix.ofRows(
             arrayOf(
                 doubleArrayOf(2.0, 0.0, 0.0),
@@ -138,50 +114,32 @@ class KoblasEngineTest {
                 doubleArrayOf(-1.0, 2.0, 4.0),
             ),
         )
-        val sparse = SparseMatrix.ofColumns(
-            3,
-            3,
-            List(3) { j ->
-                (j until 3).map { i -> i to dense[i, j] }
-            },
-        )
-        for (sparseStorage in booleanArrayOf(false, true)) {
-            for (transpose in booleanArrayOf(false, true)) {
-                for (stride in intArrayOf(-2, 1, 2)) {
-                    for (operation in listOf("gemv", "symv", "trsv", "trmv")) {
-                        val x = vectorView(stride)
-                        val y = vectorView(-stride)
-                        val expectedX = x.values.copyOf()
-                        val expectedY = y.values.copyOf()
-                        val referenceX = DenseVector.wrap(expectedX, x.offset, x.size, stride)
-                        val referenceY = DenseVector.wrap(expectedY, y.offset, y.size, -stride)
-                        val scalar = KoblasEngine.scalar
-                        when (operation) {
-                            "gemv" -> scalar.gemv(0.75, dense, referenceX, -0.5, referenceY, transpose = transpose)
-                            "symv" -> scalar.symv(0.75, dense, referenceX, -0.5, referenceY, lower = true)
-                            "trsv" -> scalar.trsv(dense, referenceX, lower = true, transpose = transpose)
-                            "trmv" -> scalar.trmv(dense, referenceX, lower = true, transpose = transpose)
-                        }
-
-                        if (sparseStorage) {
-                            when (operation) {
-                                "gemv" -> koblas.gemv(0.75, sparse, x, -0.5, y, transpose)
-                                "symv" -> koblas.symv(0.75, sparse, x, -0.5, y)
-                                "trsv" -> koblas.trsv(sparse, x, true, transpose)
-                                "trmv" -> koblas.trmv(sparse, x, true, transpose)
-                            }
-                        } else {
-                            when (operation) {
-                                "gemv" -> koblas.gemv(0.75, dense, x, -0.5, y, transpose)
-                                "symv" -> koblas.symv(0.75, dense, x, -0.5, y)
-                                "trsv" -> koblas.trsv(dense, x, true, transpose)
-                                "trmv" -> koblas.trmv(dense, x, true, transpose)
-                            }
-                        }
-
-                        assertVectorAgreesWithReference(expectedX, x.values)
-                        assertVectorAgreesWithReference(expectedY, y.values)
+        for (transpose in booleanArrayOf(false, true)) {
+            for (stride in intArrayOf(-2, 1, 2)) {
+                for (operation in listOf("gemv", "symv", "trsv", "trmv")) {
+                    val x = vectorView(stride)
+                    val y = vectorView(-stride)
+                    val expectedX = x.values.copyOf()
+                    val expectedY = y.values.copyOf()
+                    val referenceX = DenseVector.wrap(expectedX, x.offset, x.size, stride)
+                    val referenceY = DenseVector.wrap(expectedY, y.offset, y.size, -stride)
+                    val scalar = KoblasEngine.scalar
+                    when (operation) {
+                        "gemv" -> scalar.gemv(0.75, dense, referenceX, -0.5, referenceY, transpose = transpose)
+                        "symv" -> scalar.symv(0.75, dense, referenceX, -0.5, referenceY, lower = true)
+                        "trsv" -> scalar.trsv(dense, referenceX, lower = true, transpose = transpose)
+                        "trmv" -> scalar.trmv(dense, referenceX, lower = true, transpose = transpose)
                     }
+
+                    when (operation) {
+                        "gemv" -> koblas.gemv(0.75, dense, x, -0.5, y, transpose)
+                        "symv" -> koblas.symv(0.75, dense, x, -0.5, y)
+                        "trsv" -> koblas.trsv(dense, x, true, transpose)
+                        "trmv" -> koblas.trmv(dense, x, true, transpose)
+                    }
+
+                    assertVectorAgreesWithReference(expectedX, x.values)
+                    assertVectorAgreesWithReference(expectedY, y.values)
                 }
             }
         }
@@ -238,86 +196,35 @@ class KoblasEngineTest {
                 doubleArrayOf(1.0, 0.0, 4.0),
             ),
         )
-        val sparse = SparseMatrix.ofColumns(
-            3,
-            3,
-            List(3) { j ->
-                (0 until 3).map { i -> i to a[i, j] }
-            },
+        val backing = doubleArrayOf(7.0, 1.0, 2.0, 3.0, 7.0)
+        val x = DenseVector.wrap(backing, 1, 3)
+        val y = DenseVector.wrap(backing, 3, 3, -1)
+        val expected = backing.copyOf()
+        KoblasEngine.scalar.gemv(
+            0.75,
+            a,
+            DenseVector.wrap(x.toDoubleArray()),
+            -0.5,
+            DenseVector.wrap(expected, 3, a.rows, -1),
         )
-        for (sparseStorage in booleanArrayOf(false, true)) {
-            val backing = doubleArrayOf(7.0, 1.0, 2.0, 3.0, 7.0)
-            val x = DenseVector.wrap(backing, 1, 3)
-            val y = DenseVector.wrap(backing, 3, 3, -1)
-            val expected = backing.copyOf()
-            KoblasEngine.scalar.gemv(
-                0.75,
-                a,
-                DenseVector.wrap(x.toDoubleArray()),
-                -0.5,
-                DenseVector.wrap(expected, 3, a.rows, -1),
-            )
 
-            if (sparseStorage) {
-                koblas.gemv(0.75, sparse, x, -0.5, y)
-            } else {
-                koblas.gemv(0.75, a, x, -0.5, y)
-            }
+        koblas.gemv(0.75, a, x, -0.5, y)
 
-            assertVectorAgreesWithReference(expected, backing)
-        }
+        assertVectorAgreesWithReference(expected, backing)
     }
 
     @Test
     fun `typed matrix vector zero multipliers skip poisoned inputs`() {
         val dense = DenseMatrix.wrap(2, 2, DoubleArray(4) { Double.NaN })
-        val sparse = SparseMatrix.wrap(2, 2, intArrayOf(0, 1, 2), intArrayOf(0, 1), DoubleArray(2) { Double.NaN })
         val x = DenseVector.wrap(DoubleArray(5) { Double.NaN }, 3, 2, -2)
-        for (sparseStorage in booleanArrayOf(false, true)) {
-            val y = DenseVector.wrap(DoubleArray(5) { Double.NaN }, 1, 2, 2)
+        val y = DenseVector.wrap(DoubleArray(5) { Double.NaN }, 1, 2, 2)
 
-            if (sparseStorage) {
-                koblas.gemv(0.0, sparse, x, 0.0, y)
-            } else {
-                koblas.gemv(0.0, dense, x, 0.0, y)
-            }
+        koblas.gemv(0.0, dense, x, 0.0, y)
 
-            assertContentEquals(doubleArrayOf(0.0, 0.0), y.toDoubleArray())
-            assertTrue(y.values[0].isNaN())
-            assertTrue(y.values[2].isNaN())
-            assertTrue(y.values[4].isNaN())
-        }
-    }
-
-    @Test
-    fun `typed sparse gather and scatter preserve vector view padding`() {
-        for (stride in intArrayOf(-2, 1, 2)) {
-            val source = vectorView(stride)
-            val sparse = SparseVector.wrap(3, intArrayOf(0, 2), DoubleArray(2))
-            val expectedSource = source.values.copyOf()
-            val expectedSparse = DoubleArray(2)
-            for (k in sparse.indices.indices) {
-                val position = source.offset + sparse.indices[k] * stride
-                expectedSparse[k] = expectedSource[position]
-                expectedSource[position] = 0.0
-            }
-
-            koblas.gather(source, sparse)
-            assertContentEquals(expectedSparse, sparse.values)
-            koblas.gatherZero(source, sparse)
-
-            assertContentEquals(expectedSparse, sparse.values)
-            assertContentEquals(expectedSource, source.values)
-            val destination = vectorView(-stride)
-            val expected = destination.values.copyOf()
-            for (k in sparse.indices.indices) {
-                expected[destination.offset + sparse.indices[k] * destination.stride] = sparse.values[k]
-            }
-
-            koblas.scatter(sparse, destination)
-
-            assertContentEquals(expected, destination.values)
-        }
+        assertContentEquals(doubleArrayOf(0.0, 0.0), y.toDoubleArray())
+        assertTrue(y.values[0].isNaN())
+        assertTrue(y.values[2].isNaN())
+        assertTrue(y.values[4].isNaN())
     }
 
     private fun vectorView(stride: Int): DenseVector {
@@ -356,16 +263,6 @@ class KoblasEngineTest {
     @Test
     fun `a partial provider never inherits portable arithmetic`() {
         assertFailsWith<UnsupportedOperationException> { partial.sum(doubleArrayOf(1.0), 0, 1) }
-        assertFailsWith<UnsupportedOperationException> {
-            partial.indexedKernels.dot(
-                intArrayOf(0),
-                0,
-                doubleArrayOf(1.0),
-                0,
-                1,
-                doubleArrayOf(1.0),
-            )
-        }
         assertFailsWith<UnsupportedOperationException> { partial.productProvider.tileRows }
         assertNull(partial.implementationFor(EngineImplementation.Sum, 1))
     }

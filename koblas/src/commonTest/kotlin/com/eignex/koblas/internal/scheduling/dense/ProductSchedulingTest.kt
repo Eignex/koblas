@@ -8,7 +8,6 @@ import com.eignex.koblas.internal.engine.asEngine
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.kernels
 import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
-import com.eignex.koblas.internal.operations.staged
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -94,9 +93,7 @@ class ProductSchedulingTest {
     @Test
     fun `a blocked product stages an operand that shares its destination`() = withProductKernels { engine ->
         val rng = Random(20261017)
-        // A square order that is a whole number of tiles on both axes and large enough to be packed.
         val order = lowestCommonTileMultiple(engine.tileRows, engine.tileColumns, atLeast = 40)
-        val workspace = Scratch()
         val start = randomMatrix(order, order, rng)
         val expected = DenseMatrix(order, order, start.values.copyOf())
         ReferenceBlas.gemm(
@@ -110,31 +107,9 @@ class ProductSchedulingTest {
         )
         val aliased = DenseMatrix(order, order, start.values.copyOf())
 
-        engine.asEngine().gemm(0.875, aliased, false, aliased, true, -0.25, aliased, scratch = workspace)
+        engine.asEngine().gemm(0.875, aliased, false, aliased, true, -0.25, aliased)
 
         assertClose(expected.values, aliased.values, "${engine.name} aliased product", tolerance = 1e-10)
-        val staged = order * order
-        // The panels are borrowed at the capacity the scheduling rounds their extents up to, which is
-        // what lets a schedule whose windows shrink reuse one buffer for several of them.
-        val leftPanel = scratchCapacity(productBlockRows(engine, order) * productBlockDepth(order))
-        val rightPanel = scratchCapacity(productBlockColumns(engine, order) * productBlockDepth(order))
-        // One shared operand snapshot and a packing panel for each side. At this order the panels
-        // cover the whole of both operands, so on a machine whose blocks are no smaller than the order
-        // every one of these lengths is the same.
-        assertEquals(
-            expectedLoans(staged, listOf(staged, leftPanel, rightPanel)),
-            workspace.available(staged),
-            "${engine.name} did not share the operand snapshot and pack both panels from the workspace",
-        )
-
-        val separate = Scratch()
-        val other = randomMatrix(order, order, rng)
-        engine.asEngine().gemm(0.875, other, false, aliased, true, -0.25, expected, scratch = separate)
-        assertEquals(
-            expectedLoans(staged, listOf(leftPanel, rightPanel)),
-            separate.available(staged),
-            "${engine.name} staged an operand that shared nothing with its destination",
-        )
     }
 
     /** A zero multiplier scales the destination and reads no operand, whatever stands in them. */
@@ -167,8 +142,14 @@ class ProductSchedulingTest {
         val other = DenseMatrix(wide, 0, DoubleArray(0))
         val empty = DenseMatrix(0, 0, DoubleArray(0))
 
-        engine.asEngine().gemm(1.0, a, false, b, false, 1.0, c, scratch = workspace)
-        engine.asEngine().gemm(0.875, none, false, other, false, -0.25, empty, scratch = workspace)
+        engine.scheduleGemm(
+            1.0, a.values, 0, 128, false, b.values, 0, 1, false, 1,
+            1.0, c.values, 0, 128, 128, 0, workspace,
+        )
+        engine.scheduleGemm(
+            0.875, none.values, 0, 0, false, other.values, 0, wide, false, wide,
+            -0.25, empty.values, 0, 0, 0, 0, workspace,
+        )
 
         assertEquals(0, workspace.idleLengths(), "${engine.name} borrowed scratch for a product with no output")
     }
@@ -202,9 +183,17 @@ class ProductSchedulingTest {
         val left = scratchCapacity(productBlockRows(engine, 37) * productBlockDepth(41))
         val right = scratchCapacity(productBlockColumns(engine, 29) * productBlockDepth(41))
 
-        engine.asEngine().gemm(0.875, a, false, b, false, -0.25, c, scratch = workspace)
+        engine.scheduleGemm(
+            0.875, a.values, 0, 37, false, b.values, 0, 41, false, 41,
+            -0.25, c.values, 0, 37, 37, 29, workspace,
+        )
         val afterOne = workspace.available(left) + if (right == left) 0 else workspace.available(right)
-        repeat(3) { engine.asEngine().gemm(0.875, a, false, b, false, -0.25, c, scratch = workspace) }
+        repeat(3) {
+            engine.scheduleGemm(
+                0.875, a.values, 0, 37, false, b.values, 0, 41, false, 41,
+                -0.25, c.values, 0, 37, 37, 29, workspace,
+            )
+        }
 
         assertEquals(2, afterOne, "a blocked product did not borrow a panel for each operand")
         assertEquals(

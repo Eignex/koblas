@@ -1,188 +1,92 @@
 # Usage
 
-If you use NumPy or PyTorch, start with the same idea: express work as vector and matrix operations
-rather than loops over individual elements. Koblas provides those operations for double-precision
-vectors and matrices backed by ordinary Kotlin arrays. BLAS is the standard set of numerical routines
-underneath this API; you do not need to know their names to get started.
+Koblas provides double-precision dense BLAS Levels 1–3 directly over Kotlin `DoubleArray` windows.
+Routines accept explicit dimensions, optional offsets, vector strides and column-major leading dimensions,
+and write results into caller-supplied destination arrays.
 
 See the [README](README.md) to add the dependency. The [engine guide](BACKENDS.md) explains optional
-acceleration; the examples here work without a native library.
+acceleration; every example here works without a native library.
 
 ## Vectors and matrices
 
-Create a matrix from rows and a vector from a one-dimensional array:
+Dense matrices use column-major storage: entry `A(i, j)` sits at `offset + i + j * lda`.
+Vectors address entry `i` at `offset + i * stride`, supporting both positive and negative strides.
 
 ```kotlin
-import com.eignex.koblas.*
+import com.eignex.koblas.koblas
 
-val a = DenseMatrix.ofRows(arrayOf(
-    doubleArrayOf(2.0, 1.0),
-    doubleArrayOf(1.0, 3.0),
-))
-val x = DenseVector.of(doubleArrayOf(3.0, 5.0))
-val b = DenseMatrix.diagonal(2) // Identity matrix
+// Column-major 2x2 matrices
+val a = doubleArrayOf(2.0, 1.0, 1.0, 3.0)
+val b = doubleArrayOf(1.0, 0.0, 0.0, 1.0)
+val x = doubleArrayOf(3.0, 5.0)
 
-val y = DenseVector.zero(a.rows)
-koblas.gemv(1.0, a, x, 0.0, y)
-val product = DenseMatrix.zero(a.rows, b.cols)
-koblas.gemm(1.0, a, false, b, false, 0.0, product)
-val snapshot = x.copy()
-val squaredLength = x dot x
-val length = x.norm()              // Euclidean norm, Norm.Two
-val absoluteSum = x.norm(Norm.One)
-val largestMagnitude = x.norm(Norm.Infinity)
-val matrixLength = a.norm()        // Frobenius norm
-val largestEntry = a.norm(Norm.MaxAbs)
+val y = DoubleArray(2)
+koblas.gemv(2, 2, 1.0, a, x, 0.0, y)
+
+val product = DoubleArray(4)
+koblas.gemm(2, 2, 2, 1.0, a, false, b, false, 0.0, product)
+
+val squaredLength = koblas.dot(2, x, x)
+val euclideanNorm = koblas.nrm2(2, x)
+val absoluteSum = koblas.asum(2, x)
+val total = koblas.sum(2, x)
+val maxIndex = koblas.iamax(2, x)
 ```
 
-GEMV writes a matrix-vector product into `y`; GEMM writes a matrix product into `product`.
-`copy()` returns independent storage, and a dot product returns a scalar. Access individual elements
-with `a[row, column]` or `x[index]`.
+GEMV computes `y = alpha * op(A) * x + beta * y` into `y`; GEMM computes `C = alpha * op(A) * op(B) + beta * C`
+into `product`. Scaling uses `koblas.scale(n, alpha, x)`, and scaled addition uses `koblas.axpy(n, alpha, x, y)`.
 
-Dense containers store every element. Sparse containers store only selected positions and are useful
-when most entries are absent. Matrix products accept a sparse operand on either side of a dense operand
-and produce a dense result. Sparse inputs stay sparse during the computation. Products of two sparse
-matrices are unsupported. See the [API overview](koblas/module.md) for construction and the full
-operation set.
+## Submatrix windows and strided slices
 
-The container facades work through the mutable `Matrix` and `Vector` contracts, including sparse,
-strided and custom storage:
+Every routine accepts optional `offset`, `stride` and leading dimension (`lda`, `ldb`, `ldc`) parameters
+so submatrices and strided slices work without copying:
 
 ```kotlin
-val vectorCopy = x.copy()
-val matrixCopy = a.copy()
-vectorCopy.copyFrom(x)
-matrixCopy.copyFrom(b)
-val transposed = a.transpose()
-val total = a.sum()
-val columnSums = a.sum(axis = 0) // Reduce rows, one result per column
-val rowSums = a.sum(axis = 1)    // Reduce columns, one result per row
+// Multiply into a 2x2 submatrix starting at row 1, column 2 of a 5x5 column-major buffer
+val parent = DoubleArray(25)
+koblas.gemm(
+    m = 2, n = 2, k = 2,
+    alpha = 1.0, a = a, transposeA = false,
+    b = b, transposeB = false,
+    beta = 0.0, c = parent,
+    cOffset = 1 + 2 * 5, ldc = 5,
+)
+
+// Reverse-strided vector dot product
+val reversedDot = koblas.dot(2, x, x, yOffset = 1, yStride = -1)
 ```
 
-`copy()` and `transpose()` return independent storage. Sparse sources keep their stored zeros;
-dense views and custom sources produce owning dense results. `copyFrom()` validates equal logical
-shapes before writing and handles aliases, including overlapping views. A sparse destination keeps
-a sparse source's pattern; other sources store nonzero entries and negative zeros. Sparse insertion
-keeps indices sorted, and structural writes may replace the arrays returned by sparse accessors.
+With `beta == 0.0`, routines overwrite the destination window without reading its prior contents.
+Transpose flags (`transpose`, `transposeA`, `transposeB`) operate on transposed views without allocating a
+transposed copy.
 
-Axis sums return a fresh dense vector. Sparse reductions visit stored entries without densifying.
-Use `a.forEachStored { row, col, value -> ... }` to visit matrix entries in column order.
-Sparse matrices visit only stored positions, including stored zeros; dense and custom matrices visit
-every entry. Views report local indices and skip padding.
-
-Dense and sparse matrices also expose writable column views for vector operations:
-
-```kotlin
-matrix.forEachColumns { column -> koblas.scale(column, 2.0) }
-val column = matrix.columnView(0)
-```
-
-These helpers modify the existing matrix through shared views; they return no new matrix. Use
-`column.copy()` for an independent vector. Concrete `DenseMatrix` and `SparseMatrix` callbacks retain
-`DenseVector` and `SparseVector` types for engine calls. Through the base `Matrix` contract, columns
-use the generic `Vector` API, including custom matrix storage. Columns are visited in order, including
-empty columns. Sparse views follow their matrix after insertions and replacements, and keep implicit
-zeros absent. A sparse column's stored entries occupy `offset` through `offset + nnz` in its backing
-arrays; copies and serialization contain only that window.
-
-BLAS arithmetic uses typed `KoblasEngine` members with explicit destinations. Dense and sparse
-containers are public operands; primitive array windows belong to internal kernels.
-Scaling uses `koblas.scale(vector, alpha)` and scaled vector addition uses
-`koblas.axpy(alpha, source, destination)`, with dense or sparse operands.
-
-Vectors and matrices share the `Norm` enum. Vectors support `One`, `Two` (the default), `Infinity`
-and `MaxAbs`, with the last two equivalent. Matrices support `Frobenius` (the default), `One` for the
-largest absolute column sum, `Infinity` for the largest absolute row sum, and `MaxAbs` for the largest
-absolute entry. Matrix `Two` and vector `Frobenius` throw `IllegalArgumentException`. Norms accept
-dense, sparse and custom storage, and empty inputs have norm zero for every supported choice.
-
-## Reusing arrays
-
-For repeated work, write into an existing destination instead of allocating a result each time.
-The names come from BLAS: GEMV means general matrix-vector multiplication, and GEMM means general
-matrix-matrix multiplication.
-
-```kotlin
-val destination = DenseVector.zero(a.rows)
-koblas.gemv(1.0, a, x, 0.0, destination) // y = a * x
-```
-
-Dense vector arguments carry their own offsets and strides, including borrowed views. Wrap an existing
-array with `DenseVector.wrap` to reuse it. These calls can scale the product and add it to the destination
-in one call. For matrices,
-GEMM computes `c = alpha * a * b + beta * c` when neither operand is transposed. Pass a `Scratch`
-to reuse temporary buffers across calls:
-
-```kotlin
-val result = DenseMatrix.zero(a.rows, b.cols)
-val scratch = Scratch()
-
-repeat(1_000) {
-    koblas.gemm(1.0, a, false, b, false, 0.0, result, scratch = scratch)
-}
-```
-
-With beta set to zero, each call replaces the result; setting it to one accumulates into the result.
-Transpose flags let you multiply by a transposed operand without creating a separate transposed matrix.
-A `Scratch` lends temporary buffers to one call at a time and keeps them for the next. Calls returning
-new results still allocate their output storage. Concurrent calls need separate destinations and
-separate `Scratch` instances.
-
-You can also reuse storage you already have. The wrapping factories share the supplied array without
-copying it. Dense matrix storage is column-major: elements in a column are adjacent, and `a[i, j]`
-is stored at `a.offset + i + j * a.leadingDimension`. Allocating factories use offset zero and a leading
-dimension equal to the row count. Use `ofRows` for rows, or `wrap` for an existing buffer with optional
-offset and column spacing.
-
-A view borrows a rectangular part of a matrix without copying, much like an array slice:
-
-```kotlin
-val firstColumn = a.view(columnOffset = 0, cols = 1)
-firstColumn[0, 0] = 4.0 // Also changes a[0, 0]
-```
-
-`DenseMatrix` represents both whole buffers and views; `view()` returns the same type. `DenseVector`
-likewise represents whole buffers and strided slices, including reversed slices:
-
-```kotlin
-val reversed = x.view(offset = x.size - 1, size = x.size, stride = -1)
-```
-
-Use `DenseVector.wrap(buffer, offset, size, stride)` to borrow an array window. Dense equality and
-hashing compare logical entries, and serialization writes only those entries, decoding into compact,
-independent storage. Serialize built-in containers through their concrete types.
-
-Every dense BLAS routine accepts views directly, including dense operands in sparse products.
-A view itself shares storage, but an operation on it can still need temporary buffers. Built-in calls
-handle overlapping inputs and destinations by taking snapshots where needed. Direct vendor bindings
-have their own overlap rules.
+Built-in routines validate window bounds before writing and handle overlapping inputs and destinations by
+taking snapshots where needed. Direct vendor bindings have their own overlap rules. Concurrent calls need
+separate mutable destinations.
 
 Operations follow the usual BLAS numerical contracts. Different engines can round results differently;
-bit-for-bit agreement is not promised. Shapes and arguments are validated, but routines do not scan
-matrices for singularity or poor conditioning.
+bit-for-bit agreement is not promised. Shapes and window bounds are validated, throwing `DimensionMismatch`
+when out of range, while routines do not scan matrices for singularity or poor conditioning.
 
 ## Java and mobile projects
 
-From Java, factories are static methods and container conveniences use `Koblas`.
-BLAS calls use `KoblasEngine` members, with `Koblas.getDefault()` selecting the default engine.
-Pass every argument from Java, including transpose flags and optional scratch:
+From Java, call `KoblasEngine` methods through `Koblas.getDefault()` or an explicit engine such as
+`KoblasEngine.getScalar()`. Pass every parameter from Java, including offsets, strides and leading dimensions:
 
 ```java
-import com.eignex.koblas.DenseMatrix;
-import com.eignex.koblas.DenseVector;
 import com.eignex.koblas.Koblas;
 
-DenseMatrix a = DenseMatrix.ofRows(new double[][] {{2.0, 1.0}, {1.0, 3.0}});
-DenseVector x = DenseVector.of(new double[] {3.0, 5.0});
-DenseVector destination = DenseVector.zero(a.getRows());
-Koblas.getDefault().gemv(1.0, a, x, 0.0, destination, false, null);
+double[] a = new double[] {2.0, 1.0, 1.0, 3.0};
+double[] x = new double[] {3.0, 5.0};
+double[] y = new double[2];
+Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y, false, 0, 2, 0, 1, 0, 1);
 ```
 
 Android uses the same dependency as desktop JVM projects, with Java 17 bytecode support in your Android
 Gradle Plugin and a minimum API level of 24. It uses the portable implementation; no NDK or native
 library setup is needed.
 
-For iOS, add the dependency to commonMain and declare the device and simulator targets:
+For iOS, add the dependency to `commonMain` and declare the device and simulator targets:
 
 ```kotlin
 kotlin {

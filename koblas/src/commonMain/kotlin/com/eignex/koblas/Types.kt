@@ -1,23 +1,5 @@
 package com.eignex.koblas
 
-/** Norm choices shared by [Vector.norm] and [Matrix.norm]; each operation documents its supported choices. */
-public enum class Norm {
-    /** Sum of absolute vector entries, or the largest absolute column sum of a matrix. */
-    One,
-
-    /** Euclidean vector norm. The spectral matrix norm is not supported. */
-    Two,
-
-    /** Maximum absolute vector entry, or the largest absolute row sum of a matrix. */
-    Infinity,
-
-    /** Square root of the sum of squared matrix entries. Not supported for vectors. */
-    Frobenius,
-
-    /** Maximum absolute entry. Equivalent to [Infinity] for vectors; distinct from it for matrices. */
-    MaxAbs,
-}
-
 /**
  * Whether the single compute thread the binding requires was confirmed against the library itself.
  *
@@ -76,24 +58,6 @@ public enum class EngineImplementation(
 
     /** Dense storage copy. */
     Copy("cblas_dcopy"),
-
-    /** Indexed dot against a dense vector. */
-    IndexedDot,
-
-    /** Merge of two stored sparse supports. */
-    IndexedSparseDot,
-
-    /** Stored sparse updates into dense storage. */
-    IndexedAxpy,
-
-    /** Stored sparse assignment into dense storage. */
-    IndexedScatter,
-
-    /** Reading a stored support from dense storage. */
-    IndexedGather,
-
-    /** Reading and zeroing a stored support. */
-    IndexedGatherZero,
 
     /** Panel arithmetic within shared schedules. */
     Panels,
@@ -156,23 +120,6 @@ public enum class EngineImplementation(
     Trsm("cblas_dtrsm", matrix = true),
     ;
 
-    internal val indexed: Boolean get() = when (this) {
-        IndexedDot, IndexedSparseDot, IndexedAxpy, IndexedScatter, IndexedGather, IndexedGatherZero -> true
-        else -> false
-    }
-
     internal val family: Boolean get() = this == Panels || this == Products || this == Triangular
     internal val vector: Boolean get() = !matrix && !family
 }
-
-/**
- * Marks direct access to live structural or factorization storage. Mutating these buffers can invalidate
- * later operations; access is intended for backend interoperability and specialized kernels.
- */
-@RequiresOptIn(
-    message = "This is live internal storage; mutating it can invalidate the owning object",
-    level = RequiresOptIn.Level.ERROR,
-)
-@Retention(AnnotationRetention.BINARY)
-@Target(AnnotationTarget.CONSTRUCTOR, AnnotationTarget.PROPERTY)
-public annotation class UnsafeKoblasApi
