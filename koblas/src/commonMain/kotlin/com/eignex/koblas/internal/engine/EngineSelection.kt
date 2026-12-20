@@ -25,7 +25,7 @@ internal fun engineFromSetting(
         "scalar" -> scalarEngine
 
         "simd" -> checkNotNull(simd()) {
-            "Koblas engine 'simd' requires JDK 25+, the Vector API module and C2 compilation"
+            "Koblas engine 'simd' requires JDK 25+ with --add-modules=jdk.incubator.vector"
         }
 
         else -> {

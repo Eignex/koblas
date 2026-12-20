@@ -8,7 +8,7 @@ internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
     val engine = when (mode) {
         "jvm-scalar" -> KoblasEngine.scalar
         "jvm-simd" -> requireNotNull(KoblasEngine.simd) {
-            "requested jvm-simd engine is unavailable; launch with jdk.incubator.vector and C2 compilation"
+            "requested jvm-simd engine requires JDK 25+ with --add-modules=jdk.incubator.vector"
         }
         // Selections rather than exact arms: their kernels follow this platform's measured cutoffs, and the
         // engine name in each row says which provider ran. Each arm names its selection, so it keeps measuring

@@ -143,7 +143,7 @@ public class KoblasEngine internal constructor(
         public val scalar: KoblasEngine get() = scalarEngine
 
         /**
-         * Every JVM Vector API kernel this library owns, or null when the module or C2 compilation is unavailable.
+         * The JVM Vector API engine, available on JDK 25+ with the Vector API module enabled, or null otherwise.
          *
          * On the JVM, [koblas] retains these kernels when available, alongside its selected host library.
          * A window too short or too strided for a vector body runs a portable fallback.
@@ -597,7 +597,7 @@ public class KoblasEngine internal constructor(
  * The initial default is constructed before an assignment, so launch settings must be valid even when
  * overridden programmatically.
  *
- * On a JVM with the Vector API module and C2 compilation, constructing the owned default initializes the
+ * On JDK 25+ with the Vector API module enabled, constructing the owned default initializes the
  * Vector API once per process, even if a later call never reaches a SIMD kernel. A launch setting such as
  * `scalar` avoids that; an assignment happens after the default has been constructed.
  */

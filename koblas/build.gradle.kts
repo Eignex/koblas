@@ -202,32 +202,18 @@ val profiles = buildList {
         standardCheck = true,
         requiresSimd = false,
     ))
-    for ((suffix, flags) in listOf(
-        "TierOne" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=1"),
-        "TierTwo" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=2"),
-        "TierThree" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=3"),
-        "Interpreted" to listOf("-Xint"),
-        "CompilerDisabled" to listOf("-XX:-UseCompiler"),
-        "QuickOnly" to listOf("-XX:CompilationMode=quick-only"),
-        "NonTieredQuickOnly" to listOf("-XX:-TieredCompilation", "-XX:CompilationMode=quick-only"),
-    )) {
-        add(JvmCheckProfile(
-            "simd${suffix}SelectionCheck",
-            "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
-            listOf("false"), vectorArguments + flags, standardCheck = true,
-        ))
-    }
-    for ((suffix, flags) in listOf(
-        "TierFour" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=4"),
-        "NonTiered" to listOf("-XX:-TieredCompilation", "-XX:TieredStopAtLevel=1"),
-        "HighOnly" to listOf("-XX:CompilationMode=high-only"),
-    )) {
-        add(JvmCheckProfile(
-            "simd${suffix}SelectionCheck",
-            "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
-            listOf("true"), vectorArguments + flags, standardCheck = true,
-        ))
-    }
+    add(JvmCheckProfile(
+        "simdInterpretedSelectionCheck",
+        "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
+        listOf("true"), vectorArguments + "-Xint", standardCheck = true,
+    ))
+    add(JvmCheckProfile(
+        "simdMissingModuleSelectionCheck",
+        "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
+        listOf("false"), listOf("--enable-native-access=ALL-UNNAMED"),
+        standardCheck = true,
+        requiresSimd = false,
+    ))
     for ((suffix, flags) in listOf(
         "" to emptyList(),
         "NoFma" to listOf("-XX:-UseFMA"),
