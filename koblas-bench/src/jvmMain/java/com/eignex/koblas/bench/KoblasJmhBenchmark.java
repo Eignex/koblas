@@ -28,7 +28,7 @@ public class KoblasJmhBenchmark {
 
     @Setup(Level.Trial)
     public void setup() {
-        work = JvmBenchmarkBridge.create(benchmarkMode, caseId, System.getProperty("koblas.bench.cases"));
+        work = JvmBenchmarkBridge.create(benchmarkMode, caseId);
         String collectors=String.join("|",ManagementFactory.getGarbageCollectorMXBeans().stream().map(c->c.getName()).toList());
         System.out.println("fork_runtime case="+caseId+" mode="+benchmarkMode+" java="+Runtime.version()
             +" collectors="+collectors+" max_heap_bytes="+Runtime.getRuntime().maxMemory()

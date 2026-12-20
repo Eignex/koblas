@@ -1,16 +1,14 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.internal.engine.*
-import com.eignex.koblas.internal.engine.EngineRuntime
-import org.openjdk.jmh.results.RunResult
 import org.openjdk.jmh.runner.Runner
 import org.openjdk.jmh.runner.options.OptionsBuilder
 import org.openjdk.jmh.runner.options.TimeValue
 import org.openjdk.jmh.util.Version
-import java.io.File
 import java.util.concurrent.TimeUnit
 
+/** Primitive callback shared with the Java JMH entry point. */
 public class JvmCaseWork internal constructor(private val delegate: CaseWork) {
+    /** Execute the prepared operation. */
     public fun run(): Double = delegate.run()
 
     /** The comparison category published for this work. */
@@ -20,119 +18,45 @@ public class JvmCaseWork internal constructor(private val delegate: CaseWork) {
     internal val kernel: String? get() = delegate.kernel
 }
 
+/** Rebuild the selected workload in the measured JVM. */
 public object JvmBenchmarkBridge {
+    /** Resolve the exact mode and validate the workload before measurement. */
     @JvmStatic
-    public fun create(mode: String, caseId: String, casesPath: String): JvmCaseWork {
-        val case = Cases.parse(readTextFile(casesPath)).single { it.id == caseId }
+    public fun create(mode: String, caseId: String): JvmCaseWork {
+        val case = Cases.parse(caseId).single()
         val vendorMode = vendorForRuntime(mode, JVM_VENDOR_PREFIX) != null
-        require(
-            mode in JVM_ENGINE_MODES || vendorMode ||
-                automaticVendorFromMode(mode) != null) {
-            "JMH supports only JVM benchmark modes"
-        }
+        require(mode in JVM_ENGINE_MODES || vendorMode) { "JMH supports only JVM benchmark modes" }
         val arm = benchmarkArm(case, benchmarkEngine(mode).first, vendorMode)
         // A rejection after admission means the route changed between the scan and the fork.
         return JvmCaseWork(arm.work ?: error("arm declined $caseId in the measured fork: ${arm.reason}"))
     }
 }
 
-private data class AdmittedCase(
-    val case: BenchCase,
-    val comparisonKind: String,
-    val timingMode: String,
-    val kernel: String?,
-    val provider: String?,
-)
-
+/** Run a single lab arm with fresh JMH forks and keep each measurement iteration. */
 public fun main(args: Array<String>) {
-    val settings = parseArguments(args)
-    val vendorMode = vendorForRuntime(settings.mode, JVM_VENDOR_PREFIX) != null
-    require(
-        settings.mode in JVM_ENGINE_MODES || vendorMode ||
-            automaticVendorFromMode(settings.mode) != null,
-    ) { "JMH supports only JVM benchmark modes" }
-    val allCases = Cases.parse(readTextFile(settings.casesPath))
-    val selected = Cases.select(allCases, settings.suite, settings.operation)
-    val (engine, implementation) = benchmarkEngine(settings.mode)
-    val supported = linkedMapOf<String, AdmittedCase>()
-    val rowsByCase = linkedMapOf<String, MutableList<Measurement>>()
-    for (case in selected) {
-        // Build and verify work outside timing and decline unsupported arms before starting JMH.
-        val arm = benchmarkArm(case, engine, vendorMode)
-        val work = arm.work
-        if (work == null) {
-            rowsByCase.getOrPut(case.id, ::arrayListOf) += measurement(
-                case, settings, 0, null, "unsupported", "unsupported",
-                case.option("timing", "arithmetic"), arm.reason,
-            )
-        } else {
-            supported[case.id] = AdmittedCase(case, work.comparisonKind, work.timingMode, work.kernel, work.provider)
-        }
-    }
-    if (supported.isNotEmpty()) {
-        val results = Runner(jmhOptions(settings, supported.keys)).run()
-        appendJmhRows(rowsByCase, results, supported, settings)
-    }
-    writeRows(settings, selected, rowsByCase)
-    println("wrote ${selected.size} case summaries from ${rowsByCase.values.sumOf { rows ->
-        rows.count { it.nanos != null }
-    }} measurements to ${settings.outputPath}")
-    printIdentity(implementation, "jmh-average-time/JMH-${Version.getPlainVersion()}", EngineRuntime.Jvm)
-}
-
-private fun writeRows(settings: Settings, selected: List<BenchCase>, rowsByCase: Map<String, List<Measurement>>) {
-    val rows = arrayListOf<Measurement>()
-    for (case in selected) rows += requireNotNull(rowsByCase[case.id]) { "JMH returned no result for ${case.id}" }
-    writeTextFile(settings.outputPath, reportCsv(rows))
-}
-
-private fun jmhOptions(settings: Settings, caseIds: Collection<String>) = OptionsBuilder()
-    .include("^${Regex.escape(KoblasJmhBenchmark::class.java.name)}\\.run$")
-    .param("benchmarkMode", settings.mode)
-    .param("caseId", *caseIds.toTypedArray())
-    .warmupIterations(settings.warmups)
-    .warmupTime(TimeValue(settings.targetNanos, TimeUnit.NANOSECONDS))
-    .measurementIterations(settings.samples)
-    .measurementTime(TimeValue(settings.targetNanos, TimeUnit.NANOSECONDS))
-    .forks(settings.forks)
-    .threads(1)
-    .shouldFailOnError(true)
-    .apply {
-        val forkArguments = mutableListOf("-Dkoblas.bench.cases=${File(settings.casesPath).absolutePath}")
-        if (System.getenv("KOBLAS_BENCH_PROFILE_GC") == "true") addProfiler("gc")
-        if (System.getenv("KOBLAS_BENCH_PROFILE_COMPILATION") == "true") {
-            val output = File(settings.outputPath).absoluteFile
-            val log = output.parentFile.resolve("${output.nameWithoutExtension}-jit-%p.xml")
-            forkArguments += listOf("-XX:+UnlockDiagnosticVMOptions", "-XX:+LogCompilation", "-XX:LogFile=$log")
-        }
-        jvmArgsAppend(*forkArguments.toTypedArray())
-    }
-    .build()
-
-private fun appendJmhRows(
-    rowsByCase: MutableMap<String, MutableList<Measurement>>,
-    results: Collection<RunResult>,
-    supported: Map<String, AdmittedCase>,
-    settings: Settings,
-) {
-    for (result in results.sortedBy { it.params.getParam("caseId") }) {
-        val caseId = result.params.getParam("caseId")
-        val admitted = requireNotNull(supported[caseId])
-        var sample = 0
-        for (fork in result.benchmarkResults) {
-            for (iteration in fork.iterationResults) {
-                val operations = iteration.metadata.measuredOps
-                val nanosPerOperation = iteration.primaryResult.score
-                require(operations > 0 && nanosPerOperation.isFinite() && nanosPerOperation > 0) {
-                    "invalid JMH result for $caseId"
-                }
-                rowsByCase.getOrPut(caseId, ::arrayListOf) += measurement(
-                    admitted.case, settings, ++sample, nanosPerOperation, "ok", admitted.comparisonKind,
-                    admitted.timingMode, admitted.kernel, admitted.provider,
-                )
+    val settings = runnerSettings(args)
+    require(settings.jvm)
+    measure(settings, "jmh-average-time/${Version.getPlainVersion()}") {
+        val options = OptionsBuilder()
+            .include("^${Regex.escape(KoblasJmhBenchmark::class.java.name)}\\.run$")
+            .param("benchmarkMode", settings.mode)
+            .param("caseId", settings.case.id)
+            .warmupIterations(settings.warmups)
+            .warmupTime(TimeValue(settings.targetNanos, TimeUnit.NANOSECONDS))
+            .measurementIterations(settings.samples)
+            .measurementTime(TimeValue(settings.targetNanos, TimeUnit.NANOSECONDS))
+            .forks(settings.forks)
+            .threads(1)
+            .shouldFailOnError(true)
+            .build()
+        val forks = Runner(options).runSingle().benchmarkResults
+        require(forks.size == settings.forks)
+        forks.flatMap { fork ->
+            require(fork.iterationResults.size == settings.samples)
+            fork.iterationResults.map { iteration ->
+                require(iteration.metadata.measuredOps > 0)
+                iteration.primaryResult.score
             }
         }
-        require(sample == settings.samples * settings.forks) { "JMH returned $sample samples for $caseId" }
     }
-    for (caseId in supported.keys) require(caseId in rowsByCase) { "JMH returned no result for $caseId" }
 }

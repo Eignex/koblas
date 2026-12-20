@@ -1,99 +1,73 @@
 package com.eignex.koblas.bench
 
+import com.eignex.koblas.KoblasEngine
+import com.eignex.koblas.internal.kernels.PACKED_PRODUCT_MINIMUM_WORK
+import com.eignex.koblas.internal.scheduling.*
+import java.lang.reflect.Modifier
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class CasesFileTest {
-    @Test
-    fun `dense sweeps share a default case and span bounded explicit sizes`() {
-        val cases = Cases.parse(Files.readString(Path.of("cases.txt")))
-        for (operation in SWEPT) {
-            val defaults = Cases.select(cases, operation = operation).toSet()
-            val sweep = Cases.select(cases, "sweep", operation)
-            // A sweep of sizes nothing else runs would be its own incomparable scale, and 4096 is the width
-            // every operation carries in both suites.
-            assertTrue(
-                sweep.any { it.dimension(0) == 4096 && it in defaults },
-                "$operation's sweep does not share its 4096 case with the default suite",
-            )
-            assertTrue(sweep.size in 12..28, "$operation swept ${sweep.size} sizes")
-            assertTrue(sweep.minOf { it.dimension(0) } <= 8, "$operation's sweep starts above the call overhead")
-            assertEquals(262144, sweep.maxOf { it.dimension(0) }, operation)
+    private fun workloads() = Cases.parse(Files.readString(Path.of("cases.txt")))
+
+    @Test fun `inventory retains routine families across dense operations`() {
+        val routines = KoblasEngine::class.java.declaredMethods
+            .filter {
+                Modifier.isPublic(it.modifiers) &&
+                    !Modifier.isStatic(it.modifiers) &&
+                    !it.name.startsWith("get") &&
+                    '$' !in it.name
+            }.map { it.name }.toSet()
+        val cases = workloads()
+        val names = mapOf("scale" to "scal")
+        val covered = cases.map { it.operation }.toSet()
+
+        assertTrue(routines.all { names.getOrElse(it) { it } in covered },
+            "Review representative case membership when the engine adds a routine family")
+        assertEquals(120, cases.size)
+    }
+
+    @Test fun `inventory samples vector boundaries and different storage traversals`() {
+        val cases = workloads()
+
+        assertTrue(cases.filter { it.operation == "dot" }.map { it.dimension(0) }.containsAll(listOf(31, 32, 33)))
+        assertTrue(cases.filter { it.operation == "iamax" }.map { it.dimension(0) }.containsAll(listOf(255, 256, 257)))
+        assertTrue(cases.mapNotNull { it.options["stride"] }.toSet().containsAll(setOf("2", "-1", "-2")))
+    }
+
+    @Test fun `inventory samples packing and schedule boundaries with alternate orientations`() {
+        val cases = workloads()
+        val products = cases.filter { it.operation == "gemm" }
+        val work = products.map { it.dimensions.fold(1L) { product, extent -> product * extent } }
+
+        assertTrue(work.any { it < PACKED_PRODUCT_MINIMUM_WORK })
+        assertTrue(PACKED_PRODUCT_MINIMUM_WORK in work)
+        assertTrue(work.any { it > PACKED_PRODUCT_MINIMUM_WORK })
+        val crossing = products.filter {
+            it.dimension(0) > PRODUCT_BLOCK_ROWS &&
+                it.dimension(1) > PRODUCT_BLOCK_COLUMNS && it.dimension(2) > PRODUCT_BLOCK_DEPTH
+        }
+        assertTrue(crossing.any { it.options["layout"] == "borrowed" })
+        for (operation in listOf("trsm", "trmm")) {
+            assertTrue(cases.any {
+                it.operation == operation && it.option("side", "L") == "L" &&
+                    it.dimension(0) > TRIANGULAR_DIAGONAL_BLOCK && it.dimension(1) < 16
+            })
+            assertTrue(cases.any {
+                it.operation == operation && it.option("side", "L") == "R" &&
+                    it.dimension(1) > TRIANGULAR_DIAGONAL_BLOCK && it.dimension(0) < 16
+            })
+        }
+        for ((option, value) in listOf("transA" to "T", "transB" to "T", "uplo" to "U", "diag" to "U")) {
+            assertTrue(cases.any { it.options[option] == value })
         }
     }
 
-    @Test
-    fun `capture selection agrees with Kotlin across suites and smoke limits`() {
-        val cases = Cases.parse(Files.readString(Path.of("cases.txt")))
-        for ((suite, operation) in listOf("default" to "all", "default" to "dot", "default" to "ger-window-shrinking",
-            "sweep" to "dot", "sweep" to "sum")) {
-            for (smoke in listOf(false, true)) {
-                val process = ProcessBuilder("awk", "-v", "suite=$suite", "-v", "operation=$operation", "-v",
-                    "smoke=$smoke",
-                    "-f", "select-cases.awk", "cases.txt").redirectErrorStream(true).start()
-                val output = process.inputStream.bufferedReader().readText()
-                assertEquals(0, process.waitFor(), output)
-                val expected = Cases.select(cases, suite, operation).let { if (smoke) it.take(3) else it }
-                assertEquals(expected, Cases.parse(output))
-            }
-        }
-    }
+    @Test fun `inventory includes large and strided working sets`() {
+        val cases = workloads()
 
-    @Test
-    fun `capture rejects invalid and empty selections`() {
-        // gemm has no sweep, so asking for one is the empty intersection this rejects.
-        for ((suite, operation) in listOf("sweep" to "all", "unknown" to "dot", "sweep" to "gemm",
-            "default" to "unknown")) {
-            val process = ProcessBuilder("awk", "-v", "suite=$suite", "-v", "operation=$operation",
-                "-f", "select-cases.awk", "cases.txt").redirectErrorStream(true).start()
-            val output = process.inputStream.bufferedReader().readText()
-            assertEquals(2, process.waitFor(), output)
-        }
-    }
-
-    @Test
-    fun `capture rejects malformed membership even after smoke limit`() {
-        for (suffix in listOf("", "all", "default,default", "sweep,", ",sweep", "default,other",
-            "default+suite=sweep")) {
-            val process = ProcessBuilder("awk", "-v", "suite=default", "-v", "operation=all", "-v", "smoke=true",
-                "-f", "select-cases.awk").redirectErrorStream(true).start()
-            process.outputStream.bufferedWriter().use {
-                it.write("dot+1+uniform\ndot+2+uniform\ndot+3+uniform\ndot+7+uniform+suite=$suffix\n")
-            }
-            val output = process.inputStream.bufferedReader().readText()
-            assertEquals(2, process.waitFor(), output)
-        }
-    }
-
-    @Test
-    fun `default workload has stable supported identities`() {
-        val defaults = Cases.select(Cases.parse(Files.readString(Path.of("cases.txt"))))
-        val ids = defaults.joinToString("\n") { it.id }
-        val digest = MessageDigest.getInstance("SHA-256").digest(ids.toByteArray()).joinToString("") {
-            "%02x".format(it)
-        }
-
-        // The digest protects benchmark identities used to compare captures.
-        assertEquals("487f041f85819605e16f5466cb4b77f6959053ab067ff5e4d71ef23ccd532a3e", digest)
-    }
-
-    @Test
-    fun `shared workload is canonical and bounded`() {
-        val cases = Cases.parse(Files.readString(Path.of("cases.txt")))
-
-        assertEquals(SWEPT, cases.filter { "sweep" in it.suites }.map { it.operation }.toSet())
-        assertEquals(168, cases.count { "sweep" in it.suites })
-        assertEquals(234, cases.size)
-        assertEquals(82, Cases.select(cases).size)
-        assertEquals(cases.size, cases.map { it.id }.toSet().size)
-    }
-
-    private companion object {
-        /** Every Level 1 operation with a crossover to locate, which is every one a vendor implements. */
-        val SWEPT = setOf("dot", "sum", "asum", "nrm2", "iamax", "axpy", "scal", "swap", "rot")
+        assertTrue(cases.any { it.dimension(0) > 4194304 })
+        assertTrue(cases.any { it.dimension(0) > 1048576 && it.options["stride"] == "-2" })
     }
 }
