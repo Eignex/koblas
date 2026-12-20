@@ -54,8 +54,8 @@ DLLs and their dependencies need an absolute directory on `PATH`; Linux oneMKL i
 
 With `auto`, selection keeps the first compatible host library in platform order and hands it calls above
 internal measured cutoffs; smaller calls and missing exports stay on owned SIMD/scalar kernels. JDK 17–24,
-Android and iOS automatically use portable Kotlin. See the [benchmark reference](koblas-bench/REFERENCE.md)
-for tuning and measurement details.
+Android and iOS automatically use portable Kotlin. See [A/B benchmarks](koblas-bench/README.md)
+for comparisons on specific architectures.
 
 ## Explicit engines
 

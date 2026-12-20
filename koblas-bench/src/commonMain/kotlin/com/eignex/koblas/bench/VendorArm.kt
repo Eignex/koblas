@@ -51,16 +51,6 @@ internal val JVM_ENGINE_MODES: Set<String> = setOf("jvm-scalar", "jvm-simd", "jv
 /** Native arms: the portable engine and automatic vendor selection. The Native default owns no SIMD. */
 internal val NATIVE_ENGINE_MODES: Set<String> = setOf("native", "native-auto")
 
-/** A vendor-isolated automatic policy, with SIMD withheld by the launching process. */
-internal fun automaticVendorFromMode(mode: String): Vendor? {
-    if (!mode.startsWith("jvm-auto-") || mode in JVM_ENGINE_MODES) return null
-    require(mode.endsWith("-no-simd")) { "Automatic vendor modes must name the SIMD state" }
-    val name = mode.removePrefix("jvm-auto-").removeSuffix("-no-simd")
-    return requireNotNull(Vendor.entries.singleOrNull { it.vendorName.lowercase() == name }) {
-        "Unknown vendor in automatic mode $mode"
-    }
-}
-
 /**
  * Opens the vendor a mode names, failing loudly rather than quietly measuring something else.
  *

@@ -56,7 +56,6 @@ class PlatformJvmTest {
     fun `automatic selection without SIMD requires the module to be absent`() {
         if (ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent) {
             assertFailsWith<IllegalStateException> { resolveEngine("jvm-auto-no-simd") }
-            assertFailsWith<IllegalStateException> { resolveEngine("jvm-auto-openblas-no-simd") }
         } else {
             val (engine, identity) = resolveEngine("jvm-auto-no-simd")
             assertTrue(engine.roles?.vectors?.id != "jvm-simd", identity)

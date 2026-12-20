@@ -186,6 +186,15 @@ val packagedDesktopClasspath = with(kotlin.targets.getByName("jvm") as KotlinJvm
     desktopClasspath
 }
 
+tasks.register<JavaExec>("microbench") {
+    group = "benchmark"
+    description = "Times a local BLAS call on the packaged JVM library. Pass operation, size and engine with --args."
+    classpath = packagedDesktopClasspath
+    mainClass.set("com.eignex.koblas.Microbench")
+    javaLauncher.set(desktopJavaLauncher)
+    jvmArgs(desktopJvmArguments)
+}
+
 /** Each profile is a separate uninstrumented process with its own fixed runtime policy. */
 data class JvmCheckProfile(
     val name: String,

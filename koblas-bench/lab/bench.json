@@ -2,5 +2,6 @@
   "main": "com.eignex.koblas.bench.LabAdapter",
   "classpath": ["koblas-bench/build/lab/classes", "koblas-bench/build/lab/lib/*"],
   "buildTasks": [":koblas-bench:prepareLabBenchmark"],
-  "jvmArgs": ["-Xmx256m"]
+  "jvmArgs": ["-Xmx256m"],
+  "runtime": {"java": 25}
 }

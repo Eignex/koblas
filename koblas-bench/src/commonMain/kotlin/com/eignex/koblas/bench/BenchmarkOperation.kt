@@ -5,5 +5,5 @@ internal fun interface BenchmarkOperation {
     operator fun invoke(): Double
 }
 
-/** The timed callback representation, part of capture identity and regression controls. */
+/** The timed callback representation recorded in each capture. */
 internal const val BENCHMARK_CALLBACK_ABI = "primitive-double-v1"

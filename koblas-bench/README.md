@@ -1,183 +1,71 @@
-# koblas-bench
+# Koblas A/B benchmarks
 
-CPU benchmarks of operations on a selected `KoblasEngine`, including exact vendor engines. Requires JDK 25.
-Run commands from the repository root.
+Compare two revisions or engines on the same hardware through [Eignex Lab](https://lab.eignex.com).
+Run a separate job for each architecture. The lab runs both arms of each workload and repetition
+on one worker in one attempt. Other rows may use different eligible workers.
 
-## Run a capture
+## Run a pair
 
-```bash
-# Quick integration check; smoke timings are not performance evidence.
-koblas-bench/capture-report.sh --targets jvm-scalar,jvm-simd --smoke \
-  --output koblas-bench/build/benchmarks/smoke
-
-# Compare scalar and SIMD dot products over three rounds.
-koblas-bench/capture-report.sh --targets jvm-scalar,jvm-simd --operation dot \
-  --rounds 3 --samples 5 --warmups 5 --target-ms 200 --forks 2 \
-  --output koblas-bench/build/benchmarks/dot
-```
-
-Use `--suite sweep --operation dot` for the larger dot size sweep, or `--cases PATH` for a custom
-[case file](cases.txt). `capture-report.sh --help` lists the available options.
-On Linux, `--cpu spread` chooses and pins a lightly loaded allowed core; it does not reserve it.
-
-For copy tuning, `--cases koblas-bench/lab/cases-copy-throughput.txt` covers short and streaming
-lengths, strided fallbacks and an unchanged dot-product control.
-
-| Target | Measures |
-|---|---|
-| `jvm-scalar` | Portable Kotlin |
-| `jvm-simd` | JVM SIMD with its scalar fallbacks |
-| `jvm-owned` | The owned selection, which is the default: owned SIMD and scalar kernels under the measured cutoffs, with no host library |
-| `jvm-auto` | Automatic selection: the owned kernels plus the first compatible vendor above its cutoffs |
-| `jvm-auto-no-simd` | Automatic selection launched without the Vector API module, for tuning cutoffs without SIMD |
-| `native`, `native-auto` | The portable Kotlin/Native engine and Native automatic selection, which composes a host library |
-| `<vendor>`, `<vendor>-jvm` | Native and JVM vendor bindings; JVM timings include array transfers |
-
-Vendor names are `openblas`, `onemkl`, `aocl`, `armpl` and `accelerate`; choose those available on the host.
-For example, `--libraries onemkl --targets jvm-simd,onemkl-jvm` compares JVM SIMD with the JVM oneMKL
-binding. Target availability and Native cross-compilation are covered in the [reference](REFERENCE.md).
-
-## Read the results
-
-Captures write one CSV per target plus `metadata.txt` into the chosen output directory. Repeated
-captures keep each round under `pass-1`, `pass-2`, and so on. Engine rows record timing and the
-selected engine; pinning an exact engine through `KoblasEngine` is what makes an arm exact, and an
-engine's name alone does not establish that a given size vectorized.
-
-Compare matching cases and settings on the same host. For repeated captures, take the median of each
-case's round medians, inspect the spread, and check unchanged controls. Setup validates results against
-scalar references before timing. Workloads differ in whether reset or allocation is timed;
-check their [definitions](REFERENCE.md#cases) before comparing them.
-
-Prepared Native executables belong to each revision's verified build workspace. Shared lab inputs
-contain workload data and external vendor packages; a revision's executable is recorded as the
-`nativeExecutable` case attribute and its path and SHA-256 are retained in `native-program.txt`.
-This permits paired revisions whose programs differ while keeping workload input bytes identical.
-
-Timed callbacks use `BenchmarkOperation.invoke(): Double`, a primitive JVM signature, including
-nested vector and indexed callbacks. `verifyBenchmarkCallbacks`, run by `check` and benchmark
-preparation, rejects generic function calls and primitive boxing on their visible harness call
-paths. It checks lambda targets, class implementations and virtual helper dispatch; allocations
-inside the measured library operation remain observable. Setup and reporting stay outside this
-rule. Captures identify the format as `primitive-double-v1`, also recorded in lab regression
-controls, so results from the older boxed callback harness do not establish a kernel speedup.
-
-For JVM compiler diagnostics, `lab/cases-jit-policy.txt` samples vector casts, product edges,
-retained scratch and sparse scheduling. Compare assertions on/off separately under normal tiering,
-`-XX:+TieredCompilation -XX:TieredStopAtLevel=1` and `-XX:-TieredCompilation`.
-Use the policy arms (`jvm-owned` or `jvm-auto`) to measure C1-only execution, which falls back to
-scalar owned kernels. The exact `jvm-simd` arm requires C2 compilation.
-For logs attributed to the measured JMH fork, the lab parameter `profile-compilation=true`
-(`KOBLAS_BENCH_PROFILE_COMPILATION=true` locally) retains `*-jit-*.xml` files beside each target's
-CSV. These HotSpot logs record the compiler, compilation level and inlining decisions separately
-for every fork. Instrumented timings are not performance evidence, and this instrumentation is
-refused in the fixed status-regression protocol. Compare policy changes within each compiler regime;
-non-tiered C2 collects profiles differently from normal tiering.
-
-## Details
-
-- [Capture reference](REFERENCE.md): options, workload definitions, attribution, host setup, lab adapter and scoring.
-- [Case inventory](cases.txt): available workloads and sizes.
-- [Engine guide](../BACKENDS.md): library setup, automatic selection and native thresholds.
-
-## Per-commit status sweep
-
-`lab/recipes/status-sweep-jvm.json` runs `jvm-owned`, `jvm-auto`, `jvm-simd`, `accelerate-jvm` and
-`jvm-scalar` together for each workload on the frozen **status-v4** inventory:
-133 engine workloads. It covers the engine routine families and samples
-vector crossover neighbors, odd tails, rectangular and transposed products, upper triangles, right-side
-operations, unit diagonals, strided vectors, borrowed GEMM storage and retained scratch. A borrowed product
-crosses all three product cache block extents, and triangular cases cross the diagonal block with few right-hand
-sides. Sparse cases sample three densities and uniform, banded, skewed, empty-column and mixed support.
-
-This is a bounded change detector. It deliberately samples independent risk factors rather than taking their
-Cartesian product or counting every public overload. [The v4 inventory](lab/cases-status-sweep-v4.txt) records
-membership and intent; tests protect representative coverage and frozen identities. The lab parameter
-`sweep-profile=status-v4` selects the core, and `extended-v2` selects the broader inventory. A profile and a custom `cases` path are mutually exclusive. Status requests default to v4;
-profile names are carried into case parameters, regression suite attributes and measurement controls so a
-profile change establishes a fresh baseline. Timing controls remain fixed. Multi-engine rows use a separate `-engines-v2` regression suite and
-export `median_ns` for `jvm-owned` plus `median_ns/<target>` for the other engines. Every metric retains
-its requested engine, measured provider and actual kernel; SIMD-arm measurements may reach scalar
-fallbacks. The exact Accelerate arm records unsupported operations as untimed gaps, including sparse
-operations and sum; those gaps never acquire portable timings. The optional five-engine recipe,
-`lab/recipes/status-sweep.json`, also covers portable and automatic Kotlin/Native. Every owned engine must support every workload; exact vendor gaps stay untimed.
-
-The recipe matches the local Mac arm64 platform used by Klause's status sweep. It checks `main` every 120
-seconds, runs at priority 98 with one vCPU (one case at a time), and requests a 5400-second
-active-time ceiling including preparation for the four JVM arms. Queue waits and pauses are outside that ceiling. The recipe requests three
-independent repetitions using `repeats=3` and `repeatOrder=pass`: run the full inventory once before
-starting the next repetition.
-Each workload's engine arms stay on one machine in one worker attempt. `arm-order=rotate` rotates the
-first engine across workloads; it does not split arms across workers. Every JVM arm has one JMH fork,
-one round, three 100ms warmup iterations and three 100ms measurement iterations, Serial GC and a fixed
-512MiB heap. The JVM recipe prepares only JVM classes and libraries. The optional five-engine recipe
-also builds and freezes the Mac arm64 Native executable. The trend uses the median
-of the three independent capture medians. Raw captures and failures remain
-available; incomplete repetitions or changed controls cannot establish an aggregate baseline. The JMH
-iterations within one capture remain consecutive; the three independent captures are spread across the run.
-This is a short change detector; use longer paired captures to measure small differences.
-
-Each case validates numerical results against a scalar reference before timing, including complete backing
-buffers for indexed sparse mutations, retains the raw CSV/logs and exports `median_ns` in ns/op.
-A numerical/capture failure, a missing engine report or an unsupported default-engine workload fails its case. The lab's `metric-v1`
-confirmation policy selects correctness transitions and timing changes beyond 15%, reuses both accepted revision
-builds and frozen inputs, and runs three paired blocks at priority 99. Each block runs both revisions on one machine
-in one attempt; other rows may use other compatible local machines. Confirmation repetitions also run as
-full inventory passes, and revision arm order rotates between passes. A majority must agree. Changed controls,
-missing samples, instrumentation and skipped cases cannot vote. At most 40 affected workloads are confirmed per
-run, prioritizing correctness transitions; the rest stay unconfirmed. Retain failed-attempt costs separately.
-
-The report plots JVM SIMD candidate regression counts and performance against each workload's own
-fixed baseline, including theme panels. The case table keeps absolute ns/op and each engine's own
-historical comparison separate. Paired confirmations compare their recorded neighboring revisions and vote independently
-for each exported engine metric; their status is kept distinct from fixed-baseline candidates.
-
-The regression charts deliberately show exact `jvm-simd` measurements. `jvm-owned` and `jvm-auto` are
-selection policies and cannot populate that line, even when some of their operations select SIMD. Each policy
-arm is named by the selection it measures, so it keeps its meaning when the shared default changes. The case
-table shows independently measured JVM SIMD, Accelerate and portable results alongside both policies.
-Missing or unsupported exact-engine arms remain explicit gaps.
-
-Before changing the installed schedule, deploy coordinator support for `repeatOrder=pass`, repeated
-workload median aggregation, `regressionMetrics` and engine-aware trend fields. Pilot the actual JVM
-comparison recipe on Mac arm64 and record preparation, active time and failures before installing it.
-Keep the three inventory passes and paired workload rows; the previous 600-second cap was budgeted
-for one default-engine arm.
-`lab/recipes/status-sweep-default.json` retains that older protocol. The optional five-engine Native recipe
-still requires a separate pilot and is not enabled by the JVM comparison schedule.
-
-After deployment and the pilot, register it with the maintained HTTP client:
+Run from the repository root with `jq` and the maintained `lab` client. Both refs must be pushed
+and support this adapter. [pair.sh](lab/pair.sh) prints a request without submitting it.
 
 ```bash
-lab schedule koblas-sweep main koblas-bench/lab/recipes/status-sweep-jvm.json 120
+# Compare two revisions of the owned JVM engine on AVX-512 workers.
+koblas-bench/lab/pair.sh linux/x86_64 dot+4096+uniform main my-branch > pair.json
+job=$(lab run --tags 'simd:avx512' pair.json | jq -er .id) &&
+  lab wait "$job" && lab cases "$job" --paired
+
+# Compare scalar and SIMD on the same revision, across all GEMM cases on ARM64.
+koblas-bench/lab/pair.sh linux/arm64 gemm main main jvm-scalar jvm-simd > arm.json
+lab run arm.json
+
+# Compare two Native revisions on Apple silicon.
+koblas-bench/lab/pair.sh mac/arm64 dot+4096+uniform main my-branch native > mac.json
+lab run mac.json
 ```
 
-## Extended sweep
+The arguments are platform/architecture, workload, baseline ref, candidate ref and optionally
+one mode for both arms or two separate modes. The default is `jvm-owned`.
 
-[Extended v2](lab/cases-sweep-extended-v2.txt) contains the 133 core cases plus 51 selected cases for larger
-working sets, additional vector crossovers, strided storage and matrix orientations. It is an opt-in capture;
-the recipes do not install schedules:
+| Runtime | Modes |
+| --- | --- |
+| JVM | `jvm-owned`, `jvm-scalar`, `jvm-simd`, `jvm-auto`, `jvm-auto-no-simd`, `jvm-vendor-openblas` |
+| Kotlin/Native | `native` (portable), `native-auto`, `native-vendor-openblas` |
 
-- [Mac arm64](lab/recipes/sweep-extended-mac-arm64.json) compares `jvm-owned`, `jvm-auto`, `jvm-scalar` and `jvm-simd`.
-- [Linux x64](lab/recipes/sweep-extended-linux-x86_64.json) also compares `native` and `native-auto`.
+Replace `openblas` with an [installed vendor](../BACKENDS.md) such as `accelerate` on macOS.
+An unavailable exact engine fails. A vendor without an entry point for the workload is
+skipped without a timing. JVM vendor timings include array transfers.
 
-Each workload keeps every selected arm together on one compatible machine and worker attempt. Placement is
-automatic and may change between rows. These captures retain raw reports;
-they use the ordinary comparison protocol rather than the short status regression policy. They use 20 warmups,
-five samples, 200ms iterations, two JVM forks and three rotating rounds.
+## Choose hardware
 
-For a local capture, use the inventory directly:
+The adapter requires the requested platform and architecture on every row. JVM and Native
+support `linux/x86_64`, `linux/arm64`, `mac/arm64` and `windows/x86_64`. The JVM also accepts
+`windows/arm64` and `mac/x86_64`. Linux ARM64 Native binaries are cross-compiled on Linux x64.
+The lab runs each revision's own executable. JVM measurements use JDK 25.
+
+Omit `--tags` for automatic placement within the selected platform and architecture.
+Use `lab capacity show | jq '.pools[].tags'` to see cloud pool capabilities. All requested tags
+must match. A CPU family can span many machines. A specific machine needs a unique eligible
+worker label. The lab reserves `local` and `!cloud` for scheduled and reference jobs.
+A supported build target still needs compatible workers.
+
+## Choose work and read results
+
+Pass one shape such as `gemm+65x17x129+uniform+transA=T` or an operation name from
+[cases.txt](cases.txt). The adapter also accepts a repository-relative `cases` file with an
+optional `operation` filter. Use identical input bytes on both revisions.
+
+The request uses three paired passes. Each JVM arm runs two JMH forks, each with five warmups
+and five measurement iterations of 200 ms. Native uses five warmups and five calibrated batches.
+Override `warmups`, `samples`, `target-ms`, JVM `forks` or `case-timeout` (default 300 seconds)
+as strings under `bench.request.parameters`. Keep timing controls equal across revisions.
 
 ```bash
-koblas-bench/capture-report.sh --targets jvm-owned,jvm-auto,jvm-scalar,jvm-simd \
-  --cases koblas-bench/lab/cases-sweep-extended-v2.txt \
-  --rounds 3 --samples 5 --warmups 20 --target-ms 200 --forks 2 \
-  --output koblas-bench/build/benchmarks/extended
+lab cases "$job" --json | jq -c '{arm, problem, repeat, host, status,
+  timing: .record.metrics, details: .record.details}'
 ```
 
-Before deploying a changed core recipe, pilot the actual prepared row protocol on its target platform. Record
-preparation time, total active time, row duration spread and failures; capture/JVM startup and reference checks
-are part of the cost beyond the nominal 600ms of iterations per row. Use the measured budget for the selected engine recipe; a default-only pilot does not budget the
-additional comparison arms. A local capture of the whole inventory validates cases, but does
-not reproduce the lab's per-row startup and placement costs. The documented confirmation cap remains 40 rows;
-a broader change can leave additional affected rows unconfirmed and needs follow-up from the lab owner.
+Compare `median_ns` within each accepted pair. A candidate/baseline ratio below one means
+the candidate was faster. Inspect raw samples, timing boundaries, CPU and provider in
+`details`. The engine name alone cannot establish that a size used SIMD. `run.log` retains
+the runner output, including vendor and thread evidence. Keep failed attempts separate.

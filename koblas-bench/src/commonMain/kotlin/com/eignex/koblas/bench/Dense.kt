@@ -7,10 +7,7 @@ internal data class CaseWork(
     val timingMode: String,
     val run: BenchmarkOperation,
     val result: DoubleArray? = null,
-    /**
-     * What the row was timed on. Declined cases have no call to describe; [measurement] requires one for every
-     * timed row.
-     */
+    /** The engine and operation attributed to the timed call. */
     val kernel: String? = null,
     /** The bound provider, or scheduled arithmetic when no whole-call provider was selected. */
     val provider: String? = null,

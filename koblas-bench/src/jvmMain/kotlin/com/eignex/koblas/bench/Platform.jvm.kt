@@ -2,16 +2,6 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.internal.engine.*
-import java.nio.file.Files
-import java.nio.file.Path
-
-internal actual fun readTextFile(path: String): String = Files.readString(Path.of(path))
-
-internal actual fun writeTextFile(path: String, text: String) {
-    val target = Path.of(path)
-    target.parent?.let(Files::createDirectories)
-    Files.writeString(target, text)
-}
 
 internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
     val vectorModule = ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent
@@ -31,19 +21,7 @@ internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
             check(!vectorModule) { "$mode must launch without jdk.incubator.vector" }
             KoblasEngine.select("auto")
         }
-        else -> automaticVendorFromMode(mode)?.let { vendor ->
-            check(!vectorModule) { "$mode must launch without jdk.incubator.vector" }
-            val host = requireNotNull(openVendor(vendor)) {
-                "Requested ${vendor.vendorName} is unavailable"
-            }
-            val selected =
-                standardEngine(EngineRuntime.Jvm,
-                    vendorLookup = KoblasEngine::class.java.module.isNativeAccessEnabled, owned = null) { candidate ->
-                    host.takeIf { candidate == vendor }
-                }
-            check(selected.vendor == vendor) { "Requested vendor is incompatible with this host" }
-            selected
-        } ?: error("unknown JVM mode $mode")
+        else -> error("unknown JVM mode $mode")
     }
     return engine to engineIdentity(mode, engine)
 }

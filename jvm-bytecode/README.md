@@ -68,8 +68,8 @@ The benchmark module also runs `verifyBenchmarkCallbacks` before preparation and
 harness-side call paths, including nested helpers and virtual dispatch, and rejects erased
 `FunctionN.invoke` calls, primitive box/unbox calls, and boxed method-reference adaptation.
 It handles invokedynamic and class-based SAM implementations. Cold setup/reporting and the
-measured library operation are outside this harness check. Captures and regression controls
-record `primitive-double-v1`; compare numerical changes using the same callback representation.
+measured library operation are outside this harness check. Captures record `primitive-double-v1`.
+Compare numerical changes using the same callback representation.
 Inherited callback and helper bodies are resolved through their superclass and interface declarations,
 including an implementation inherited from a superclass that does not itself implement the callback interface.
 Nested lambda targets are followed from timed code, including callbacks constructed during setup and

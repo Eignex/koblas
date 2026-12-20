@@ -1,5 +1,0 @@
-# Compilation diagnostics sample vector casts, packed edges, retained scratch and sparse scheduling.
-dot+4096+uniform
-iamax+257+uniform
-gemm+33x33x33+uniform
-trsm+65x3+triangular+side=L+uplo=L+transA=N+diag=N

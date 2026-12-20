@@ -84,9 +84,16 @@ Android uses the same dependency with Java 17 bytecode support and minimum API l
 implementation with no NDK setup. iOS uses the `commonMain` dependency with `iosArm64()` and `iosSimulatorArm64()`
 targets and needs no external numerical library.
 
+## Quick local timings
+
+Run `./gradlew :koblas:microbench --args="dot 4096 owned"` to time the packaged JVM library.
+Choose `dot`, `sum`, `asum` or `nrm2`, a vector length and an [engine](BACKENDS.md).
+This development check prints a median after warmup. Use [paired lab runs](koblas-bench/README.md)
+to compare revisions or architectures.
+
 ## Guides
 
 - [Engines and native libraries](BACKENDS.md): startup selection, acceleration flags and explicit engines.
 - [Architecture](ARCHITECTURE.md): package layout, scheduling, kernels and bytecode boundaries.
 - [API overview](koblas/module.md): dense Levels 1–3 BLAS operations.
-- [Benchmarks](koblas-bench/README.md): reproducible comparisons and measurement reports.
+- [Benchmarks](koblas-bench/README.md) for paired JVM and Native runs on selected hardware.
