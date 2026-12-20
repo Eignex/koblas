@@ -199,9 +199,9 @@ internal object SimdDenseAllocationCheck {
 
         for (lower in booleanArrayOf(true, false)) {
             assertAllocationFree("gemmt lower=$lower", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
-                kernels.scheduleGemmt(
+                kernels.scheduleGemm(
                     1e-12, a, 0, order, false, b, 0, order, false, order,
-                    -0.25, c, 0, order, order, order, lower, pool,
+                    -0.25, c, 0, order, order, order, pool, lower,
                 )
                 c[0]
             }

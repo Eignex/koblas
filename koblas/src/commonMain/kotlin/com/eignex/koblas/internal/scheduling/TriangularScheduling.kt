@@ -4,7 +4,7 @@ package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.internal.kernels.KernelSet
 import com.eignex.koblas.internal.kernels.TriangularKernels
-import com.eignex.koblas.internal.kernels.scalar.scalarScale
+import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrowOptional
 
@@ -23,35 +23,12 @@ internal inline fun forEachTriangularBlock(
     block: Int,
     lower: Boolean,
     solve: Boolean,
-    action: (
-        start: Int,
-        size: Int,
-        targetStart: Int,
-        targetCount: Int,
-        sourceStart: Int,
-        sourceCount: Int,
-    ) -> Unit,
+    action: (start: Int, size: Int, restStart: Int, restCount: Int) -> Unit,
 ) {
-    val ascending = if (solve) lower else !lower
-    var boundary = if (ascending) 0 else order
-    while (if (ascending) boundary < order else boundary > 0) {
-        val start = if (ascending) {
-            boundary
-        } else if (boundary > block) {
-            boundary - block
-        } else {
-            0
-        }
-        val end = if (ascending) if (order - boundary > block) boundary + block else order else boundary
-        val size = end - start
-        val restStart = if (ascending) end else 0
-        val restCount = if (ascending) order - end else start
-        if (solve) {
-            action(start, size, restStart, restCount, start, size)
-        } else {
-            action(start, size, start, size, restStart, restCount)
-        }
-        boundary = if (ascending) end else start
+    val ascending = solve == lower
+    forEachPanel(order, block) { offset, size ->
+        val start = if (ascending) offset else order - offset - size
+        action(start, size, if (ascending) start + size else 0, order - offset - size)
     }
 }
 
@@ -59,68 +36,48 @@ internal inline fun forEachTriangularBlock(
  * Triangular solve or multiply over coefficients already staged against overlap with [b].
  * Scale right-hand sides by [alpha] before substitution; other placements may round differently.
  */
-internal fun triangularMatrix(
-    kernels: KernelSet,
-    t: DoubleArray,
-    order: Int,
-    b: DoubleArray,
-    ldb: Int,
-    sides: Int,
-    lower: Boolean,
-    transpose: Boolean,
-    unitDiag: Boolean,
-    right: Boolean,
+internal fun KernelSet.scheduleTriangularMatrix(
     alpha: Double,
+    a: DoubleArray,
+    aOffset: Int,
+    lda: Int,
+    order: Int,
+    lower: Boolean,
+    unitDiag: Boolean,
+    transpose: Boolean,
+    b: DoubleArray,
+    bOffset: Int,
+    ldb: Int,
+    rows: Int,
+    columns: Int,
+    right: Boolean,
     solve: Boolean,
     arrays: BufferPool?,
-    tOffset: Int = 0,
-    ldt: Int = order,
-    bOffset: Int = 0,
 ) {
-    if (alpha != 1.0) {
-        val rows = if (right) sides else order
-        val cols = if (right) order else sides
-        if (ldb == rows) {
-            scalarScale(b, bOffset, 1, alpha, rows * cols)
-        } else {
-            for (j in 0 until cols) scalarScale(b, bOffset + j * ldb, 1, alpha, rows)
-        }
-    }
+    scaleRegion(b, bOffset, rows, columns, ldb, alpha)
+    val sides = if (right) rows else columns
     val flip = transpose != right
     val mLower = lower != flip
     val orderStride = if (right) ldb else 1
     val rhsStride = if (right) 1 else ldb
-    val block = if (TRIANGULAR_DIAGONAL_BLOCK < order) TRIANGULAR_DIAGONAL_BLOCK else order
-    val triangles = kernels.triangular
-    val group = triangularGroup(triangles, block, sides)
+    val block = minOf(TRIANGULAR_DIAGONAL_BLOCK, order)
+    val triangles = triangular
+    val group = maxOf(1, minOf(sides, triangles.rightHandSideGroup(block, sides)))
     val gathers = triangles.gathersRightHandSides(rhsStride, block, sides)
     arrays.borrowOptional(if (gathers) block * group else 0) { gathered ->
-        forEachTriangularBlock(order, block, mLower, solve) {
-                start,
-                size,
-                targetStart,
-                targetCount,
-                sourceStart,
-                sourceCount,
-            ->
+        forEachTriangularBlock(order, block, mLower, solve) { start, size, restStart, restCount ->
             diagonalStep(
-                triangles, t, ldt, tOffset, start, size, flip, mLower, unitDiag, solve,
+                triangles, a, lda, aOffset, start, size, flip, mLower, unitDiag, solve,
                 b, bOffset, orderStride, rhsStride, sides, group, gathers, gathered,
             )
-            if (targetCount > 0 && sourceCount > 0) {
+            if (restCount > 0) {
                 triangularUpdate(
-                    kernels, if (solve) -1.0 else 1.0, t, ldt, tOffset, flip, b, bOffset, ldb,
-                    sides, right, targetStart, targetCount, sourceStart, sourceCount, arrays,
+                    this, solve, a, lda, aOffset, flip, b, bOffset, ldb,
+                    sides, right, start, size, restStart, restCount, arrays,
                 )
             }
         }
     }
-}
-
-internal fun triangularGroup(triangles: TriangularKernels, block: Int, sides: Int): Int {
-    val recommended = triangles.rightHandSideGroup(block, sides)
-    val bounded = if (recommended > sides) sides else recommended
-    return if (bounded < 1) 1 else bounded
 }
 
 private fun diagonalStep(
@@ -169,7 +126,7 @@ private fun diagonalStep(
     }
 }
 
-private fun substitute(
+internal fun substitute(
     triangles: TriangularKernels,
     solve: Boolean,
     t: DoubleArray,
@@ -199,7 +156,7 @@ private fun substitute(
 
 private fun triangularUpdate(
     kernels: KernelSet,
-    coefficient: Double,
+    solve: Boolean,
     t: DoubleArray,
     order: Int,
     tOffset: Int,
@@ -209,12 +166,18 @@ private fun triangularUpdate(
     ldb: Int,
     sides: Int,
     right: Boolean,
-    targetStart: Int,
-    targetCount: Int,
-    sourceStart: Int,
-    sourceCount: Int,
+    start: Int,
+    size: Int,
+    restStart: Int,
+    restCount: Int,
     arrays: BufferPool?,
 ) {
+    // A solve updates the remaining rows from the solved block. A multiply reads them into this block.
+    val coefficient = if (solve) -1.0 else 1.0
+    val targetStart = if (solve) restStart else start
+    val targetCount = if (solve) restCount else size
+    val sourceStart = if (solve) start else restStart
+    val sourceCount = if (solve) size else restCount
     val triangleOffset = tOffset + triangleWindow(order, transposed, targetStart, sourceStart)
     if (right) {
         productWindow(

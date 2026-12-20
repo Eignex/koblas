@@ -8,9 +8,8 @@ import com.eignex.koblas.internal.scheduling.*
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.isWholeMatrix
 import com.eignex.koblas.internal.storage.requireMatrixWindow
-import com.eignex.koblas.internal.storage.sameRegion
 
-/** Shared GEMM validation, alias preparation and arithmetic dispatch. */
+/** Shared GEMM and GEMMT validation, alias preparation and arithmetic dispatch. */
 internal fun KoblasEngine.multiplyDenseMatrices(
     m: Int,
     n: Int,
@@ -28,73 +27,34 @@ internal fun KoblasEngine.multiplyDenseMatrices(
     c: DoubleArray,
     cOffset: Int,
     ldc: Int,
+    lower: Boolean? = null,
 ) {
+    val what = if (lower == null) "gemm" else "gemmt"
+    val operation = if (lower == null) EngineImplementation.Gemm else EngineImplementation.Gemmt
     val aRows = if (transposeA) k else m
     val aCols = if (transposeA) m else k
     val bRows = if (transposeB) n else k
     val bCols = if (transposeB) k else n
-    requireMatrixWindow(a.size, aOffset, aRows, aCols, lda, "gemm A")
-    requireMatrixWindow(b.size, bOffset, bRows, bCols, ldb, "gemm B")
-    requireMatrixWindow(c.size, cOffset, m, n, ldc, "gemm C")
+    requireMatrixWindow(a.size, aOffset, aRows, aCols, lda, what, "A")
+    requireMatrixWindow(b.size, bOffset, bRows, bCols, ldb, what, "B")
+    requireMatrixWindow(c.size, cOffset, m, n, ldc, what, "C")
     val borrowed = !isWholeMatrix(a, aOffset, aRows, aCols, lda) ||
         !isWholeMatrix(b, bOffset, bRows, bCols, ldb) ||
         !isWholeMatrix(c, cOffset, m, n, ldc)
-    val routed = hostForCall(EngineImplementation.Gemm, m, n, k, borrowed)
+    val routed = hostForCall(operation, m, n, k, borrowed)
     prepareProduct(
         alpha, a, aOffset, aRows, aCols, lda, b, bOffset, bRows, bCols, ldb,
-        beta, c, cOffset, m, n, ldc, k, null, null, null,
+        beta, c, cOffset, m, n, ldc, k, lower, null, null,
     ) { av, ao, ald, bv, bo, bld ->
-        if (routed != null) {
+        if (routed == null) {
+            requireNotNull(roles).scheduleGemm(
+                alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, k, beta, c, cOffset, ldc, m, n, null, lower,
+            )
+        } else if (lower == null) {
             routed.cblasGemm(alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, beta, c, cOffset, m, n, k, ldc)
         } else {
-            requireNotNull(roles).scheduleGemm(
-                alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, k, beta, c, cOffset, ldc, m, n, null,
-            )
-        }
-    }
-}
-
-/** Shared selected-triangle product preparation and arithmetic dispatch. */
-internal fun KoblasEngine.multiplyDenseMatricesInTriangle(
-    n: Int,
-    k: Int,
-    alpha: Double,
-    a: DoubleArray,
-    aOffset: Int,
-    lda: Int,
-    transposeA: Boolean,
-    b: DoubleArray,
-    bOffset: Int,
-    ldb: Int,
-    transposeB: Boolean,
-    beta: Double,
-    c: DoubleArray,
-    cOffset: Int,
-    ldc: Int,
-    lower: Boolean,
-) {
-    val aRows = if (transposeA) k else n
-    val aCols = if (transposeA) n else k
-    val bRows = if (transposeB) n else k
-    val bCols = if (transposeB) k else n
-    requireMatrixWindow(a.size, aOffset, aRows, aCols, lda, "gemmt A")
-    requireMatrixWindow(b.size, bOffset, bRows, bCols, ldb, "gemmt B")
-    requireMatrixWindow(c.size, cOffset, n, n, ldc, "gemmt C")
-    val borrowed = !isWholeMatrix(a, aOffset, aRows, aCols, lda) ||
-        !isWholeMatrix(b, bOffset, bRows, bCols, ldb) ||
-        !isWholeMatrix(c, cOffset, n, n, ldc)
-    val routed = hostForCall(EngineImplementation.Gemmt, n, n, k, borrowed)
-    prepareProduct(
-        alpha, a, aOffset, aRows, aCols, lda, b, bOffset, bRows, bCols, ldb,
-        beta, c, cOffset, n, n, ldc, k, lower, null, null,
-    ) { av, ao, ald, bv, bo, bld ->
-        if (routed != null) {
             routed.cblasGemmt(
                 alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, beta, c, cOffset, n, k, ldc, lower,
-            )
-        } else {
-            requireNotNull(roles).scheduleGemmt(
-                alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, k, beta, c, cOffset, ldc, n, n, lower, null,
             )
         }
     }
@@ -126,11 +86,10 @@ internal fun KoblasEngine.multiplySymmetricMatrices(
         !isWholeMatrix(b, bOffset, m, n, ldb) ||
         !isWholeMatrix(c, cOffset, m, n, ldc)
     val routed = hostForCall(EngineImplementation.Symm, m, n, order, borrowed)
-    val pool = if (routed == null && m > 0 && n > 0 && order > 0 && alpha != 0.0) BufferPool() else null
-    val aTriangle = if (sameRegion(a, aOffset, order, order, lda, b, bOffset, m, n, ldb)) null else lower
+    val pool = if (routed == null && m > 0 && n > 0 && alpha != 0.0) BufferPool() else null
     prepareProduct(
         alpha, a, aOffset, order, order, lda, b, bOffset, m, n, ldb,
-        beta, c, cOffset, m, n, ldc, order, null, aTriangle, pool,
+        beta, c, cOffset, m, n, ldc, order, null, lower, pool,
     ) { av, ao, ald, bv, bo, bld ->
         if (routed != null) {
             routed.cblasSymm(alpha, av, ao, ald, lower, bv, bo, bld, beta, c, cOffset, m, n, ldc, right)
@@ -240,9 +199,9 @@ internal fun KoblasEngine.applyDenseTriangularMatrix(
     val operation = if (solve) EngineImplementation.Trsm else EngineImplementation.Trmm
     val borrowed = !isWholeMatrix(a, aOffset, order, order, lda) || !isWholeMatrix(b, bOffset, m, n, ldb)
     val routed = hostForCall(operation, m, n, order, borrowed)
-    val pool = if (routed == null && m > 0 && n > 0 && order > 0 && alpha != 0.0) BufferPool() else null
+    val pool = if (routed == null && m > 0 && n > 0 && alpha != 0.0) BufferPool() else null
     prepareTriangularMatrix(
-        a, aOffset, order, lda, b, bOffset, m, n, ldb, lower, unitDiag, right, alpha,
+        a, aOffset, order, lda, b, bOffset, m, n, ldb, lower, unitDiag, alpha,
         if (solve) "trsm" else "trmm", pool,
     ) { values, offset, ald ->
         if (routed != null) {

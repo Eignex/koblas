@@ -59,6 +59,20 @@ class ProductSchedulingTest {
         }
     }
 
+    @Test
+    fun `an unpacked product agrees with the reference across row blocks`() = withEngines { engine ->
+        val rows = 2 * PRODUCT_BLOCK_ROWS + 3
+        val columns = 2
+        val depth = 53
+        assertFalse(engine.productProvider.packsProduct(rows, columns, depth))
+
+        for (transposeA in booleanArrayOf(false, true)) {
+            for (transposeB in booleanArrayOf(false, true)) {
+                checkProduct(engine, rows, columns, depth, transposeA, transposeB, 0.875, -0.25, rng)
+            }
+        }
+    }
+
     // Beta reaches the first depth block and nothing after it, so a later block reading the destination
     // again would bring the poison back.
     @Test
