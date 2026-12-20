@@ -6,7 +6,6 @@ import com.eignex.koblas.internal.storage.*
 
 /** A matrix snapshot keeps its geometry in primitive fields rather than a temporary container. */
 private inline fun <T> withRegionSnapshot(
-    arrays: BufferPool?,
     aValues: DoubleArray,
     aOffset: Int,
     aRows: Int,
@@ -15,14 +14,14 @@ private inline fun <T> withRegionSnapshot(
     lower: Boolean?,
     unitDiag: Boolean,
     block: (DoubleArray, Int, Int) -> T,
-): T = arrays.borrow(entryCount(aRows, aCols)) { copy ->
+): T {
+    val copy = DoubleArray(entryCount(aRows, aCols))
     copyTriangle(aValues, aOffset, aLda, aRows, aCols, lower, unitDiag, copy)
-    block(copy, 0, aRows)
+    return block(copy, 0, aRows)
 }
 
 /** Primitive snapshot geometry for exact rectangle overlap, excluding the parent's padding. */
 internal inline fun <T> stagedRegion(
-    arrays: BufferPool?,
     aValues: DoubleArray,
     aOffset: Int,
     aRows: Int,
@@ -40,7 +39,7 @@ internal inline fun <T> stagedRegion(
     if (!regionsOverlap(aValues, aOffset, aRows, aCols, aLda, bValues, bOffset, bRows, bCols, bLda)) {
         return block(aValues, aOffset, aLda)
     }
-    return withRegionSnapshot(arrays, aValues, aOffset, aRows, aCols, aLda, lower, unitDiag, block)
+    return withRegionSnapshot(aValues, aOffset, aRows, aCols, aLda, lower, unitDiag, block)
 }
 
 /** Snapshot logical entries without creating a temporary vector descriptor. */
@@ -75,7 +74,7 @@ internal inline fun <T> stagedRegionAgainst(
     if (!regionWindowOverlap(aValues, aOffset, aRows, aCols, aLda, vecValues, vecOffset, vecSize, vecStride)) {
         return block(aValues, aOffset, aLda)
     }
-    return withRegionSnapshot(null, aValues, aOffset, aRows, aCols, aLda, lower, unitDiag, block)
+    return withRegionSnapshot(aValues, aOffset, aRows, aCols, aLda, lower, unitDiag, block)
 }
 
 /**

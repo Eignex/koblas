@@ -8,7 +8,6 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -187,7 +186,6 @@ class StagingTest {
         val a = paddedRegion(3, 3)
         val b = a.view()
         val expected = contiguousCopy(a).values
-        val pool = BufferPool()
 
         prepareProduct(
             1.0,
@@ -195,7 +193,7 @@ class StagingTest {
             b.values, b.offset, b.rows, b.cols, b.leadingDimension,
             0.0,
             a.values, a.offset, a.rows, a.cols, a.leadingDimension,
-            3, null, null, pool,
+            3, null, null,
         ) { av, ao, ald, bv, bo, bld ->
             a.values.fill(-1.0)
             assertSame(av, bv)
@@ -205,8 +203,6 @@ class StagingTest {
             assertEquals(ald, bld)
             assertContentEquals(expected, av)
         }
-
-        assertEquals(1, pool.available(9))
     }
 
     @Test
@@ -214,7 +210,6 @@ class StagingTest {
         val a = paddedRegion(3, 3)
         val b = paddedRegion(3, 3)
         val c = DenseMatrix.zero(3)
-        val pool = BufferPool()
 
         prepareProduct(
             1.0,
@@ -222,7 +217,7 @@ class StagingTest {
             b.values, b.offset, b.rows, b.cols, b.leadingDimension,
             0.0,
             c.values, c.offset, c.rows, c.cols, c.leadingDimension,
-            3, null, null, pool,
+            3, null, null,
         ) { av, ao, ald, bv, bo, bld ->
             assertSame(a.values, av)
             assertEquals(a.offset, ao)
@@ -230,34 +225,6 @@ class StagingTest {
             assertSame(b.values, bv)
             assertEquals(b.offset, bo)
             assertEquals(b.leadingDimension, bld)
-        }
-
-        assertEquals(0, pool.idleLengths())
-    }
-
-    @Test
-    fun `matrix snapshots return every loan when arithmetic throws`() {
-        for (shared in booleanArrayOf(false, true)) {
-            val parent = paddedRegion(5, 5)
-            val a = parent.view(0, 0, 3, 3)
-            val b = if (shared) a.view() else parent.view(1, 0, 3, 3)
-            val c = parent.view(0, 1, 3, 3)
-            val pool = BufferPool()
-
-            assertFailsWith<IllegalStateException> {
-                prepareProduct(
-                    1.0,
-                    a.values, a.offset, a.rows, a.cols, a.leadingDimension,
-                    b.values, b.offset, b.rows, b.cols, b.leadingDimension,
-                    0.0,
-                    c.values, c.offset, c.rows, c.cols, c.leadingDimension,
-                    3, null, null, pool,
-                ) { _, _, _, _, _, _ ->
-                    error("arithmetic failed")
-                }
-            }
-
-            assertEquals(if (shared) 1 else 2, pool.available(9))
         }
     }
 

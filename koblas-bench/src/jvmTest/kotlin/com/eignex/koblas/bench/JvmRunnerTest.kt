@@ -18,11 +18,11 @@ class JvmRunnerTest {
         }
         for ((mode, engine) in engines) {
             for (case in cases) {
-                val expected = benchmarkArm(case, engine, vendor = false).work!!
+                val expected = engineArm(case, engine)
                 val actual = JvmBenchmarkBridge.create(mode, case.id)
-                assertEquals(expected.comparisonKind, actual.comparisonKind, case.id)
+                assertEquals(expected.provider, actual.provider, case.id)
                 assertEquals(expected.kernel, actual.kernel, case.id)
-                assertEquals(expected.run(), actual.run(), case.id)
+                assertEquals(expected.work.run(), actual.run(), case.id)
             }
         }
     }

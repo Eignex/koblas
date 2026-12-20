@@ -2,7 +2,6 @@
 
 package com.eignex.koblas
 
-import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.entryCount
 import com.eignex.koblas.internal.storage.requireMatrixWindow
 import com.eignex.koblas.internal.storage.requireShape
@@ -456,5 +455,3 @@ internal fun KoblasEngine.trmm(
         aOffset = a.offset, lda = a.leadingDimension, bOffset = b.offset, ldb = b.leadingDimension,
     )
 }
-
-internal typealias Scratch = BufferPool

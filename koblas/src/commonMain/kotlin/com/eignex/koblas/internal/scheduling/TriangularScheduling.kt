@@ -6,7 +6,7 @@ import com.eignex.koblas.internal.kernels.KernelSet
 import com.eignex.koblas.internal.kernels.TriangularKernels
 import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
-import com.eignex.koblas.internal.storage.borrowOptional
+import com.eignex.koblas.internal.storage.borrow
 
 /*
  * Triangular solve and multiply from either side share one normalized triangle `M`.
@@ -52,7 +52,7 @@ internal fun KernelSet.scheduleTriangularMatrix(
     columns: Int,
     right: Boolean,
     solve: Boolean,
-    arrays: BufferPool?,
+    arrays: BufferPool? = if (order > TRIANGULAR_DIAGONAL_BLOCK) BufferPool() else null,
 ) {
     scaleRegion(b, bOffset, rows, columns, ldb, alpha)
     val sides = if (right) rows else columns
@@ -64,7 +64,7 @@ internal fun KernelSet.scheduleTriangularMatrix(
     val triangles = triangular
     val group = maxOf(1, minOf(sides, triangles.rightHandSideGroup(block, sides)))
     val gathers = triangles.gathersRightHandSides(rhsStride, block, sides)
-    arrays.borrowOptional(if (gathers) block * group else 0) { gathered ->
+    arrays.borrow(if (gathers) block * group else 0) { gathered ->
         forEachTriangularBlock(order, block, mLower, solve) { start, size, restStart, restCount ->
             diagonalStep(
                 triangles, a, lda, aOffset, start, size, flip, mLower, unitDiag, solve,

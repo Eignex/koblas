@@ -59,5 +59,5 @@ internal fun shrinkingRankUpdateWork(case: BenchCase, engine: KoblasEngine): Cas
         }
     }
     fixture.verify(case.id, run)
-    return engineWork(engine, case.operation, "arithmetic", run, fixture.matrix.values)
+    return CaseWork("arithmetic", run, fixture.matrix.values)
 }

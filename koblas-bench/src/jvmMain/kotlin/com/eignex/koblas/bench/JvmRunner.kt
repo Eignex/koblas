@@ -7,15 +7,13 @@ import org.openjdk.jmh.util.Version
 import java.util.concurrent.TimeUnit
 
 /** Primitive callback shared with the Java JMH entry point. */
-public class JvmCaseWork internal constructor(private val delegate: CaseWork) {
+public class JvmCaseWork internal constructor(arm: ArmChoice.Accepted) {
+    private val operation = arm.work.run
+    internal val kernel = arm.kernel
+    internal val provider = arm.provider
+
     /** Execute the prepared operation. */
-    public fun run(): Double = delegate.run()
-
-    /** The comparison category published for this work. */
-    internal val comparisonKind: String get() = delegate.comparisonKind
-
-    /** The attribution a timed row must carry. */
-    internal val kernel: String? get() = delegate.kernel
+    public fun run(): Double = operation()
 }
 
 /** Rebuild the selected workload in the measured JVM. */
@@ -28,7 +26,10 @@ public object JvmBenchmarkBridge {
         require(mode in JVM_ENGINE_MODES || vendorMode) { "JMH supports only JVM benchmark modes" }
         val arm = benchmarkArm(case, benchmarkEngine(mode).first, vendorMode)
         // A rejection after admission means the route changed between the scan and the fork.
-        return JvmCaseWork(arm.work ?: error("arm declined $caseId in the measured fork: ${arm.reason}"))
+        return when (arm) {
+            is ArmChoice.Accepted -> JvmCaseWork(arm)
+            is ArmChoice.Declined -> error("arm declined $caseId in the measured fork: ${arm.reason}")
+        }
     }
 }
 

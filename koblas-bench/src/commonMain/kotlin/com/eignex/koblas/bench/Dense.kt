@@ -2,35 +2,14 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.KoblasEngine
 
-internal data class CaseWork(
-    val comparisonKind: String,
+internal class CaseWork(
     val timingMode: String,
     val run: BenchmarkOperation,
     val result: DoubleArray? = null,
-    /** The engine and operation attributed to the timed call. */
-    val kernel: String? = null,
-    /** The bound provider, or scheduled arithmetic when no whole-call provider was selected. */
-    val provider: String? = null,
 )
-
-/** The comparison an engine row makes: the engine its arm pinned, not a body a given width reached. */
-internal const val ENGINE_COMPARISON = "engine"
-
-/** The attribution an engine row carries, which names the selection rather than a reached body. */
-internal fun engineKernel(engine: KoblasEngine, operation: String): String = "${engine.name}/$operation"
-
-/** A timed row on [engine], attributed to the engine that was selected. */
-internal fun engineWork(
-    engine: KoblasEngine,
-    operation: String,
-    timing: String,
-    run: BenchmarkOperation,
-    result: DoubleArray? = null,
-): CaseWork = CaseWork(ENGINE_COMPARISON, timing, run, result = result, kernel = engineKernel(engine, operation))
 
 /** Check the timed operation against the entire reference destination before returning it to the runner. */
 internal fun level23(
-    engine: KoblasEngine,
     case: BenchCase,
     expected: DoubleArray,
     actual: DoubleArray,
@@ -38,13 +17,12 @@ internal fun level23(
 ): CaseWork {
     run()
     DenseReference.check(expected, actual, case.id)
-    return engineWork(engine, case.operation, timing(case), run)
+    return CaseWork(timing(case), run)
 }
 
 @Suppress("LongMethod", "CyclomaticComplexMethod") // one branch per benchmarked operation
 internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     val d = case.dimensions
-    if (case.operation in VECTOR_OPERATIONS) return vectorWork(case, engine)
     val alpha = 0.875
     val beta = -0.25
     return when (case.operation) {
@@ -58,7 +36,7 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
                 y[0]
             }
             fixture.verify(case.id, run)
-            engineWork(engine, case.operation, "arithmetic", run, y)
+            CaseWork("arithmetic", run, y)
         }
         "gemv" -> {
             val m = d[0]
@@ -70,7 +48,7 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val y = y0.copyOf()
             val resets = resets(case)
             val expected = DenseReference.gemv(alpha, a, trans, x, beta, y0)
-            level23(engine, case, expected, y) {
+            level23(case, expected, y) {
                 if (resets) y0.copyInto(y)
                 engine.gemv(a.rows, a.cols, alpha, a.values, x, beta, y, trans)
                 y[0]
@@ -85,7 +63,7 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val y = y0.copyOf()
             val resets = resets(case)
             val expected = DenseReference.symv(alpha, a, lower, x, beta, y0)
-            level23(engine, case, expected, y) {
+            level23(case, expected, y) {
                 if (resets) y0.copyInto(y)
                 engine.symv(n, alpha, a.values, x, beta, y, lower)
                 y[0]
@@ -105,7 +83,7 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val c0 = Fixtures.matrix(m, n, 3)
             val c = c0.values.copyOf()
             val expected = DenseReference.symm(alpha, a, lower, right, b, beta, c0)
-            level23(engine, case, expected, c) {
+            level23(case, expected, c) {
                 c0.values.copyInto(c)
                 engine.symm(m, n, alpha, a.values, b.values, beta, c, lower, right)
                 c[0]
@@ -122,7 +100,7 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val c0 = Fixtures.matrix(n, n, 3)
             val c = c0.values.copyOf()
             val expected = DenseReference.gemmt(alpha, a, ta, b, tb, beta, c0, lower)
-            level23(engine, case, expected, c) {
+            level23(case, expected, c) {
                 c0.values.copyInto(c)
                 engine.gemmt(n, k, alpha, a.values, ta, b.values, tb, beta, c, lower)
                 c[0]
@@ -139,7 +117,7 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val c = c0.values.copyOf()
             val single = case.operation == "syrk"
             val expected = DenseReference.syrk(alpha, a, b, trans, beta, c0, lower, doubled = !single)
-            level23(engine, case, expected, c) {
+            level23(case, expected, c) {
                 c0.values.copyInto(c)
                 if (single) engine.syrk(n, k, alpha, a.values, trans, beta, c, lower)
                 else engine.syr2k(n, k, alpha, a.values, b.values, trans, beta, c, lower)
@@ -147,11 +125,12 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             }
         }
         "trsm", "trmm" -> triangularMatrixWork(case, engine)
-        else -> error("No dense engine workload for ${case.id}")
+        else -> {
+            check(case.implementation?.vector == true) { "No dense engine workload for ${case.id}" }
+            vectorWork(case, engine)
+        }
     }
 }
-
-private val VECTOR_OPERATIONS = setOf("dot", "copy", "axpy", "scal", "nrm2", "asum", "sum", "iamax", "swap", "rot")
 
 /** One logical vector workload for contiguous and strided storage on every provider. */
 private fun vectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
@@ -208,11 +187,12 @@ private fun vectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
                 a[0] +
                     b[0]
             }
-            else -> BenchmarkOperation {
+            "rot" -> BenchmarkOperation {
                 kernels.rot(a.values, a.offset, b.values, b.offset, a.size, 0.8, 0.6, a.stride, b.stride)
                 a[0] +
                     b[0]
             }
+            else -> error("No vector workload for ${case.id}")
         }
         return BenchmarkOperation {
             if (reset) {
@@ -232,13 +212,7 @@ private fun vectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     initialX.copyInto(x.values)
     initialY.copyInto(y.values)
     val result = if (case.operation in setOf("copy", "axpy", "swap", "rot")) y.values else x.values
-    return engineWork(engine, case.operation, timing, arithmetic(engine, x, y), result)
-}
-
-/** All admitted workloads run on the engine the arm pinned. */
-internal fun engineArm(case: BenchCase, engine: KoblasEngine): ArmChoice.Accepted {
-    val work = denseWork(case, engine)
-    return ArmChoice.Accepted(work.copy(provider = case.routingKey()?.provider(engine) ?: "scheduled"))
+    return CaseWork(timing, arithmetic(engine, x, y), result)
 }
 
 private fun rankUpdateWork(case: BenchCase, engine: KoblasEngine): CaseWork {
@@ -272,7 +246,7 @@ private fun rankUpdateWork(case: BenchCase, engine: KoblasEngine): CaseWork {
         apply(if (resets) alpha else signed)
         target[0]
     }
-    return engineWork(engine, operation, timing(case), run)
+    return CaseWork(timing(case), run)
 }
 
 private fun triangularVectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
@@ -289,7 +263,7 @@ private fun triangularVectorWork(case: BenchCase, engine: KoblasEngine): CaseWor
     } else {
         DenseReference.trmv(a, x0, lower, trans, unit)
     }
-    return level23(engine, case, expected, x) {
+    return level23(case, expected, x) {
         x0.copyInto(x)
         if (solve) engine.trsv(n, a.values, x, lower, trans, unit)
         else engine.trmv(n, a.values, x, lower, trans, unit)
@@ -309,7 +283,7 @@ private fun gemmWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     val original = Fixtures.matrix(m, n, 3)
     val c = original.values.copyOf()
     val expected = DenseReference.gemm(alpha, a, ta, b, tb, beta, original)
-    return level23(engine, case, expected, c) {
+    return level23(case, expected, c) {
         original.values.copyInto(c)
         engine.gemm(m, n, k, alpha, a.values, ta, b.values, tb, beta, c)
         c[0]
@@ -333,7 +307,7 @@ private fun triangularMatrixWork(case: BenchCase, engine: KoblasEngine): CaseWor
     } else {
         DenseReference.trmm(triangle, original, lower, trans, unit, right, alpha)
     }
-    return level23(engine, case, expected, b) {
+    return level23(case, expected, b) {
         original.values.copyInto(b)
         if (solve) engine.trsm(m, n, triangle.values, b, lower, trans, unit, right, alpha)
         else engine.trmm(m, n, triangle.values, b, lower, trans, unit, right, alpha)
