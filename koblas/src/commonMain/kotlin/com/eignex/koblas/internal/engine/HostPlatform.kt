@@ -14,22 +14,22 @@ internal data class HostPlatform(
 
 internal expect fun hostPlatform(): HostPlatform
 
-internal fun cpuClass(architecture: Architecture, flags: String?): CpuClass? = when {
-    flags.isNullOrBlank() -> null
-
-    architecture == Architecture.Arm64 -> when {
-        "sve" in flags.split(' ') -> CpuClass.Sve
-        "asimd" in flags.split(' ') || "neon" in flags.split(' ') -> CpuClass.Arm64
-        else -> null
+internal fun cpuClass(architecture: Architecture, flags: String?): CpuClass? {
+    if (flags.isNullOrBlank()) return null
+    val features = flags.split(' ')
+    return when (architecture) {
+        Architecture.Arm64 -> when {
+            "sve" in features -> CpuClass.Sve
+            "asimd" in features || "neon" in features -> CpuClass.Arm64
+            else -> null
+        }
+        Architecture.X86_64 -> when {
+            "avx512f" in features -> CpuClass.Avx512
+            "avx2" in features -> CpuClass.Avx2
+            else -> CpuClass.X86_64
+        }
+        Architecture.Other -> null
     }
-
-    architecture != Architecture.X86_64 -> null
-
-    "avx512f" in flags.split(' ') -> CpuClass.Avx512
-
-    "avx2" in flags.split(' ') -> CpuClass.Avx2
-
-    else -> CpuClass.X86_64
 }
 
 /**
@@ -37,11 +37,10 @@ internal fun cpuClass(architecture: Architecture, flags: String?): CpuClass? = w
  * has Advanced SIMD without reporting it anywhere.
  */
 internal fun detectHost(os: OperatingSystem, arch: Architecture, cpuInfo: (key: String) -> String?): HostPlatform {
-    val read = { key: String -> if (os == OperatingSystem.Linux) cpuInfo(key) else null }
-    val flags = if (os == OperatingSystem.MacOs && arch == Architecture.Arm64) {
-        "asimd"
-    } else {
-        read(if (arch == Architecture.Arm64) "Features" else "flags")
+    val flags = when {
+        os == OperatingSystem.Linux -> cpuInfo(if (arch == Architecture.Arm64) "Features" else "flags")
+        os == OperatingSystem.MacOs && arch == Architecture.Arm64 -> "asimd"
+        else -> null
     }
     return HostPlatform(os, arch, cpuClass(arch, flags))
 }

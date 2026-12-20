@@ -1,7 +1,6 @@
 package com.eignex.koblas.bench
 
 import com.eignex.koblas.KoblasEngine
-import com.eignex.koblas.internal.engine.*
 
 internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
     val vectorModule = ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent
@@ -29,6 +28,3 @@ internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
 internal actual fun runtimeIdentity(): String =
     ("kotlin-${KotlinVersion.CURRENT}/jvm/${System.getProperty("java.vendor")}/" +
         System.getProperty("java.version")).replace(',', '_')
-
-internal actual fun RoutingKey.provider(engine: KoblasEngine): String =
-    engine.providerFor(operation, rows, columns, depth, contiguous, borrowed)

@@ -30,10 +30,12 @@ directly on exact engines). Level 2 and 3 methods validate bounds, handle empty 
 rules, stage overlapping operands, and then either hand an eligible whole call to `HostBlas` or run a shared
 portable schedule over `KernelSet`.
 
-Schedules own traversal and block-sized `BufferPool` scratch; kernels own arithmetic and recommend grouping or
-packing geometry through their contract. Group width, register tile, cache block and diagonal block are
-independent numbers, and scalar and SIMD backends share the same schedules. `KernelSet` roles and scalar leaves
-have no dependency on `KoblasEngine`, selection or operation preparation.
+Schedules allocate one-off panels to size and reuse scratch across product windows through a call-local
+`BufferPool`. Alias snapshots live for the entire call and stay separate from reusable scratch.
+Kernels own arithmetic and recommend grouping or packing geometry through their contract. Group width,
+register tile, cache block and diagonal block are independent numbers, and scalar and SIMD backends
+share the same schedules. `KernelSet` roles and scalar leaves have no dependency on `KoblasEngine`,
+selection or operation preparation.
 
 `KoblasEngine` holds a `KernelSet` (or `null` on an exact vendor engine), at most one `HostBlas` binding and
 optional `EngineTuning`. Cutoffs live as direct predicates in `internal/engine/EngineTuning.kt`.

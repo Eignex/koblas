@@ -33,7 +33,7 @@ internal fun borrowedProductWork(case: BenchCase, engine: KoblasEngine): CaseWor
             expected[c.offset + i + j * c.leadingDimension] = result[i + j * rows]
         }
     }
-    return level23(engine, case, expected, c.values) {
+    return level23(case, expected, c.values) {
         original.copyInto(c.values)
         engine.gemm(
             rows, columns, depth, alpha, a.values, ta, b.values, tb, beta, c.values,

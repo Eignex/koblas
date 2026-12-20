@@ -1,7 +1,6 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.*
-import com.eignex.koblas.internal.engine.*
+import com.eignex.koblas.KoblasEngine
 
 /** Exact portable and standard/explicit combined arms, with selected binding provenance. */
 internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
@@ -11,6 +10,3 @@ internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
 }
 
 internal actual fun runtimeIdentity(): String = "kotlin-native-${KotlinVersion.CURRENT}"
-
-internal actual fun RoutingKey.provider(engine: KoblasEngine): String =
-    engine.providerFor(operation, rows, columns, depth, contiguous, borrowed)

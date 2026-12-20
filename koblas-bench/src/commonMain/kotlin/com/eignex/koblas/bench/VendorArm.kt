@@ -8,12 +8,9 @@ import com.eignex.koblas.internal.engine.EngineImplementation
  *
  * Rejected arms leave the row untimed so measurements remain attributable to the requested implementation.
  */
-internal sealed class ArmChoice {
-    open val work: CaseWork? get() = null
-    open val reason: String? get() = null
-
-    class Accepted(override val work: CaseWork) : ArmChoice()
-    class Declined(override val reason: String) : ArmChoice()
+internal sealed interface ArmChoice {
+    class Accepted(val work: CaseWork, val kernel: String, val provider: String) : ArmChoice
+    class Declined(val reason: String) : ArmChoice
 }
 
 /** The prefix a vendor mode carries for each runtime, which is also which entry point may run it. */
@@ -67,17 +64,18 @@ internal fun openVendorForMode(mode: String): Pair<KoblasEngine, String> {
 /** Exact vendor calls use the same fixtures, validation and timed bodies as the other engine arms. */
 internal fun vendorArm(case: BenchCase, blas: KoblasEngine): ArmChoice {
     val operation = if (case.operation == "ger-shrinking") EngineImplementation.Ger else case.implementation
-    if (operation == null ||
-        operation in setOf(EngineImplementation.Panels, EngineImplementation.Products,
-            EngineImplementation.Triangular) ||
-        operation == EngineImplementation.Sum) {
+    if (operation == null || operation.entryPoint.isEmpty()) {
         return ArmChoice.Declined("${case.operation} has no vendor entry point in the bound CBLAS surface")
     }
     exactArmRejection(blas, operation)?.let { return ArmChoice.Declined(it) }
-    val work = denseWork(case, blas)
-    return ArmChoice.Accepted(work.copy(comparisonKind = "direct",
-        kernel = "${blas.vendor!!.vendorName}/$operation", provider = blas.id))
+    return ArmChoice.Accepted(denseWork(case, blas), "${blas.vendor!!.vendorName}/$operation", blas.id)
 }
+
+internal fun engineArm(case: BenchCase, engine: KoblasEngine): ArmChoice.Accepted = ArmChoice.Accepted(
+    denseWork(case, engine),
+    "${engine.name}/${case.operation}",
+    case.routingKey()?.provider(engine) ?: "scheduled",
+)
 
 /** Admission and measured forks resolve the same engine workload. */
 internal fun benchmarkArm(case: BenchCase, engine: KoblasEngine, vendor: Boolean): ArmChoice =

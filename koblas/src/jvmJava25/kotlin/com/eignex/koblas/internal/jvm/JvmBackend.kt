@@ -12,11 +12,8 @@ internal object JvmBackend {
     val simd: KoblasEngine? get() =
         if (simdAvailable) KoblasEngine("jvm-simd", simdKernels) else null
 
-    val default: KoblasEngine get() =
-        standardEngine(EngineRuntime.Jvm, JvmBackend::class.java.module.isNativeAccessEnabled)
-
-    val owned: KoblasEngine
-        get() = standardEngine(EngineRuntime.Jvm, vendorLookup = false)
+    fun engine(vendorLookup: Boolean): KoblasEngine =
+        standardEngine(EngineRuntime.Jvm, vendorLookup && JvmBackend::class.java.module.isNativeAccessEnabled)
 
     fun open(vendor: Vendor): HostBlas? = JvmVendorLibrary.open(vendor)?.let(::JvmVendorBlas)
 }

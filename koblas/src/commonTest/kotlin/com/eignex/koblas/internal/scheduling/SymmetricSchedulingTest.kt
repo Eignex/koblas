@@ -2,6 +2,7 @@ package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
+import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.MAX_IDLE_LENGTHS
 import kotlin.random.Random
 import kotlin.test.Test
@@ -98,7 +99,7 @@ class SymmetricSchedulingTest {
     @Test
     fun `a long thin symmetric product retains bounded scratch`() = withEngines { blas ->
         val order = (MAX_IDLE_LENGTHS + 2) * SYMMETRIC_BLOCK
-        val workspace = Scratch()
+        val workspace = BufferPool()
         val a = DenseMatrix.wrap(order, order, DoubleArray(order * order) { (it % 7 - 3) / (8.0 * order) })
         for (i in 0 until order) a[i, i] = 3.0 + i % 2
         val b = DenseMatrix.wrap(order, 1, DoubleArray(order) { (it % 5 - 2) / 4.0 })

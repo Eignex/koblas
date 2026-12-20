@@ -11,16 +11,13 @@ import com.eignex.koblas.internal.kernels.ScalarKernelSet
  */
 internal fun engineFromSetting(
     setting: String?,
-    automatic: () -> KoblasEngine = ::platformEngine,
-    owned: () -> KoblasEngine = ::ownedEngine,
+    platform: (vendorLookup: Boolean) -> KoblasEngine = ::platformEngine,
     simd: () -> KoblasEngine? = { simdEngine },
     openHost: (Vendor) -> HostBlas? = ::openVendor,
 ): KoblasEngine {
     val name = setting?.trim()?.lowercase() ?: "owned"
     return when (name) {
-        "owned" -> owned()
-
-        "auto" -> automatic()
+        "owned", "auto" -> platform(name == "auto")
 
         "scalar" -> scalarEngine
 
@@ -108,8 +105,7 @@ internal fun String.isWindowsAbsolutePath(): Boolean =
  */
 internal const val USER_HOME: String = "{home}"
 
-internal expect fun platformEngine(): KoblasEngine
-internal expect fun ownedEngine(): KoblasEngine
+internal expect fun platformEngine(vendorLookup: Boolean): KoblasEngine
 internal expect fun platformEngineSetting(): String?
 internal expect fun simdBackend(): KoblasEngine?
 internal expect fun openVendor(vendor: Vendor): HostBlas?

@@ -32,7 +32,7 @@ internal fun KernelSet.scheduleGemm(
     ldc: Int,
     rows: Int,
     columns: Int,
-    arrays: BufferPool?,
+    arrays: BufferPool? = null,
     lower: Boolean? = null,
 ) {
     if (lower == null && columns == 1 && rows > 1) {
@@ -71,7 +71,7 @@ internal fun KernelSet.scheduleSyrk(
     rows: Int,
     columns: Int,
     lower: Boolean,
-    arrays: BufferPool?,
+    arrays: BufferPool? = null,
 ) {
     productWindow(
         this, alpha, a, aOffset, lda, transpose, a, aOffset, lda, !transpose,
@@ -96,7 +96,7 @@ internal fun KernelSet.scheduleSyr2k(
     rows: Int,
     columns: Int,
     lower: Boolean,
-    arrays: BufferPool?,
+    arrays: BufferPool = BufferPool(),
 ) {
     val selected = selectedTriangle(lower)
     productWindow(

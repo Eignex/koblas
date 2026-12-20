@@ -4,7 +4,7 @@ import com.eignex.koblas.*
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -71,9 +71,9 @@ class VendorArmTest {
         }
         for (line in dense) {
             val case = Cases.parse(line).single()
-            val arm = vendorArm(case, blas)
-            val work = assertNotNull(arm.work, "${case.id} was declined: ${arm.reason}")
-            val reference = assertNotNull(denseWork(case, KoblasEngine.scalar), "no scalar arm for ${case.id}")
+            val arm = assertIs<ArmChoice.Accepted>(vendorArm(case, blas), case.id)
+            val work = arm.work
+            val reference = denseWork(case, KoblasEngine.scalar)
 
             val actual = work.run()
             val expected = reference.run()
@@ -87,15 +87,6 @@ class VendorArmTest {
     }
 
     @Test
-    fun `vendor arms decline windowed batches without a rectangle binding`() {
-        val blas = vendor() ?: return
-        val choice = vendorArm(Cases.parse("ger-window-shrinking+6+uniform").single(), blas)
-
-        assertNull(choice.work)
-        assertNotNull(choice.reason)
-    }
-
-    @Test
     fun `a timed vendor case reports the implementation it called`() {
         val blas = vendor()
         if (blas == null) {
@@ -104,31 +95,25 @@ class VendorArmTest {
         }
         val case = Cases.parse("gemm+32x21x48+uniform").single()
 
-        val work = assertNotNull(vendorArm(case, blas).work)
+        val arm = assertIs<ArmChoice.Accepted>(vendorArm(case, blas))
 
-        assertEquals("direct", work.comparisonKind)
+        assertEquals(blas.id, arm.provider)
         assertEquals(
             "${blas.vendor!!.vendorName}/Gemm",
-            work.kernel,
+            arm.kernel,
             "a vendor arm must identify the implementation it calls",
         )
     }
 
     @Test
-    fun `an operation with no vendor entry point is declined with a reason rather than timed`() {
-        val blas = vendor()
-        if (blas == null) {
-            println("SKIPPED: no CBLAS library installed; vendor declines were not verified on this host")
-            return
-        }
-        // The Level 1 extensions outside standard CBLAS are Kotlin-only.
-        for (line in listOf("sum+512+uniform")) {
-            val case = Cases.parse(line).single()
+    fun `operations without a vendor entry point are declined before timing`() {
+        val blas = KoblasEngine("exact", roles = null, host = fakeHost(Vendor.OpenBlas, emptySet()))
+        for (id in listOf("sum+512+uniform", "ger-window-shrinking+6+uniform")) {
+            val case = Cases.parse(id).single()
 
-            val arm = vendorArm(case, blas)
+            val arm = assertIs<ArmChoice.Declined>(vendorArm(case, blas))
 
-            assertNull(arm.work, "${case.id} was timed through a vendor arm that cannot run it")
-            assertTrue("no vendor entry point" in assertNotNull(arm.reason), "unexpected reason: ${arm.reason}")
+            assertTrue("no vendor entry point" in arm.reason, arm.reason)
         }
     }
 

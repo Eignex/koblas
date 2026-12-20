@@ -11,7 +11,6 @@ internal class OperationSpec(
     val required: Set<String> = emptySet(),
     optional: Set<String> = emptySet(),
     val minimumOrder: Int = 1,
-    val level: Int = if (implementation?.vector == true) 1 else 2,
     val transposed: EngineImplementation? = null,
 ) {
     val allowed: Set<String> = required + optional
@@ -50,15 +49,15 @@ internal val operationSpecs: Map<String, OperationSpec> = mapOf(
         required = setOf("uplo", "transA", "diag"),
         transposed = TrmvTransposed,
     ),
-    "gemm" to OperationSpec(3, Gemm, optional = setOf("transA", "transB", "layout"), level = 3),
-    "symm" to OperationSpec(2, Symm, required = setOf("side", "uplo"), level = 3),
-    "gemmt" to OperationSpec(2, Gemmt, required = setOf("uplo", "transA", "transB"), level = 3),
-    "syrk" to OperationSpec(2, Syrk, required = setOf("uplo", "transA"), level = 3),
-    "syr2k" to OperationSpec(2, Syr2k, required = setOf("uplo", "transA"), level = 3),
+    "gemm" to OperationSpec(3, Gemm, optional = setOf("transA", "transB", "layout")),
+    "symm" to OperationSpec(2, Symm, required = setOf("side", "uplo")),
+    "gemmt" to OperationSpec(2, Gemmt, required = setOf("uplo", "transA", "transB")),
+    "syrk" to OperationSpec(2, Syrk, required = setOf("uplo", "transA")),
+    "syr2k" to OperationSpec(2, Syr2k, required = setOf("uplo", "transA")),
     "trsm" to
-        OperationSpec(2, Trsm, fixture = "triangular", required = setOf("side", "uplo", "transA", "diag"), level = 3),
+        OperationSpec(2, Trsm, fixture = "triangular", required = setOf("side", "uplo", "transA", "diag")),
     "trmm" to
-        OperationSpec(2, Trmm, fixture = "triangular", required = setOf("side", "uplo", "transA", "diag"), level = 3),
+        OperationSpec(2, Trmm, fixture = "triangular", required = setOf("side", "uplo", "transA", "diag")),
 )
 
 internal val BenchCase.spec: OperationSpec get() = operationSpecs.getValue(operation)
