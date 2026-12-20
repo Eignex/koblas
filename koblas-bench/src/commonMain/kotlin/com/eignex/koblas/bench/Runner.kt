@@ -190,7 +190,7 @@ internal fun BenchCase.routingKey(): RoutingKey? {
         else -> 1
     }
     return RoutingKey(selected, rows, columns, depth, option("layout", "owned") == "borrowed", spec.level,
-        option("stride", "1") == "1")
+        stride == 1)
 }
 
 internal data class RoutingKey(

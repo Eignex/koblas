@@ -203,6 +203,13 @@ data class JvmCheckProfile(
 val vectorArguments = listOf("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
 val allocationArguments = vectorArguments + listOf("-XX:-TieredCompilation", "-XX:CompileThreshold=1000")
 val profiles = buildList {
+    add(JvmCheckProfile(
+        "deniedNativeAccessCheck",
+        "com.eignex.koblas.internal.jvm25.host.DeniedNativeAccessCheck",
+        vmArguments = listOf("--illegal-native-access=deny"),
+        standardCheck = true,
+        requiresSimd = false,
+    ))
     for ((suffix, flags) in listOf(
         "" to emptyList(),
         "NoFma" to listOf("-XX:-UseFMA"),

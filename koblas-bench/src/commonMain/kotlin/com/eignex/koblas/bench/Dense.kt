@@ -215,9 +215,13 @@ private val VECTOR_OPERATIONS = setOf("dot", "copy", "axpy", "scal", "nrm2", "as
 /** One logical vector workload for contiguous and strided storage on every provider. */
 private fun vectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     val size = case.dimension(0)
-    val stride = case.option("stride", "1").toInt()
+    val stride = case.stride
     val borrowed = "stride" in case.options
-    val span = if (borrowed) (size - 1) * kotlin.math.abs(stride) + 3 else size
+    val span = if (borrowed) {
+        val padded = (size - 1L) * kotlin.math.abs(stride.toLong()) + 3
+        require(padded <= Int.MAX_VALUE) { "${case.id} needs $padded entries, more than one array can hold" }
+        padded.toInt()
+    } else size
     val origin = if (stride < 0) span - 2 else if (borrowed) 1 else 0
     fun operand(seed: Int): DenseVector {
         val values = Fixtures.vector(size, seed)

@@ -2,9 +2,15 @@ package com.eignex.koblas.bench
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class FixturesTest {
+    @Test
+    fun `matrix fixtures reject shapes that overflow an array length`() {
+        assertFailsWith<IllegalArgumentException> { Fixtures.matrix(65_536, 65_536, 1) }
+    }
+
     @Test
     fun `dense triangular fixtures bound the off diagonal row norm at every order`() {
         for (order in listOf(1, 31, 257)) {

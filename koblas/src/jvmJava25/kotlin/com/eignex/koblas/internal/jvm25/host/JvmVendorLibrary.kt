@@ -197,7 +197,12 @@ internal class JvmVendorLibrary private constructor(
             } catch (_: UnsupportedOperationException) {
                 return null
             }
-            vendor.threadControl.loadVariable?.let { setEnvironment(linker, it, "1") }
+            try {
+                vendor.threadControl.loadVariable?.let { setEnvironment(linker, it, "1") }
+            } catch (_: IllegalCallerException) {
+                // Setting the thread limit can be the first restricted native call.
+                return null
+            }
             for (candidate in vendor.loadCandidates(
                 System.getProperty("user.home"),
                 hostPlatform().operatingSystem,

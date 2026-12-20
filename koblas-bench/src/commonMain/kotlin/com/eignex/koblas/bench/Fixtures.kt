@@ -1,6 +1,7 @@
 package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
+import com.eignex.koblas.internal.storage.entryCount
 
 internal const val FIXTURE_SEED: Long = 0x243f6a8885a308d3L
 
@@ -25,7 +26,7 @@ internal object Fixtures {
     }
 
     fun matrix(rows: Int, cols: Int, operand: Int): DenseMatrix =
-        DenseMatrix.wrap(rows, cols, vector(rows * cols, operand))
+        DenseMatrix.wrap(rows, cols, vector(entryCount(rows, cols), operand))
 
     fun triangular(order: Int, operand: Int, lower: Boolean): DenseMatrix {
         val matrix = matrix(order, order, operand)

@@ -3,8 +3,7 @@ package com.eignex.koblas.internal.kernels.scalar
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** Smallest normal double. A squares-sum below this has lost precision to underflow. */
-internal const val MIN_NORMAL = 2.2250738585072014e-308
+private const val MIN_NORMAL = 2.2250738585072014e-308
 
 /**
  * Euclidean norm of the run v(off until off + len), using finite-range scaling (BLAS `dnrm2`).
@@ -18,16 +17,20 @@ internal fun euclideanNorm(v: DoubleArray, off: Int, stride: Int, len: Int): Dou
         s += x * x
         iv += stride
     }
-    if (s.isFinite() && s >= MIN_NORMAL) return sqrt(s)
-    return rescaledEuclideanNorm(v, off, stride, len, s)
+    return normFromSquares(v, off, stride, len, s)
 }
 
-/** Range protection after a caller has already found an unsafe square sum. */
-internal fun rescaledEuclideanNorm(v: DoubleArray, off: Int, stride: Int, len: Int, squares: Double): Double =
-    rescaledEuclideanNorm(len, squares) { v[off + it * stride] }
+/**
+ * Subnormal squares can add up to a normal sum while accumulating rounding error in every term.
+ * Rescale when the mean square is subnormal, comparing without dividing a tiny sum.
+ */
+internal fun normFromSquares(v: DoubleArray, off: Int, stride: Int, len: Int, squares: Double): Double {
+    if (squares.isFinite() && squares >= MIN_NORMAL * len) return sqrt(squares)
+    return rescaledEuclideanNorm(len, squares) { v[off + it * stride] }
+}
 
 /** Inline indexed access keeps range protection shared without gathering or allocating adapters. */
-internal inline fun rescaledEuclideanNorm(len: Int, squares: Double, value: (Int) -> Double): Double {
+private inline fun rescaledEuclideanNorm(len: Int, squares: Double, value: (Int) -> Double): Double {
     var maximum = 0.0
     for (i in 0 until len) {
         val magnitude = abs(value(i))

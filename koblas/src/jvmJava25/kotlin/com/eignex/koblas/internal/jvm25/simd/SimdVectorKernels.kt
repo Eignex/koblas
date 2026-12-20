@@ -3,9 +3,7 @@ package com.eignex.koblas.internal.jvm25.simd
 import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.engine.EngineImplementation.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.MIN_NORMAL
-import com.eignex.koblas.internal.kernels.scalar.rescaledEuclideanNorm
-import kotlin.math.sqrt
+import com.eignex.koblas.internal.kernels.scalar.normFromSquares
 
 /**
  * Whether the optional module is present. Loading `DoubleVector` initializes the Vector API, which the owned
@@ -54,11 +52,7 @@ private object SimdVectorLeaves : VectorKernels {
     override fun nrm2(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
         require(vStride == 1)
         val squares = SimdVectorOps.dot(v, vOff, v, vOff, len)
-        return if (squares.isFinite() && squares >= MIN_NORMAL) {
-            sqrt(squares)
-        } else {
-            rescaledEuclideanNorm(v, vOff, vStride, len, squares)
-        }
+        return normFromSquares(v, vOff, vStride, len, squares)
     }
 
     @Suppress("LongParameterList")
