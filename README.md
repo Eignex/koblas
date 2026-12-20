@@ -28,7 +28,7 @@ implementation("com.eignex:koblas:<version>")
 ```
 
 Supported: JDK 17+, Android API 24+, Linux x64/arm64, Windows x64, macOS arm64, and iOS arm64 devices and simulators.
-On desktop JDK 25+, enable SIMD with `--add-modules=jdk.incubator.vector`.
+On desktop JDK 25+ with C2 compilation, enable SIMD with `--add-modules=jdk.incubator.vector`.
 
 ## Usage
 

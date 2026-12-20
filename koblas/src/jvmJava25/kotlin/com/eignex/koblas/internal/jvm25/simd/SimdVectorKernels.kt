@@ -4,17 +4,25 @@ import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.engine.EngineImplementation.*
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.normFromSquares
+import com.sun.management.HotSpotDiagnosticMXBean
+import java.lang.management.ManagementFactory
 
 /**
- * Whether the optional module is present. Loading `DoubleVector` initializes the Vector API, which the owned
- * engine does at construction anyway, because its cutoffs read the lane count.
+ * Vector API arithmetic needs C2 intrinsics to avoid allocating carriers in every iteration.
+ * Check the runtime before constructing the vector kernels and initializing their species.
  */
-internal val simdAvailable: Boolean = try {
-    Class.forName("jdk.incubator.vector.DoubleVector")
-    true
-} catch (_: ClassNotFoundException) {
-    false
-}
+internal val simdAvailable: Boolean =
+    ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent && c2CompilationAvailable()
+
+/** Use the effective VM flags, including the changes HotSpot makes for interpreted mode. */
+private fun c2CompilationAvailable(): Boolean = runCatching {
+    val vm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java)
+    vm.getVMOption("UseCompiler").value == "true" && when (vm.getVMOption("TieredCompilation").value) {
+        "false" -> true
+        "true" -> vm.getVMOption("TieredStopAtLevel").value == "4"
+        else -> false
+    }
+}.getOrDefault(false)
 
 /** Only supplied operations are capabilities; the composer supplies other providers. */
 private object SimdVectorLeaves : VectorKernels {

@@ -211,6 +211,29 @@ val profiles = buildList {
         requiresSimd = false,
     ))
     for ((suffix, flags) in listOf(
+        "TierOne" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=1"),
+        "TierTwo" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=2"),
+        "TierThree" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=3"),
+        "Interpreted" to listOf("-Xint"),
+        "CompilerDisabled" to listOf("-XX:-UseCompiler"),
+    )) {
+        add(JvmCheckProfile(
+            "simd${suffix}SelectionCheck",
+            "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
+            listOf("false"), vectorArguments + flags, standardCheck = true,
+        ))
+    }
+    for ((suffix, flags) in listOf(
+        "TierFour" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=4"),
+        "NonTiered" to listOf("-XX:-TieredCompilation", "-XX:TieredStopAtLevel=1"),
+    )) {
+        add(JvmCheckProfile(
+            "simd${suffix}SelectionCheck",
+            "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
+            listOf("true"), vectorArguments + flags, standardCheck = true,
+        ))
+    }
+    for ((suffix, flags) in listOf(
         "" to emptyList(),
         "NoFma" to listOf("-XX:-UseFMA"),
         "NarrowNoFma" to listOf("-XX:MaxVectorSize=16", "-XX:-UseFMA"),

@@ -24,7 +24,9 @@ internal fun engineFromSetting(
 
         "scalar" -> scalarEngine
 
-        "simd" -> checkNotNull(simd()) { "Koblas engine 'simd' is unavailable; enable the JVM Vector API module" }
+        "simd" -> checkNotNull(simd()) {
+            "Koblas engine 'simd' requires JDK 25+, the Vector API module and C2 compilation"
+        }
 
         else -> {
             val vendor = requireNotNull(Vendor.entries.firstOrNull { it.vendorName.lowercase() == name }) {

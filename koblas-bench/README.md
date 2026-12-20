@@ -65,6 +65,8 @@ controls, so results from the older boxed callback harness do not establish a ke
 For JVM compiler diagnostics, `lab/cases-jit-policy.txt` samples vector casts, product edges,
 retained scratch and sparse scheduling. Compare assertions on/off separately under normal tiering,
 `-XX:+TieredCompilation -XX:TieredStopAtLevel=1` and `-XX:-TieredCompilation`.
+Use the policy arms (`jvm-owned` or `jvm-auto`) to measure C1-only execution, which falls back to
+scalar owned kernels. The exact `jvm-simd` arm requires C2 compilation.
 For logs attributed to the measured JMH fork, the lab parameter `profile-compilation=true`
 (`KOBLAS_BENCH_PROFILE_COMPILATION=true` locally) retains `*-jit-*.xml` files beside each target's
 CSV. These HotSpot logs record the compiler, compilation level and inlining decisions separately
