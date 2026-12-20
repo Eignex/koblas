@@ -103,9 +103,9 @@ private fun diagonalStep(
     forEachPanel(sides, group) { first, lanes ->
         val origin = bOffset + start * orderStride + first * rhsStride
         if (!gathers) {
-            substitute(
-                triangles, solve, t, order, tOffset, start, size, transposed, lower, unitDiag,
-                b, origin, orderStride, rhsStride, lanes,
+            triangles.diagonal(
+                solve, t, order, start, size, transposed, lower, unitDiag,
+                b, origin, orderStride, rhsStride, lanes, tOffset,
             )
         } else {
             for (p in 0 until size) {
@@ -113,9 +113,9 @@ private fun diagonalStep(
                 val into = p * lanes
                 for (lane in 0 until lanes) gathered[into + lane] = b[from + lane * rhsStride]
             }
-            substitute(
-                triangles, solve, t, order, tOffset, start, size, transposed, lower, unitDiag,
-                gathered, 0, lanes, 1, lanes,
+            triangles.diagonal(
+                solve, t, order, start, size, transposed, lower, unitDiag,
+                gathered, 0, lanes, 1, lanes, tOffset,
             )
             for (p in 0 until size) {
                 val to = origin + p * orderStride
@@ -123,34 +123,6 @@ private fun diagonalStep(
                 for (lane in 0 until lanes) b[to + lane * rhsStride] = gathered[from + lane]
             }
         }
-    }
-}
-
-internal fun substitute(
-    triangles: TriangularKernels,
-    solve: Boolean,
-    t: DoubleArray,
-    order: Int,
-    tOffset: Int,
-    start: Int,
-    size: Int,
-    transposed: Boolean,
-    lower: Boolean,
-    unitDiag: Boolean,
-    x: DoubleArray,
-    xOffset: Int,
-    orderStride: Int,
-    rhsStride: Int,
-    sides: Int,
-) {
-    if (solve) {
-        triangles.diagonalSolve(
-            t, order, start, size, transposed, lower, unitDiag, x, xOffset, orderStride, rhsStride, sides, tOffset,
-        )
-    } else {
-        triangles.diagonalMultiply(
-            t, order, start, size, transposed, lower, unitDiag, x, xOffset, orderStride, rhsStride, sides, tOffset,
-        )
     }
 }
 

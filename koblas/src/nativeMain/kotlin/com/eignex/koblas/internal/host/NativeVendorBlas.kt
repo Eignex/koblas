@@ -468,6 +468,7 @@ internal class NativeVendorBlas private constructor(
         n: Int,
         k: Int,
         ldc: Int,
+        lower: Boolean?,
     ) {
         val aRows = if (transposeA) k else m
         val aCols = if (transposeA) m else k
@@ -477,13 +478,21 @@ internal class NativeVendorBlas private constructor(
             val pa = pins.stageMatrix(a, aOffset, aRows, aCols, lda)
             val pb = pins.stageMatrix(b, bOffset, bRows, bCols, ldb)
             val pc = pins.stageMatrix(c, cOffset, m, n, ldc)
-            val fn = symbol(EngineImplementation.Gemm).reinterpret<GemmFn>()
-            fn(
-                Cblas.COL_MAJOR, transposeFor(transposeA), transposeFor(transposeB),
-                m, n, k, alpha,
-                pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension, beta,
-                pc.pointer, pc.leadingDimension,
-            )
+            if (lower == null) {
+                val fn = symbol(EngineImplementation.Gemm).reinterpret<GemmFn>()
+                fn(
+                    Cblas.COL_MAJOR, transposeFor(transposeA), transposeFor(transposeB), m, n, k, alpha,
+                    pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension, beta,
+                    pc.pointer, pc.leadingDimension,
+                )
+            } else {
+                val fn = symbol(EngineImplementation.Gemmt).reinterpret<GemmFn>()
+                fn(
+                    Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA), transposeFor(transposeB), n, k, alpha,
+                    pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension, beta,
+                    pc.pointer, pc.leadingDimension,
+                )
+            }
         }
     }
 
@@ -603,43 +612,6 @@ internal class NativeVendorBlas private constructor(
                 Cblas.COL_MAJOR, sideFor(rightSide), uploFor(lower),
                 transposeFor(transposeA), diagFor(unitDiag), m, n, alpha,
                 pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension,
-            )
-        }
-    }
-
-    /** Calls only this library's exported `cblas_dgemmt`. */
-    override fun cblasGemmt(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        lda: Int,
-        transposeA: Boolean,
-        b: DoubleArray,
-        bOffset: Int,
-        ldb: Int,
-        transposeB: Boolean,
-        beta: Double,
-        c: DoubleArray,
-        cOffset: Int,
-        n: Int,
-        k: Int,
-        ldc: Int,
-        lower: Boolean,
-    ) {
-        val aRows = if (transposeA) k else n
-        val aCols = if (transposeA) n else k
-        val bRows = if (transposeB) n else k
-        val bCols = if (transposeB) k else n
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, aRows, aCols, lda)
-            val pb = pins.stageMatrix(b, bOffset, bRows, bCols, ldb)
-            val pc = pins.stageMatrix(c, cOffset, n, n, ldc)
-            val fn = symbol(EngineImplementation.Gemmt).reinterpret<GemmFn>()
-            fn(
-                Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA),
-                transposeFor(transposeB), n, k, alpha,
-                pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension, beta,
-                pc.pointer, pc.leadingDimension,
             )
         }
     }

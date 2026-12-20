@@ -4,7 +4,6 @@ import com.eignex.koblas.*
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import com.eignex.koblas.internal.scheduling.TRIANGULAR_DIAGONAL_BLOCK
 
 /**
@@ -23,7 +22,7 @@ internal fun withEngines(body: (KoblasEngine) -> Unit) {
 
 /** Runs [body] against every composition of panel, product and substitution backends this platform has. */
 internal fun withBackends(body: (PanelKernels, PackedProductKernels, TriangularKernels) -> Unit) {
-    body(ScalarKernels, ScalarKernels, ScalarKernels)
+    body(ScalarKernelSet.panels, ScalarKernelSet.products, ScalarKernelSet.triangular)
     KoblasEngine.simd?.let { body(it.panelProvider, it.productProvider, it.triangularProvider) }
 }
 

@@ -26,7 +26,7 @@ internal object Fixtures {
     }
 
     fun matrix(rows: Int, cols: Int, operand: Int): DenseMatrix =
-        DenseMatrix.wrap(rows, cols, vector(entryCount(rows, cols), operand))
+        DenseMatrix(rows, cols, vector(entryCount(rows, cols), operand))
 
     fun triangular(order: Int, operand: Int, lower: Boolean): DenseMatrix {
         val matrix = matrix(order, order, operand)

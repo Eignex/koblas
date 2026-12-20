@@ -344,6 +344,7 @@ internal class JvmVendorBlas(private val library: JvmVendorLibrary) : HostBlas {
         n: Int,
         k: Int,
         ldc: Int,
+        lower: Boolean?,
     ) {
         val aRows = if (transposeA) k else m
         val aCols = if (transposeA) m else k
@@ -352,13 +353,20 @@ internal class JvmVendorBlas(private val library: JvmVendorLibrary) : HostBlas {
         Arena.ofConfined().use { arena ->
             val na = arena.stageMatrix(a, aOffset, aRows, aCols, lda)
             val nb = arena.stageMatrix(b, bOffset, bRows, bCols, ldb)
-            val nc = arena.stageMatrix(c, cOffset, m, n, ldc, read = beta != 0.0)
-            handle(EngineImplementation.Gemm).invokeExact(
-                Cblas.COL_MAJOR, transposeFor(transposeA), transposeFor(transposeB),
-                m, n, k, alpha,
-                na.segment, na.leadingDimension, nb.segment, nb.leadingDimension, beta,
-                nc.segment, nc.leadingDimension,
-            )
+            val nc = arena.stageMatrix(c, cOffset, m, n, ldc, lower = lower, read = beta != 0.0)
+            if (lower == null) {
+                handle(EngineImplementation.Gemm).invokeExact(
+                    Cblas.COL_MAJOR, transposeFor(transposeA), transposeFor(transposeB), m, n, k, alpha,
+                    na.segment, na.leadingDimension, nb.segment, nb.leadingDimension, beta,
+                    nc.segment, nc.leadingDimension,
+                )
+            } else {
+                handle(EngineImplementation.Gemmt).invokeExact(
+                    Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA), transposeFor(transposeB), n, k, alpha,
+                    na.segment, na.leadingDimension, nb.segment, nb.leadingDimension, beta,
+                    nc.segment, nc.leadingDimension,
+                )
+            }
             nc.writeBack()
         }
     }
@@ -480,43 +488,6 @@ internal class JvmVendorBlas(private val library: JvmVendorLibrary) : HostBlas {
                 na.segment, na.leadingDimension, nb.segment, nb.leadingDimension,
             )
             nb.writeBack()
-        }
-    }
-
-    /** Calls only this library's exported `cblas_dgemmt`. */
-    override fun cblasGemmt(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        lda: Int,
-        transposeA: Boolean,
-        b: DoubleArray,
-        bOffset: Int,
-        ldb: Int,
-        transposeB: Boolean,
-        beta: Double,
-        c: DoubleArray,
-        cOffset: Int,
-        n: Int,
-        k: Int,
-        ldc: Int,
-        lower: Boolean,
-    ) {
-        val aRows = if (transposeA) k else n
-        val aCols = if (transposeA) n else k
-        val bRows = if (transposeB) n else k
-        val bCols = if (transposeB) k else n
-        Arena.ofConfined().use { arena ->
-            val na = arena.stageMatrix(a, aOffset, aRows, aCols, lda)
-            val nb = arena.stageMatrix(b, bOffset, bRows, bCols, ldb)
-            val nc = arena.stageMatrix(c, cOffset, n, n, ldc, lower = lower, read = beta != 0.0)
-            handle(EngineImplementation.Gemmt).invokeExact(
-                Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA),
-                transposeFor(transposeB), n, k, alpha,
-                na.segment, na.leadingDimension, nb.segment, nb.leadingDimension, beta,
-                nc.segment, nc.leadingDimension,
-            )
-            nc.writeBack()
         }
     }
 }

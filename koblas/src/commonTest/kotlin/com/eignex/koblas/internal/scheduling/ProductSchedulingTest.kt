@@ -5,7 +5,6 @@ import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -193,7 +192,7 @@ class ProductSchedulingTest {
     fun `a repeated blocked product reuses its packing scratch`() {
         val rng = Random(20261019)
         val workspace = Scratch()
-        val engine = ScalarKernels
+        val engine = ScalarKernelSet.products
         val a = randomMatrix(37, 41, rng)
         val b = randomMatrix(41, 29, rng)
         val c = randomMatrix(37, 29, rng)
@@ -315,7 +314,7 @@ class ProductSchedulingTest {
         )
         for (lower in booleanArrayOf(false, true)) {
             val recorder = RecordingProducts(products)
-            val blas = engineWithKernels(ScalarKernels, panelsFor(products), recorder)
+            val blas = engineWithKernels(panels = panelsFor(products), products = recorder)
             val a = randomMatrix(order, depth, rng)
             val b = randomMatrix(depth, order, rng)
             val poisoned = DenseMatrix.wrap(order, order, DoubleArray(order * order) { Double.NaN })
@@ -362,7 +361,7 @@ class ProductSchedulingTest {
             products.packsProduct(order, order, order),
             "${products.name}: a square of $order does not take the blocked route",
         )
-        val blas = engineWithKernels(ScalarKernels, panelsFor(products), products)
+        val blas = engineWithKernels(panels = panelsFor(products), products = products)
         val start = randomMatrix(order, order, rng)
         for (lower in booleanArrayOf(false, true)) {
             val expected = start.copyOf()
@@ -512,7 +511,7 @@ class ProductSchedulingTest {
     /** A rank update whose operand is its own destination reads the operand it was given, not the result. */
     @Test
     fun `a rank update over its own destination agrees with the oracle`() = withEngines { blas ->
-        val order = 2 * ScalarKernels.tileRows + 1
+        val order = 2 * ScalarKernelSet.products.tileRows + 1
         val start = randomMatrix(order, order, rng)
         for (lower in booleanArrayOf(false, true)) {
             val expected = start.copyOf()
@@ -546,15 +545,15 @@ class ProductSchedulingTest {
         }
     }
 
-    private fun koblasPanels(): PanelKernels = KoblasEngine.simd?.panelProvider ?: ScalarKernels
+    private fun koblasPanels(): PanelKernels = KoblasEngine.simd?.panelProvider ?: ScalarKernelSet.panels
 
     /** The panel backend that belongs beside [products], so a composition under test is a real one. */
     private fun panelsFor(products: PackedProductKernels): PanelKernels =
-        if (products === ScalarKernels) ScalarKernels else koblasPanels()
+        if (products === ScalarKernelSet.products) ScalarKernelSet.panels else koblasPanels()
 
     /** The blocked shape and the direct one, so every conformance check covers both routes. */
     private fun shapes(): List<Pair<Int, Int>> {
-        val products = KoblasEngine.simd?.productProvider ?: ScalarKernels
+        val products = KoblasEngine.simd?.productProvider ?: ScalarKernelSet.products
         val order = blockedOrder(products)
         return listOf(order to blockedDepth(products, order), directOrder to directDepth)
     }

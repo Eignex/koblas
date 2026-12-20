@@ -2,13 +2,12 @@ package com.eignex.koblas
 
 import com.eignex.koblas.internal.host.HostBlas
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 
 internal fun engineWithKernels(
-    vectors: VectorKernels = ScalarKernels,
-    panels: PanelKernels = ScalarKernels,
-    products: PackedProductKernels = ScalarKernels,
-    triangles: TriangularKernels = ScalarKernels,
+    vectors: VectorKernels = ScalarKernelSet.vectors,
+    panels: PanelKernels = ScalarKernelSet.panels,
+    products: PackedProductKernels = ScalarKernelSet.products,
+    triangles: TriangularKernels = ScalarKernelSet.triangular,
 ): KoblasEngine = KoblasEngine("test", KernelSet(vectors, panels, products, triangles))
 
 internal fun engineWithHost(portable: KoblasEngine, host: HostBlas, eligible: Boolean = true): KoblasEngine =

@@ -3,7 +3,6 @@ package com.eignex.koblas.internal.scheduling
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import com.eignex.koblas.internal.storage.MAX_IDLE_LENGTHS
 import kotlin.random.Random
 import kotlin.test.Test
@@ -169,7 +168,7 @@ class TriangularSchedulingTest {
         val order = 2 * TRIANGULAR_DIAGONAL_BLOCK + 5
         val sides = 2 * VECTOR_SIDES + 1
         val recorded = RecordingTriangles(triangles)
-        val blas = engineWithKernels(ScalarKernels, panels, products, recorded)
+        val blas = engineWithKernels(panels = panels, products = products, triangles = recorded)
         val (triangle, _) = poisonedTriangle(rng, order, flags.lower, unitDiag = false)
         val b = randomMatrix(if (flags.right) sides else order, if (flags.right) order else sides, rng)
         val op = if (solve) "trsm" else "trmm"

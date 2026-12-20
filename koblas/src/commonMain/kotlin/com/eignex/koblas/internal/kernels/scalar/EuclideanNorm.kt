@@ -6,21 +6,6 @@ import kotlin.math.sqrt
 private const val MIN_NORMAL = 2.2250738585072014e-308
 
 /**
- * Euclidean norm of the run v(off until off + len), using finite-range scaling (BLAS `dnrm2`).
- * When a plain sum of squares overflows or underflows, a second pass factors out the largest magnitude.
- */
-internal fun euclideanNorm(v: DoubleArray, off: Int, stride: Int, len: Int): Double {
-    var s = 0.0
-    var iv = off
-    for (i in 0 until len) {
-        val x = v[iv]
-        s += x * x
-        iv += stride
-    }
-    return normFromSquares(v, off, stride, len, s)
-}
-
-/**
  * Subnormal squares can add up to a normal sum while accumulating rounding error in every term.
  * Rescale when the mean square is subnormal, comparing without dividing a tiny sum.
  */

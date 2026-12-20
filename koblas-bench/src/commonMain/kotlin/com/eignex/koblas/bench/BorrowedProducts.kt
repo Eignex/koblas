@@ -16,7 +16,7 @@ internal fun borrowedProductWork(case: BenchCase, engine: KoblasEngine): CaseWor
     fun borrow(source: DenseMatrix): DenseMatrix {
         val parentRows = source.rows + 3
         val parentColumns = source.cols + 2
-        val parent = DenseMatrix.wrap(parentRows, parentColumns,
+        val parent = DenseMatrix(parentRows, parentColumns,
             DoubleArray(entryCount(parentRows, parentColumns)) { -77.0 })
         val region = parent.view(1, 1, source.rows, source.cols)
         for (j in 0 until source.cols) for (i in 0 until source.rows) region[i, j] = source[i, j]
@@ -33,12 +33,13 @@ internal fun borrowedProductWork(case: BenchCase, engine: KoblasEngine): CaseWor
             expected[c.offset + i + j * c.leadingDimension] = result[i + j * rows]
         }
     }
-    fun apply(): Double {
+    return level23(engine, case, expected, c.values) {
         original.copyInto(c.values)
-        engine.gemm(alpha, a, ta, b, tb, beta, c)
-        return c[0, 0]
+        engine.gemm(
+            rows, columns, depth, alpha, a.values, ta, b.values, tb, beta, c.values,
+            aOffset = a.offset, lda = a.leadingDimension, bOffset = b.offset, ldb = b.leadingDimension,
+            cOffset = c.offset, ldc = c.leadingDimension,
+        )
+        c[0, 0]
     }
-    apply()
-    DenseReference.check(expected, c.values, "${case.id} borrowed backing")
-    return engineWork(engine, case.operation, "reset-and-arithmetic", ::apply)
 }

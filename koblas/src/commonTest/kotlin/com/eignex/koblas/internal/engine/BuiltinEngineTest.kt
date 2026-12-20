@@ -296,43 +296,17 @@ private class ReferenceProductBlas : RecordingBlas() {
         n: Int,
         k: Int,
         ldc: Int,
-    ) = ReferenceBlas.gemm(
-        alpha,
-        DenseMatrix.wrap(if (transposeA) k else m, if (transposeA) m else k, a, aOffset, lda),
-        transposeA,
-        DenseMatrix.wrap(if (transposeB) n else k, if (transposeB) k else n, b, bOffset, ldb),
-        transposeB,
-        beta,
-        DenseMatrix.wrap(m, n, c, cOffset, ldc),
-    )
-
-    override fun cblasGemmt(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        lda: Int,
-        transposeA: Boolean,
-        b: DoubleArray,
-        bOffset: Int,
-        ldb: Int,
-        transposeB: Boolean,
-        beta: Double,
-        c: DoubleArray,
-        cOffset: Int,
-        n: Int,
-        k: Int,
-        ldc: Int,
-        lower: Boolean,
-    ) = ReferenceBlas.gemmt(
-        alpha,
-        DenseMatrix.wrap(if (transposeA) k else n, if (transposeA) n else k, a, aOffset, lda),
-        transposeA,
-        DenseMatrix.wrap(if (transposeB) n else k, if (transposeB) k else n, b, bOffset, ldb),
-        transposeB,
-        beta,
-        DenseMatrix.wrap(n, n, c, cOffset, ldc),
-        lower,
-    )
+        lower: Boolean?,
+    ) {
+        val left = DenseMatrix.wrap(if (transposeA) k else m, if (transposeA) m else k, a, aOffset, lda)
+        val right = DenseMatrix.wrap(if (transposeB) n else k, if (transposeB) k else n, b, bOffset, ldb)
+        val target = DenseMatrix.wrap(m, n, c, cOffset, ldc)
+        if (lower == null) {
+            ReferenceBlas.gemm(alpha, left, transposeA, right, transposeB, beta, target)
+        } else {
+            ReferenceBlas.gemmt(alpha, left, transposeA, right, transposeB, beta, target, lower)
+        }
+    }
 
     override fun cblasSymm(
         alpha: Double,

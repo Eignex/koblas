@@ -1,7 +1,6 @@
 package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
-import com.eignex.koblas.internal.kernels.*
 
 /** Reused, disjoint inputs for a sequence of rank updates with successively shorter trailing supports. */
 internal class ShrinkingRankUpdate(val order: Int) {
@@ -25,7 +24,7 @@ internal class ShrinkingRankUpdate(val order: Int) {
     fun verify(what: String, run: BenchmarkOperation) {
         var expected = initial.copyOf()
         for (step in x.indices) {
-            expected = DenseReference.ger(-1.0, x[step], y[step], DenseMatrix.wrap(order, order, expected))
+            expected = DenseReference.ger(-1.0, x[step], y[step], DenseMatrix(order, order, expected))
         }
         initial.copyInto(matrix.values)
         run()
@@ -52,13 +51,12 @@ internal fun shrinkingRankUpdateWork(case: BenchCase, engine: KoblasEngine): Cas
             fixture.matrix.values.last()
         }
     } else {
-        val x = fixture.x.map { DenseVector.wrap(it) }
-        val y = fixture.y.map { DenseVector.wrap(it) }
-        val full = BenchmarkOperation {
-            for (step in x.indices) engine.ger(-1.0, x[step], y[step], fixture.matrix)
+        BenchmarkOperation {
+            for (step in fixture.x.indices) {
+                engine.ger(n, n, -1.0, fixture.x[step], fixture.y[step], fixture.matrix.values)
+            }
             fixture.matrix.values.last()
         }
-        full
     }
     fixture.verify(case.id, run)
     return engineWork(engine, case.operation, "arithmetic", run, fixture.matrix.values)

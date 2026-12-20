@@ -3,16 +3,15 @@
 package com.eignex.koblas.internal.jvm25.simd
 
 import com.eignex.koblas.internal.kernels.TriangularKernels
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
-import com.eignex.koblas.internal.kernels.scalar.triangleEntry
+import com.eignex.koblas.internal.kernels.scalar.ScalarTriangularKernels
 import jdk.incubator.vector.DoubleVector
 import jdk.incubator.vector.VectorOperators
 
 /**
  * Vector API substitution broadcasts coefficients across independent right-hand sides; steps remain dependent.
  * Use division: a subnormal diagonal's reciprocal can overflow with a finite quotient, and zero or infinite
- * diagonals also need division semantics. Strided or incomplete groups use [ScalarKernels]; [implementationsFor]
- * reports the bodies and [gathersRightHandSides] requests profitable copies.
+ * diagonals also need division semantics. Strided or incomplete groups use [ScalarTriangularKernels].
+ * [implementationsFor] reports the bodies and [gathersRightHandSides] requests profitable copies.
  */
 internal object SimdTriangularKernels : TriangularKernels {
     override val id: String = "jvm-simd"
@@ -52,54 +51,13 @@ internal object SimdTriangularKernels : TriangularKernels {
     override fun implementationsFor(order: Int, sides: Int, contiguous: Boolean): List<String> = when {
         order <= 0 || sides <= 0 -> emptyList()
         sides == 1 && contiguous -> listOf(name)
-        !contiguous || sides < LANE -> ScalarKernels.implementationsFor(order, sides, contiguous)
+        !contiguous || sides < LANE -> ScalarTriangularKernels.implementationsFor(order, sides, contiguous)
         sides % LANE == 0 -> listOf(name)
-        else -> listOf(name) + ScalarKernels.implementationsFor(order, sides, contiguous)
+        else -> listOf(name) + ScalarTriangularKernels.implementationsFor(order, sides, contiguous)
     }
 
-    override fun diagonalSolve(
-        t: DoubleArray,
-        n: Int,
-        start: Int,
-        size: Int,
-        transposed: Boolean,
-        lower: Boolean,
-        unitDiag: Boolean,
-        x: DoubleArray,
-        xOffset: Int,
-        orderStride: Int,
-        rhsStride: Int,
-        sides: Int,
-        tOffset: Int,
-    ): Unit = diagonal(
-        true, t, n, start, size, transposed, lower, unitDiag, x, xOffset,
-        orderStride, rhsStride, sides, tOffset,
-    )
-
-    override fun diagonalMultiply(
-        t: DoubleArray,
-        n: Int,
-        start: Int,
-        size: Int,
-        transposed: Boolean,
-        lower: Boolean,
-        unitDiag: Boolean,
-        x: DoubleArray,
-        xOffset: Int,
-        orderStride: Int,
-        rhsStride: Int,
-        sides: Int,
-        tOffset: Int,
-    ): Unit = diagonal(
-        false, t, n, start, size, transposed, lower, unitDiag, x, xOffset,
-        orderStride, rhsStride, sides, tOffset,
-    )
-
-    /**
-     * Shared lane-block walk of [diagonalSolve] and [diagonalMultiply]. Each body stays its own method, so
-     * the branch on [solve] is paid once per lane block rather than inside a substitution.
-     */
-    private fun diagonal(
+    /** Branch once per lane block so the substitution loops stay specialized. */
+    override fun diagonal(
         solve: Boolean,
         t: DoubleArray,
         n: Int,
@@ -116,11 +74,12 @@ internal object SimdTriangularKernels : TriangularKernels {
         tOffset: Int,
     ) {
         if (size <= 0 || sides <= 0) return
+        val base = tOffset + start + start * n
         if (sides == 1 && orderStride == 1) {
             if (solve) {
-                singleSolve(t, n, start, size, transposed, lower, unitDiag, x, xOffset, tOffset)
+                singleSolve(t, n, base, size, transposed, lower, unitDiag, x, xOffset)
             } else {
-                singleMultiply(t, n, start, size, transposed, lower, unitDiag, x, xOffset, tOffset)
+                singleMultiply(t, n, base, size, transposed, lower, unitDiag, x, xOffset)
             }
             return
         }
@@ -131,33 +90,28 @@ internal object SimdTriangularKernels : TriangularKernels {
             while (hardwareFusedMultiplyAdd && lane + FOUR_BLOCKS * LANE <= bound) {
                 val at = xOffset + lane
                 if (solve) {
-                    solveFour(t, n, start, size, transposed, lower, unitDiag, x, at, orderStride, tOffset)
+                    solveFour(t, n, base, size, transposed, lower, unitDiag, x, at, orderStride)
                 } else {
-                    multiplyFour(t, n, start, size, transposed, lower, unitDiag, x, at, orderStride, tOffset)
+                    multiplyFour(t, n, base, size, transposed, lower, unitDiag, x, at, orderStride)
                 }
                 lane += FOUR_BLOCKS * LANE
             }
             while (lane < bound) {
                 val at = xOffset + lane
                 if (solve) {
-                    solveBlock(t, n, start, size, transposed, lower, unitDiag, x, at, orderStride, tOffset)
+                    solveBlock(t, n, base, size, transposed, lower, unitDiag, x, at, orderStride)
                 } else {
-                    multiplyBlock(t, n, start, size, transposed, lower, unitDiag, x, at, orderStride, tOffset)
+                    multiplyBlock(t, n, base, size, transposed, lower, unitDiag, x, at, orderStride)
                 }
                 lane += LANE
             }
         }
         if (lane == sides) return
         val from = xOffset + lane * rhsStride
-        if (solve) {
-            ScalarKernels.diagonalSolve(
-                t, n, start, size, transposed, lower, unitDiag, x, from, orderStride, rhsStride, sides - lane, tOffset,
-            )
-        } else {
-            ScalarKernels.diagonalMultiply(
-                t, n, start, size, transposed, lower, unitDiag, x, from, orderStride, rhsStride, sides - lane, tOffset,
-            )
-        }
+        ScalarTriangularKernels.diagonal(
+            solve, t, n, start, size, transposed, lower, unitDiag, x, from,
+            orderStride, rhsStride, sides - lane, tOffset,
+        )
     }
 
     /**
@@ -167,7 +121,7 @@ internal object SimdTriangularKernels : TriangularKernels {
     private fun solveBlock(
         t: DoubleArray,
         n: Int,
-        start: Int,
+        base: Int,
         size: Int,
         transposed: Boolean,
         lower: Boolean,
@@ -175,7 +129,6 @@ internal object SimdTriangularKernels : TriangularKernels {
         x: DoubleArray,
         xOffset: Int,
         orderStride: Int,
-        tOffset: Int,
     ) {
         for (step in 0 until size) {
             val p = if (lower) step else size - 1 - step
@@ -184,12 +137,11 @@ internal object SimdTriangularKernels : TriangularKernels {
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
             for (q in first until last) {
-                val entry = triangleEntry(t, n, start, p, q, transposed, tOffset)
-                val coefficient = DoubleVector.broadcast(SPECIES, -entry)
+                val coefficient = DoubleVector.broadcast(SPECIES, -entry(t, base, n, transposed, p, q))
                 val from = xOffset + q * orderStride
                 accumulated = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, accumulated)
             }
-            if (!unitDiag) accumulated = accumulated.div(triangleEntry(t, n, start, p, p, transposed, tOffset))
+            if (!unitDiag) accumulated = accumulated.div(t[base + p * n + p])
             accumulated.intoArray(x, at)
         }
     }
@@ -201,7 +153,7 @@ internal object SimdTriangularKernels : TriangularKernels {
     private fun solveFour(
         t: DoubleArray,
         n: Int,
-        start: Int,
+        base: Int,
         size: Int,
         transposed: Boolean,
         lower: Boolean,
@@ -209,7 +161,6 @@ internal object SimdTriangularKernels : TriangularKernels {
         x: DoubleArray,
         xOffset: Int,
         orderStride: Int,
-        tOffset: Int,
     ) {
         for (step in 0 until size) {
             val p = if (lower) step else size - 1 - step
@@ -221,8 +172,7 @@ internal object SimdTriangularKernels : TriangularKernels {
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
             for (q in first until last) {
-                val entry = triangleEntry(t, n, start, p, q, transposed, tOffset)
-                val coefficient = DoubleVector.broadcast(SPECIES, -entry)
+                val coefficient = DoubleVector.broadcast(SPECIES, -entry(t, base, n, transposed, p, q))
                 val from = xOffset + q * orderStride
                 a0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, a0)
                 a1 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + LANE), coefficient, a1)
@@ -230,7 +180,7 @@ internal object SimdTriangularKernels : TriangularKernels {
                 a3 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 3 * LANE), coefficient, a3)
             }
             if (!unitDiag) {
-                val diagonal = triangleEntry(t, n, start, p, p, transposed, tOffset)
+                val diagonal = t[base + p * n + p]
                 a0 = a0.div(diagonal)
                 a1 = a1.div(diagonal)
                 a2 = a2.div(diagonal)
@@ -247,7 +197,7 @@ internal object SimdTriangularKernels : TriangularKernels {
     private fun multiplyFour(
         t: DoubleArray,
         n: Int,
-        start: Int,
+        base: Int,
         size: Int,
         transposed: Boolean,
         lower: Boolean,
@@ -255,7 +205,6 @@ internal object SimdTriangularKernels : TriangularKernels {
         x: DoubleArray,
         xOffset: Int,
         orderStride: Int,
-        tOffset: Int,
     ) {
         for (step in 0 until size) {
             val p = if (lower) size - 1 - step else step
@@ -265,7 +214,7 @@ internal object SimdTriangularKernels : TriangularKernels {
             var a2 = DoubleVector.fromArray(SPECIES, x, at + 2 * LANE)
             var a3 = DoubleVector.fromArray(SPECIES, x, at + 3 * LANE)
             if (!unitDiag) {
-                val diagonal = triangleEntry(t, n, start, p, p, transposed, tOffset)
+                val diagonal = t[base + p * n + p]
                 a0 = a0.mul(diagonal)
                 a1 = a1.mul(diagonal)
                 a2 = a2.mul(diagonal)
@@ -274,8 +223,7 @@ internal object SimdTriangularKernels : TriangularKernels {
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
             for (q in first until last) {
-                val entry = triangleEntry(t, n, start, p, q, transposed, tOffset)
-                val coefficient = DoubleVector.broadcast(SPECIES, entry)
+                val coefficient = DoubleVector.broadcast(SPECIES, entry(t, base, n, transposed, p, q))
                 val from = xOffset + q * orderStride
                 a0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, a0)
                 a1 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + LANE), coefficient, a1)
@@ -293,7 +241,7 @@ internal object SimdTriangularKernels : TriangularKernels {
     private fun multiplyBlock(
         t: DoubleArray,
         n: Int,
-        start: Int,
+        base: Int,
         size: Int,
         transposed: Boolean,
         lower: Boolean,
@@ -301,18 +249,16 @@ internal object SimdTriangularKernels : TriangularKernels {
         x: DoubleArray,
         xOffset: Int,
         orderStride: Int,
-        tOffset: Int,
     ) {
         for (step in 0 until size) {
             val p = if (lower) size - 1 - step else step
             val at = xOffset + p * orderStride
             val own = DoubleVector.fromArray(SPECIES, x, at)
-            var accumulated =
-                if (unitDiag) own else own.mul(triangleEntry(t, n, start, p, p, transposed, tOffset))
+            var accumulated = if (unitDiag) own else own.mul(t[base + p * n + p])
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
             for (q in first until last) {
-                val coefficient = DoubleVector.broadcast(SPECIES, triangleEntry(t, n, start, p, q, transposed, tOffset))
+                val coefficient = DoubleVector.broadcast(SPECIES, entry(t, base, n, transposed, p, q))
                 val from = xOffset + q * orderStride
                 accumulated = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, accumulated)
             }
@@ -328,16 +274,14 @@ internal object SimdTriangularKernels : TriangularKernels {
     private fun singleSolve(
         t: DoubleArray,
         n: Int,
-        start: Int,
+        base: Int,
         size: Int,
         transposed: Boolean,
         lower: Boolean,
         unitDiag: Boolean,
         x: DoubleArray,
         xOffset: Int,
-        tOffset: Int,
     ) {
-        val base = tOffset + start + start * n
         val direction = if (lower) 1 else -1
         var done = 0
         while (size - done >= GROUP) {
@@ -417,16 +361,14 @@ internal object SimdTriangularKernels : TriangularKernels {
     private fun singleMultiply(
         t: DoubleArray,
         n: Int,
-        start: Int,
+        base: Int,
         size: Int,
         transposed: Boolean,
         lower: Boolean,
         unitDiag: Boolean,
         x: DoubleArray,
         xOffset: Int,
-        tOffset: Int,
     ) {
-        val base = tOffset + start + start * n
         val direction = if (lower) -1 else 1
         var done = 0
         while (size - done >= GROUP) {

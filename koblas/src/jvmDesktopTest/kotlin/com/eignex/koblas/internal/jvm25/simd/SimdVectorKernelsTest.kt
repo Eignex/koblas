@@ -3,7 +3,7 @@ package com.eignex.koblas.internal.jvm25.simd
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.engine.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -43,7 +43,7 @@ class SimdVectorKernelsTest {
             EngineImplementation.Swap,
             EngineImplementation.Rot,
         )) {
-            assertEquals(ScalarKernels.name, reached(operation, WIDE), "$operation named a vector kernel")
+            assertEquals(ScalarVectorKernels.name, reached(operation, WIDE), "$operation named a vector kernel")
         }
     }
 
@@ -70,9 +70,12 @@ class SimdVectorKernelsTest {
         if (!simdAvailable) return skipped()
 
         for (length in listOf(64, 4095, 4096, 4097, 8192, 8193, 1048576)) {
-            assertEquals(ScalarKernels.name, reached(EngineImplementation.Copy, length))
+            assertEquals(ScalarVectorKernels.name, reached(EngineImplementation.Copy, length))
         }
-        assertEquals(ScalarKernels.name, kernels.implementationFor(EngineImplementation.Copy, 4096, contiguous = false))
+        assertEquals(
+            ScalarVectorKernels.name,
+            kernels.implementationFor(EngineImplementation.Copy, 4096, contiguous = false),
+        )
     }
 
     @Test
@@ -82,7 +85,7 @@ class SimdVectorKernelsTest {
         val tuned = standardEngine(EngineRuntime.Jvm, vendorLookup = false)
         val minimum = tuning.simdMinimum(EngineImplementation.Iamax)
 
-        assertEquals(ScalarKernels.name, tuned.implementationFor(EngineImplementation.Iamax, minimum - 1))
+        assertEquals(ScalarVectorKernels.name, tuned.implementationFor(EngineImplementation.Iamax, minimum - 1))
         assertEquals(simdKernels.vectors.name, tuned.implementationFor(EngineImplementation.Iamax, minimum))
     }
 
@@ -92,7 +95,7 @@ class SimdVectorKernelsTest {
 
         for (operation in EngineImplementation.entries.filter { it.vector }) {
             assertEquals(
-                ScalarKernels.name,
+                ScalarVectorKernels.name,
                 kernels.implementationFor(operation, WIDE, contiguous = false),
                 "$operation named a vector kernel for a strided run",
             )

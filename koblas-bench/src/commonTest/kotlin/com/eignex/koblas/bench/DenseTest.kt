@@ -50,6 +50,25 @@ class DenseTest {
     }
 
     @Test
+    fun `transposed matrix vector timing controls destination reset`() {
+        val a = Fixtures.matrix(7, 5, 1)
+        val x = Fixtures.vector(7, 2)
+        val initial = Fixtures.vector(5, 3)
+        fun reference(y: DoubleArray) = DenseReference.gemv(0.875, a, true, x, -0.25, y)
+
+        for (suffix in listOf("", "+timing=arithmetic")) {
+            val case = Cases.parse("gemv+5x7+uniform+transA=T$suffix").single()
+            val work = denseWork(case, KoblasEngine.scalar)
+            var expected = reference(initial)
+
+            repeat(2) {
+                expected = reference(if (suffix.isEmpty()) initial else expected)
+                assertEquals(expected[0], work.run(), 1e-12, case.id)
+            }
+        }
+    }
+
+    @Test
     fun `arithmetic rank updates return the matrix to its fixture every second call`() {
         for (line in listOf("ger+9x5+uniform", "syr+9+uniform+uplo=L", "syr2+9+uniform+uplo=U")) {
             val work = assertNotNull(denseWork(Cases.parse("$line+timing=arithmetic").single(), KoblasEngine.scalar))

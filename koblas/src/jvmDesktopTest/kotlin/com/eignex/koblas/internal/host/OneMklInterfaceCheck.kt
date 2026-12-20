@@ -4,7 +4,7 @@ import com.eignex.koblas.*
 import com.eignex.koblas.dense.ReferenceBlas
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.jvm25.host.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
@@ -55,7 +55,7 @@ internal object OneMklInterfaceCheck {
         val blas = exactHostEngine(JvmVendorBlas(library))
         val x = DenseVector.wrap(vendorValues(7, 31))
         val y = DenseVector.wrap(vendorValues(7, 32))
-        val expectedDot = ScalarKernels.dot(x.values, 0, y.values, 0, x.size)
+        val expectedDot = ScalarVectorKernels.dot(x.values, 0, y.values, 0, x.size)
         val a = DenseMatrix.wrap(3, 4, vendorValues(12, 33))
         val b = DenseMatrix.wrap(4, 2, vendorValues(8, 34))
         val c = DenseMatrix.wrap(3, 2, vendorValues(6, 35))

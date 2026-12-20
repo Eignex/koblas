@@ -1,8 +1,6 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.*
 import com.eignex.koblas.KoblasEngine
-import com.eignex.koblas.internal.kernels.*
 
 internal data class CaseWork(
     val comparisonKind: String,
@@ -33,20 +31,17 @@ internal fun engineWork(
     result: DoubleArray? = null,
 ): CaseWork = CaseWork(ENGINE_COMPARISON, timing, run, result = result, kernel = engineKernel(engine, operation))
 
-/**
- * Built-in Level 2 or 3 work on the selected engine.
- *
- * [verify] runs before anything is timed and compares the whole destination buffer against [DenseReference].
- */
+/** Check the timed operation against the entire reference destination before returning it to the runner. */
 internal fun level23(
     engine: KoblasEngine,
     case: BenchCase,
-    timing: String,
-    verify: () -> Unit,
+    expected: DoubleArray,
+    actual: DoubleArray,
     run: BenchmarkOperation,
 ): CaseWork {
-    verify()
-    return engineWork(engine, case.operation, timing, run)
+    run()
+    DenseReference.check(expected, actual, case.id)
+    return engineWork(engine, case.operation, timing(case), run)
 }
 
 @Suppress("LongMethod", "CyclomaticComplexMethod") // one branch per benchmarked operation
@@ -76,20 +71,11 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val x = Fixtures.vector(n, 2)
             val y0 = Fixtures.vector(m, 3)
             val y = y0.copyOf()
-            val xVector = DenseVector.wrap(x)
-            val yVector = DenseVector.wrap(y)
             val resets = resets(case)
-            level23(
-                engine, case, timing(case),
-                verify = {
-                    val expected = DenseReference.gemv(alpha, a, trans, x, beta, y0)
-                    y0.copyInto(y)
-                    engine.gemv(alpha, a, xVector, beta, yVector, trans)
-                    DenseReference.check(expected, y, "${case.id} gemv")
-                },
-            ) {
+            val expected = DenseReference.gemv(alpha, a, trans, x, beta, y0)
+            level23(engine, case, expected, y) {
                 if (resets) y0.copyInto(y)
-                engine.gemv(alpha, a, xVector, beta, yVector, trans)
+                engine.gemv(a.rows, a.cols, alpha, a.values, x, beta, y, trans)
                 y[0]
             }
         }
@@ -100,20 +86,11 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val x = Fixtures.vector(n, 2)
             val y0 = Fixtures.vector(n, 3)
             val y = y0.copyOf()
-            val xVector = DenseVector.wrap(x)
-            val yVector = DenseVector.wrap(y)
             val resets = resets(case)
-            level23(
-                engine, case, timing(case),
-                verify = {
-                    val expected = DenseReference.symv(alpha, a, lower, x, beta, y0)
-                    y0.copyInto(y)
-                    engine.symv(alpha, a, xVector, beta, yVector, lower)
-                    DenseReference.check(expected, y, "${case.id} symv")
-                },
-            ) {
+            val expected = DenseReference.symv(alpha, a, lower, x, beta, y0)
+            level23(engine, case, expected, y) {
                 if (resets) y0.copyInto(y)
-                engine.symv(alpha, a, xVector, beta, yVector, lower)
+                engine.symv(n, alpha, a.values, x, beta, y, lower)
                 y[0]
             }
         }
@@ -125,26 +102,16 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val m = d[0]
             val n = d[1]
             val right = case.option("side", "L") == "R"
-            val lower = case.option(
-                "uplo",
-                "L",
-            ) == "L"
+            val lower = case.option("uplo", "L") == "L"
             val a = Fixtures.matrix(if (right) n else m, if (right) n else m, 1)
             val b = Fixtures.matrix(m, n, 2)
             val c0 = Fixtures.matrix(m, n, 3)
-            val c = Fixtures.matrix(m, n, 3)
-            level23(
-                engine, case, "reset-and-arithmetic",
-                verify = {
-                    val expected = DenseReference.symm(alpha, a, lower, right, b, beta, c0)
-                    c0.values.copyInto(c.values)
-                    engine.symm(alpha, a, b, beta, c, lower, right)
-                    DenseReference.check(expected, c.values, "${case.id} symm")
-                },
-            ) {
-                c0.values.copyInto(c.values)
-                engine.symm(alpha, a, b, beta, c, lower, right)
-                c.values[0]
+            val c = c0.values.copyOf()
+            val expected = DenseReference.symm(alpha, a, lower, right, b, beta, c0)
+            level23(engine, case, expected, c) {
+                c0.values.copyInto(c)
+                engine.symm(m, n, alpha, a.values, b.values, beta, c, lower, right)
+                c[0]
             }
         }
         "gemmt" -> {
@@ -152,27 +119,16 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val k = d[1]
             val ta = case.flag("transA")
             val tb = case.flag("transB")
-            val lower =
-                case.option(
-                    "uplo",
-                    "L",
-                ) == "L"
+            val lower = case.option("uplo", "L") == "L"
             val a = Fixtures.matrix(if (ta) k else n, if (ta) n else k, 1)
             val b = Fixtures.matrix(if (tb) n else k, if (tb) k else n, 2)
             val c0 = Fixtures.matrix(n, n, 3)
-            val c = Fixtures.matrix(n, n, 3)
-            level23(
-                engine, case, "reset-and-arithmetic",
-                verify = {
-                    val expected = DenseReference.gemmt(alpha, a, ta, b, tb, beta, c0, lower)
-                    c0.values.copyInto(c.values)
-                    engine.gemmt(alpha, a, ta, b, tb, beta, c, lower)
-                    DenseReference.check(expected, c.values, "${case.id} gemmt")
-                },
-            ) {
-                c0.values.copyInto(c.values)
-                engine.gemmt(alpha, a, ta, b, tb, beta, c, lower)
-                c.values[0]
+            val c = c0.values.copyOf()
+            val expected = DenseReference.gemmt(alpha, a, ta, b, tb, beta, c0, lower)
+            level23(engine, case, expected, c) {
+                c0.values.copyInto(c)
+                engine.gemmt(n, k, alpha, a.values, ta, b.values, tb, beta, c, lower)
+                c[0]
             }
         }
         "syrk", "syr2k" -> {
@@ -181,28 +137,16 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val trans = case.flag("transA")
             val lower = case.option("uplo", "L") == "L"
             val a = Fixtures.matrix(if (trans) k else n, if (trans) n else k, 1)
-            val b = Fixtures.matrix(
-                a.rows,
-                a.cols,
-                2,
-            )
+            val b = Fixtures.matrix(a.rows, a.cols, 2)
             val c0 = Fixtures.matrix(n, n, 3)
-            val c = Fixtures.matrix(n, n, 3)
+            val c = c0.values.copyOf()
             val single = case.operation == "syrk"
-            level23(
-                engine, case, "reset-and-arithmetic",
-                verify = {
-                    val expected = DenseReference.syrk(alpha, a, b, trans, beta, c0, lower, doubled = !single)
-                    c0.values.copyInto(c.values)
-                    if (single) engine.syrk(alpha, a, trans, beta, c, lower)
-                    else engine.syr2k(alpha, a, b, trans, beta, c, lower)
-                    DenseReference.check(expected, c.values, "${case.id} ${case.operation}")
-                },
-            ) {
-                c0.values.copyInto(c.values)
-                if (single) engine.syrk(alpha, a, trans, beta, c, lower)
-                else engine.syr2k(alpha, a, b, trans, beta, c, lower)
-                c.values[0]
+            val expected = DenseReference.syrk(alpha, a, b, trans, beta, c0, lower, doubled = !single)
+            level23(engine, case, expected, c) {
+                c0.values.copyInto(c)
+                if (single) engine.syrk(n, k, alpha, a.values, trans, beta, c, lower)
+                else engine.syr2k(n, k, alpha, a.values, b.values, trans, beta, c, lower)
+                c[0]
             }
         }
         "trsm", "trmm" -> triangularMatrixWork(case, engine)
@@ -225,8 +169,8 @@ private fun vectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     val origin = if (stride < 0) span - 2 else if (borrowed) 1 else 0
     fun operand(seed: Int): DenseVector {
         val values = Fixtures.vector(size, seed)
-        if (!borrowed) return DenseVector.wrap(values)
-        val result = DenseVector.wrap(DoubleArray(span) { -77.0 }, origin, size, stride)
+        if (!borrowed) return DenseVector(values)
+        val result = DenseVector(DoubleArray(span) { -77.0 }, origin, size, stride)
         values.forEachIndexed { i, value -> result[i] = value }
         return result
     }
@@ -306,38 +250,32 @@ private fun rankUpdateWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     val rows = case.dimension(0)
     val cols = if (case.operation == "ger") case.dimension(1) else rows
     val original = Fixtures.matrix(rows, cols, 1)
-    val target = Fixtures.matrix(rows, cols, 1)
+    val target = original.values.copyOf()
     val x = Fixtures.vector(rows, 2)
     val y = Fixtures.vector(cols, 3)
-    val xVector = DenseVector.wrap(x)
-    val yVector = DenseVector.wrap(y)
     val operation = case.operation
     fun apply(scale: Double) = when (operation) {
-        "ger" -> engine.ger(scale, xVector, yVector, target)
-        "syr" -> engine.syr(scale, xVector, target, lower)
-        else -> engine.syr2(scale, xVector, yVector, target, lower)
+        "ger" -> engine.ger(rows, cols, scale, x, y, target)
+        "syr" -> engine.syr(rows, scale, x, target, lower)
+        else -> engine.syr2(rows, scale, x, y, target, lower)
     }
+    val expected = when (operation) {
+        "ger" -> DenseReference.ger(alpha, x, y, original)
+        "syr" -> DenseReference.syr(alpha, x, original, lower)
+        else -> DenseReference.syr2(alpha, x, y, original, lower)
+    }
+    apply(alpha)
+    DenseReference.check(expected, target, case.id)
+    original.values.copyInto(target)
     val resets = resets(case)
     // Without the reset, alternating the sign returns the matrix close to where it started.
     var signed = -alpha
-    return level23(
-        engine, case, timing(case),
-        verify = {
-            val expected = when (operation) {
-                "ger" -> DenseReference.ger(alpha, x, y, original)
-                "syr" -> DenseReference.syr(alpha, x, original, lower)
-                else -> DenseReference.syr2(alpha, x, y, original, lower)
-            }
-            original.values.copyInto(target.values)
-            apply(alpha)
-            DenseReference.check(expected, target.values, "${case.id} ${case.operation}")
-            original.values.copyInto(target.values)
-        },
-    ) {
-        if (resets) original.values.copyInto(target.values) else signed = -signed
+    val run = BenchmarkOperation {
+        if (resets) original.values.copyInto(target) else signed = -signed
         apply(if (resets) alpha else signed)
-        target.values[0]
+        target[0]
     }
+    return engineWork(engine, operation, timing(case), run)
 }
 
 private fun triangularVectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
@@ -348,24 +286,16 @@ private fun triangularVectorWork(case: BenchCase, engine: KoblasEngine): CaseWor
     val a = Fixtures.triangular(n, 1, lower)
     val x0 = Fixtures.vector(n, 2)
     val x = x0.copyOf()
-    val vector = DenseVector.wrap(x)
     val solve = case.operation == "trsv"
-    fun apply() = if (solve) engine.trsv(a, vector, lower, trans, unit) else engine.trmv(a, vector, lower, trans, unit)
-    return level23(
-        engine, case, "reset-and-arithmetic",
-        verify = {
-            val expected = if (solve) {
-                DenseReference.trsv(a, x0, lower, trans, unit)
-            } else {
-                DenseReference.trmv(a, x0, lower, trans, unit)
-            }
-            x0.copyInto(x)
-            apply()
-            DenseReference.check(expected, x, "${case.id} ${case.operation}")
-        },
-    ) {
+    val expected = if (solve) {
+        DenseReference.trsv(a, x0, lower, trans, unit)
+    } else {
+        DenseReference.trmv(a, x0, lower, trans, unit)
+    }
+    return level23(engine, case, expected, x) {
         x0.copyInto(x)
-        apply()
+        if (solve) engine.trsv(n, a.values, x, lower, trans, unit)
+        else engine.trmv(n, a.values, x, lower, trans, unit)
         x[0]
     }
 }
@@ -380,63 +310,37 @@ private fun gemmWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     val a = Fixtures.matrix(if (ta) k else m, if (ta) m else k, 1)
     val b = Fixtures.matrix(if (tb) n else k, if (tb) k else n, 2)
     val original = Fixtures.matrix(m, n, 3)
-    val c = Fixtures.matrix(m, n, 3)
-    return level23(
-        engine, case,
-        "reset-and-arithmetic",
-        verify = {
-            val expected = DenseReference.gemm(alpha, a, ta, b, tb, beta, original)
-            original.values.copyInto(c.values)
-            engine.gemm(alpha, a, ta, b, tb, beta, c)
-            DenseReference.check(expected, c.values, "${case.id} gemm")
-        },
-    ) {
-        original.values.copyInto(c.values)
-        engine.gemm(alpha, a, ta, b, tb, beta, c)
-        c.values[0]
+    val c = original.values.copyOf()
+    val expected = DenseReference.gemm(alpha, a, ta, b, tb, beta, original)
+    return level23(engine, case, expected, c) {
+        original.values.copyInto(c)
+        engine.gemm(m, n, k, alpha, a.values, ta, b.values, tb, beta, c)
+        c[0]
     }
 }
 
 private fun triangularMatrixWork(case: BenchCase, engine: KoblasEngine): CaseWork {
     val (m, n) = case.dimensions
     val right = case.option("side", "L") == "R"
-    val lower = case.option(
-        "uplo",
-        "L",
-    ) == "L"
+    val lower = case.option("uplo", "L") == "L"
     val trans = case.flag("transA")
     val unit = case.option("diag", "N") == "U"
     val order = if (right) n else m
     val alpha = 0.875
     val triangle = Fixtures.triangular(order, 1, lower)
     val original = Fixtures.matrix(m, n, 2)
-    val b = Fixtures.matrix(
-        m,
-        n,
-        2,
-    )
+    val b = original.values.copyOf()
     val solve = case.operation == "trsm"
-    fun apply() = if (solve) {
-        engine.trsm(triangle, b, lower, trans, unit, right, alpha)
+    val expected = if (solve) {
+        DenseReference.trsm(triangle, original, lower, trans, unit, right, alpha)
     } else {
-        engine.trmm(triangle, b, lower, trans, unit, right, alpha)
+        DenseReference.trmm(triangle, original, lower, trans, unit, right, alpha)
     }
-    return level23(
-        engine, case, "reset-and-arithmetic",
-        verify = {
-            val expected = if (solve) {
-                DenseReference.trsm(triangle, original, lower, trans, unit, right, alpha)
-            } else {
-                DenseReference.trmm(triangle, original, lower, trans, unit, right, alpha)
-            }
-            original.values.copyInto(b.values)
-            apply()
-            DenseReference.check(expected, b.values, "${case.id} ${case.operation}")
-        },
-    ) {
-        original.values.copyInto(b.values)
-        apply()
-        b.values[0]
+    return level23(engine, case, expected, b) {
+        original.values.copyInto(b)
+        if (solve) engine.trsm(m, n, triangle.values, b, lower, trans, unit, right, alpha)
+        else engine.trmm(m, n, triangle.values, b, lower, trans, unit, right, alpha)
+        b[0]
     }
 }
 

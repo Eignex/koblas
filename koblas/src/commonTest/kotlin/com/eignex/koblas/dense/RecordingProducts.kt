@@ -4,7 +4,6 @@ package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import com.eignex.koblas.internal.scheduling.*
 import kotlin.random.Random
 import kotlin.test.assertEquals
@@ -85,7 +84,7 @@ internal fun assertTriangleProductStaysInTriangle(
 ) {
     val rng = Random(20261101)
     val recorder = RecordingProducts(products)
-    val blas = engineWithKernels(ScalarKernels, panels, recorder)
+    val blas = engineWithKernels(panels = panels, products = recorder)
     val a = randomMatrix(if (transposeA) k else n, if (transposeA) n else k, rng)
     val b = randomMatrix(if (transposeB) n else k, if (transposeB) k else n, rng)
     val c = DenseMatrix(n, n, DoubleArray(n * n) { rng.nextDouble(-1.0, 1.0) })

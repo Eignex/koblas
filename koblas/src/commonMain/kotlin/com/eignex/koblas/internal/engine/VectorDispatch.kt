@@ -5,7 +5,7 @@ package com.eignex.koblas.internal.engine
 import com.eignex.koblas.internal.engine.EngineImplementation.*
 import com.eignex.koblas.internal.host.HostBlas
 import com.eignex.koblas.internal.kernels.VectorKernels
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 
 /** Dispatches Level 1 operations across owned SIMD, portable scalar, and optional host vector leaves. */
 internal class VectorDispatch(
@@ -14,11 +14,10 @@ internal class VectorDispatch(
     private val host: HostBlas? = null,
     private val tuning: EngineTuning? = null,
 ) : VectorKernels {
-    override val implementations: Set<EngineImplementation> =
-        EngineImplementation.entries.filterTo(mutableSetOf()) { it.vector }
+    override val implementations: Set<EngineImplementation> = ScalarVectorKernels.implementations
 
     private val owned: Array<VectorKernels> = EngineImplementation.entries.map { operation ->
-        if (operation in leaf.implementations) leaf else ScalarKernels
+        if (operation in leaf.implementations) leaf else ScalarVectorKernels
     }.toTypedArray()
 
     private val minimums = IntArray(owned.size) { i ->
@@ -47,7 +46,7 @@ internal class VectorDispatch(
         return if (length >= minimums[i] && (contiguous || !candidate.requiresUnitStride(operation))) {
             candidate
         } else {
-            ScalarKernels
+            ScalarVectorKernels
         }
     }
 
@@ -59,7 +58,7 @@ internal class VectorDispatch(
         action: (VectorKernels) -> R,
     ): R {
         val provider = providerFor(operation, length, contiguous)
-        return if (provider === ScalarKernels) action(ScalarKernels) else action(provider)
+        return if (provider === ScalarVectorKernels) action(ScalarVectorKernels) else action(provider)
     }
 
     override fun dot(
