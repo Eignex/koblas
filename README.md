@@ -80,38 +80,25 @@ double[] y = new double[2];
 Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y, false, 0, 2, 0, 1, 0, 1);
 ```
 
-Android uses the same dependency with Java 17 bytecode support and minimum API level 24, running the portable
-implementation with no NDK setup. iOS uses the `commonMain` dependency with `iosArm64()` and `iosSimulatorArm64()`
-targets and needs no external numerical library.
+Android (Java 17 bytecode) and iOS use portable Kotlin with no native setup.
 
 ## Engine selection
 
-The shared `koblas` engine defaults to `owned`. Set `KOBLAS_ENGINE` or use the JVM property
-`-Dkoblas.engine=<name>`, which takes precedence.
+The default engine (`owned`) chooses between portable Kotlin and SIMD without loading a native library.
+On desktop JDK 25+ with C2, enable SIMD with `--add-modules=jdk.incubator.vector`.
 
-| Name | Behavior |
-| --- | --- |
-| `owned` | Chooses between scalar and SIMD kernels by workload size without looking up host libraries. |
-| `scalar` | Uses portable Kotlin for every call. |
-| `simd` | Requires JVM SIMD support. Falls back to scalar kernels for unsupported operations. |
-| `auto` | Uses the first compatible host library above measured size thresholds and `owned` otherwise. |
-| `accelerate`, `onemkl`, `openblas`, `aocl`, `armpl` | Uses the named library for every routine it exports and portable Kotlin for the rest. |
+To switch engines, set `KOBLAS_ENGINE` or pass `-Dkoblas.engine=<name>` on the JVM.
+The JVM property takes precedence. Choose `scalar` for portable Kotlin or `simd` to require SIMD support.
 
-For SIMD, use desktop JDK 25+ with C2 compilation and `--add-modules=jdk.incubator.vector`.
-For host acceleration, install an LP64 library (32-bit BLAS indices) on the system library path.
-On JDK 25+, also pass `--enable-native-access=ALL-UNNAMED` on the classpath or
-`--enable-native-access=com.eignex.koblas` on the module path.
+Use `auto` to let Koblas pick an installed BLAS library for large workloads.
+You can also name a library directly (accelerate, onemkl, openblas, aocl or armpl).
 
-Unknown or unavailable settings fail during initialization, before any assignment. To set the default in
-code, assign `koblas = KoblasEngine.scalar` before library calls or concurrent work begin. To choose an
-engine for individual calls, use `KoblasEngine.select(name)` without changing the default.
+Native libraries must use LP64 (32-bit BLAS indices) and be on the system library path.
+On JDK 25+, enable native access with
+`--enable-native-access=ALL-UNNAMED` on the classpath or `--enable-native-access=com.eignex.koblas` on the module path.
 
-## Quick local timings
-
-Run `./gradlew :koblas:microbench --args="dot 4096 owned"` to time the packaged JVM library.
-Choose `dot`, `sum`, `asum` or `nrm2`, a vector length and an [engine](#engine-selection).
-This development check prints a median after warmup. Use [paired lab runs](koblas-bench/README.md)
-to compare revisions or architectures.
+To set the default in Kotlin, assign `koblas = KoblasEngine.scalar` before any calls or concurrent work.
+Use `KoblasEngine.select(name)` for individual calls without changing the default.
 
 ## Architecture
 
