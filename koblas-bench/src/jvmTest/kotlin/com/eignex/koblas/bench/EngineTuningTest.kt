@@ -32,6 +32,24 @@ class EngineTuningTest {
         assertTrue(fitCutoffs(data).isEmpty())
     }
 
+    @Test fun `a final win takes priority over a longer bounded run`() {
+        val data = listOf(timing(16, 0.5), timing(32, 0.5), timing(64, 1.5), timing(128, 0.5))
+
+        val rule = fitCutoffs(data.reversed()).single()
+
+        assertEquals(128, rule.rows)
+        assertNull(rule.maximumRows)
+    }
+
+    @Test fun `equally long bounded wins favor the smaller lengths`() {
+        val data = listOf(0.5, 0.5, 1.5, 0.5, 0.5, 1.5).mapIndexed { i, ratio -> timing(16 shl i, ratio) }
+
+        val rule = fitCutoffs(data).single()
+
+        assertEquals(16, rule.rows)
+        assertEquals(32, rule.maximumRows)
+    }
+
     @Test fun `one cpu model cannot hide another model losing`() {
         val data = List(30) { timing(128, 0.5) } + List(3) { timing(128, 1.1).copy(cpu = "B") }
 

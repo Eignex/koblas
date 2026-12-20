@@ -3,7 +3,7 @@ package com.eignex.koblas.internal.scheduling
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarPanelKernels
 import kotlin.random.Random
 import kotlin.test.*
 
@@ -11,7 +11,7 @@ import kotlin.test.*
  * A backend that recommends a grouping of its own, so the shared traversal runs at widths no production
  * backend chooses. The arithmetic stays the portable backend's, since the scheduling is what is under test.
  */
-private class RegroupedPanels(private val group: Int) : PanelKernels by ScalarKernels {
+private class RegroupedPanels(private val group: Int) : PanelKernels by ScalarPanelKernels {
     override val name: String get() = "regrouped($group)"
 
     override fun executionGroup(work: PanelWork, rows: Int, columns: Int, contiguous: Boolean): Int = group
@@ -201,7 +201,7 @@ class Level2SchedulingTest {
     }
 
     /** The shared traversal under a backend recommending [group] columns, with the portable arithmetic. */
-    private fun regrouped(group: Int): KoblasEngine = engineWithKernels(ScalarKernels, RegroupedPanels(group))
+    private fun regrouped(group: Int): KoblasEngine = engineWithKernels(panels = RegroupedPanels(group))
 
     /**
      * Shrinks the strict triangle by the order so the diagonal dominates. A random unit triangle is

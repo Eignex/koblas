@@ -2,7 +2,7 @@ package com.eignex.koblas.internal.operations
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import kotlin.test.*
 
 class VectorOperationsTest {
@@ -96,7 +96,7 @@ class VectorOperationsTest {
         val backing = DoubleArray(8) { it + 1.0 }
         val even = DenseVector.wrap(backing, 0, 4, 2)
         val expected = backing.copyOf()
-        ScalarKernels.scale(expected, 0, 2.0, 4, 2)
+        ScalarVectorKernels.scale(expected, 0, 2.0, 4, 2)
 
         koblas.scale(even, 2.0)
 

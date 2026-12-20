@@ -6,7 +6,7 @@ import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.host.ThreadEvidence
 import com.eignex.koblas.internal.host.vendorValues
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import java.nio.file.Path
 import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
@@ -86,7 +86,7 @@ class JvmVendorBlasTest {
                 val yOffset = if (yStride > 0) 3 else 3 + 3 * -yStride
                 val x = DenseVector.wrap(xStorage, xOffset, size, xStride)
                 val y = DenseVector.wrap(yStorage, yOffset, size, yStride)
-                val expected = ScalarKernels.dot(xStorage, xOffset, yStorage, yOffset, size, xStride, yStride)
+                val expected = ScalarVectorKernels.dot(xStorage, xOffset, yStorage, yOffset, size, xStride, yStride)
 
                 val actual = blas.dot(x, y)
 
@@ -107,7 +107,7 @@ class JvmVendorBlasTest {
                 val yOffset = if (yStride > 0) 3 else 3 + 3 * -yStride
                 val x = DenseVector.wrap(xStorage, xOffset, size, xStride)
                 val y = DenseVector.wrap(yStorage, yOffset, size, yStride)
-                ScalarKernels.axpy(
+                ScalarVectorKernels.axpy(
                     expected,
                     yOffset,
                     0.5,
@@ -159,7 +159,7 @@ class JvmVendorBlasTest {
         val expected = storage.copyOf()
         val first = DenseVector.wrap(storage, 0, size, lda)
         val second = DenseVector.wrap(storage, 1, size, lda)
-        ScalarKernels.swap(expected, 0, expected, 1, size, lda, lda)
+        ScalarVectorKernels.swap(expected, 0, expected, 1, size, lda, lda)
 
         blas.vectors.swap(
             first.values,
@@ -271,7 +271,7 @@ class JvmVendorBlasTest {
             for (future in pool.invokeAll(work)) {
                 val (alpha, actual) = future.get()
                 val expected = DoubleArray(size)
-                ScalarKernels.axpy(expected, 0, alpha, shared, 0, size)
+                ScalarVectorKernels.axpy(expected, 0, alpha, shared, 0, size)
                 assertAgreesWithReference(expected, actual, "concurrent axpy")
             }
         } finally {
@@ -298,7 +298,7 @@ class JvmVendorBlasTest {
                     total / REPEATS
                 }
             }
-            val expected = ScalarKernels.dot(shared, 0, shared, 0, size)
+            val expected = ScalarVectorKernels.dot(shared, 0, shared, 0, size)
             for (future in pool.invokeAll(work)) {
                 val actual = future.get()
                 assertAgreesWithReference(expected, actual, "concurrent dot")

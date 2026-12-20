@@ -1,7 +1,6 @@
 package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 
 /**
  * A [rows] by [cols] view two levels into a parent whose other entries hold a guard value, so a call that
@@ -30,6 +29,6 @@ internal fun withRegionEngines(body: (KoblasEngine) -> Unit) {
 
 private val installedHost: KoblasEngine? by lazy {
     Vendor.entries.firstNotNullOfOrNull { KoblasEngine.exactVendor(it) }?.let {
-        engineWithHost(engineWithKernels(ScalarKernels, ScalarKernels), requireNotNull(it.host))
+        engineWithHost(engineWithKernels(), requireNotNull(it.host))
     }
 }

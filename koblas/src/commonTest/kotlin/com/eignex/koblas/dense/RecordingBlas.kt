@@ -207,46 +207,17 @@ internal open class RecordingBlas(
         n: Int,
         k: Int,
         ldc: Int,
+        lower: Boolean?,
     ) {
         val aRows = if (transposeA) k else m
         val aCols = if (transposeA) m else k
         val bRows = if (transposeB) n else k
         val bCols = if (transposeB) k else n
         record(
-            EngineImplementation.Gemm,
+            if (lower == null) EngineImplementation.Gemm else EngineImplementation.Gemmt,
             DenseMatrix.wrap(aRows, aCols, a, aOffset, lda),
             DenseMatrix.wrap(bRows, bCols, b, bOffset, ldb),
             DenseMatrix.wrap(m, n, c, cOffset, ldc),
-        )
-    }
-
-    override fun cblasGemmt(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        lda: Int,
-        transposeA: Boolean,
-        b: DoubleArray,
-        bOffset: Int,
-        ldb: Int,
-        transposeB: Boolean,
-        beta: Double,
-        c: DoubleArray,
-        cOffset: Int,
-        n: Int,
-        k: Int,
-        ldc: Int,
-        lower: Boolean,
-    ) {
-        val aRows = if (transposeA) k else n
-        val aCols = if (transposeA) n else k
-        val bRows = if (transposeB) n else k
-        val bCols = if (transposeB) k else n
-        record(
-            EngineImplementation.Gemmt,
-            DenseMatrix.wrap(aRows, aCols, a, aOffset, lda),
-            DenseMatrix.wrap(bRows, bCols, b, bOffset, ldb),
-            DenseMatrix.wrap(n, n, c, cOffset, ldc),
         )
     }
 

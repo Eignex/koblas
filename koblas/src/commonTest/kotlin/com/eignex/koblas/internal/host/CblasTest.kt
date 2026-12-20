@@ -3,7 +3,6 @@ package com.eignex.koblas.internal.host
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import com.eignex.koblas.internal.operations.*
 import kotlin.math.abs
 import kotlin.random.Random
@@ -463,7 +462,7 @@ class CblasTest {
             return
         }
         for (host in hosts) {
-            block(engineWithHost(engineWithKernels(ScalarKernels, ScalarKernels), requireNotNull(host.host)))
+            block(engineWithHost(engineWithKernels(), requireNotNull(host.host)))
         }
     }
 

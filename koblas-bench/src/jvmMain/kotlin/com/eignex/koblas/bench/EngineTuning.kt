@@ -159,37 +159,36 @@ internal data class FittedCutoff(val operation: EngineImplementation, val rows: 
     val maximumRows: Int? = null)
 
 internal fun fitCutoffs(timings: List<PairedTiming>): List<FittedCutoff> = buildList {
-    val shapes = timings.filter { it.shape != null }.groupBy { it.shape!! }
-    fun wins(shape: RoutingShape): Boolean = shapes.getValue(shape).groupBy { it.cpu to it.case }.values.all {
-        median(it.map { t -> t.ratio }) <= 0.95
+    val wins = timings.filter { it.shape != null }.groupBy { it.shape!! }.mapValues { (_, samples) ->
+        samples.groupBy { it.cpu to it.case }.values.all { group -> median(group.map { it.ratio }) <= 0.95 }
     }
-    for ((_, keys) in shapes.keys.groupBy { listOf(it.operation, it.contiguous, it.borrowed, it.dimensions) }) {
+    for (keys in wins.keys.groupBy { listOf(it.operation, it.contiguous, it.borrowed, it.dimensions) }.values) {
         val first = keys.first()
         if (first.dimensions == 1) {
             val ordered = keys.sortedBy { it.rows }
-            val minimum = ordered.indices.firstOrNull { i -> ordered.drop(i).all(::wins) }
-            if (minimum != null) {
-                add(FittedCutoff(first.operation, rows = ordered[minimum].rows, contiguous = first.contiguous))
-            } else {
-                // Transfer costs can win in cache and lose again once both arrays stream from memory.
-                val runs = mutableListOf<MutableList<RoutingShape>>()
-                for (shape in ordered) {
-                    if (!wins(shape)) {
-                        if (runs.lastOrNull()?.isNotEmpty() == true) runs.add(mutableListOf())
-                    } else {
-                        if (runs.isEmpty()) runs.add(mutableListOf())
-                        runs.last().add(shape)
-                    }
+            // A winning suffix sets an open cutoff. Otherwise keep the first longest run of at least two wins.
+            var start = 0
+            var bestStart = 0
+            var bestLength = 1
+            for ((i, shape) in ordered.withIndex()) {
+                if (wins.getValue(shape)) continue
+                if (i - start > bestLength) {
+                    bestStart = start
+                    bestLength = i - start
                 }
-                val region = runs.filter { it.size >= 2 }.maxByOrNull { it.size } ?: continue
-                add(FittedCutoff(first.operation, rows = region.first().rows, contiguous = first.contiguous,
-                    maximumRows = region.last().rows))
+                start = i + 1
+            }
+            if (start < ordered.size) {
+                add(FittedCutoff(first.operation, rows = ordered[start].rows, contiguous = first.contiguous))
+            } else if (bestLength >= 2) {
+                add(FittedCutoff(first.operation, rows = ordered[bestStart].rows, contiguous = first.contiguous,
+                    maximumRows = ordered[bestStart + bestLength - 1].rows))
             }
         } else {
             // A single broad work/extent region replaces exact shape islands.
-            val regions = keys.filter(::wins).mapNotNull { start ->
+            val regions = keys.filter(wins::getValue).mapNotNull { start ->
                 val covered = keys.filter { it.extent >= start.extent && it.work >= start.work }
-                if (covered.all(::wins)) start to covered.size else null
+                if (covered.all(wins::getValue)) start to covered.size else null
             }
             val start =
                 regions.maxWithOrNull(compareBy<Pair<RoutingShape, Int>> { it.second }.thenBy { -it.first.work })?.first

@@ -5,7 +5,8 @@ import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.host.environmentVariableOrNull
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarPanelKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import kotlin.test.*
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -292,13 +293,13 @@ class KoblasEngineTest {
     fun `without the Vector API the owned matrix backends are portable`() {
         if (KoblasEngine.simd != null) return
 
-        assertEquals(ScalarKernels.name, koblas.panelProvider.implementationFor(PanelWork.RankUpdate, WIDE, 4))
+        assertEquals(ScalarPanelKernels.name, koblas.panelProvider.implementationFor(PanelWork.RankUpdate, WIDE, 4))
     }
 
     /** Below any arm's threshold the call overhead outweighs the arithmetic, so the portable loop runs. */
     @Test
     fun `a single entry call stays with the portable kernels`() {
-        assertEquals(ScalarKernels.name, koblas.implementationFor(EngineImplementation.Dot, 1))
+        assertEquals(ScalarVectorKernels.name, koblas.implementationFor(EngineImplementation.Dot, 1))
     }
 
     @Test

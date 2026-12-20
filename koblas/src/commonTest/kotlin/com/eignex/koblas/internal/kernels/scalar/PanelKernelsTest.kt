@@ -53,7 +53,7 @@ class PanelKernelsTest {
     }
 
     /** A valid dense zero shortcut. */
-    private class ZeroSkippingPanels : PanelKernels by ScalarKernels {
+    private class ZeroSkippingPanels : PanelKernels by ScalarPanelKernels {
         override val name = "zero-skipping"
         var skippedCoefficients: Int = 0
             private set
@@ -77,7 +77,7 @@ class PanelKernelsTest {
                 if (x[xOffset + column * xStride] == 0.0) {
                     skippedCoefficients++
                 } else {
-                    ScalarKernels.columnUpdate(
+                    ScalarPanelKernels.columnUpdate(
                         alpha, a, aOffset + column * lda, lda, x, xOffset + column * xStride, xStride,
                         rows, 1, y, yOffset, yStride,
                     )
@@ -104,7 +104,7 @@ class PanelKernelsTest {
                 if (coefficients[coefficientOffset + column * coefficientStride] == 0.0) {
                     skippedCoefficients++
                 } else {
-                    ScalarKernels.rankUpdate(
+                    ScalarPanelKernels.rankUpdate(
                         alpha, a, aOffset + column * lda, lda, x, xOffset, xStride, rows, 1,
                         coefficients, coefficientOffset + column * coefficientStride, coefficientStride,
                     )

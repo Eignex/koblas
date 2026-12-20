@@ -2,7 +2,7 @@
 
 package com.eignex.koblas.internal.operations
 
-import com.eignex.koblas.internal.kernels.scalar.scalarScale
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import com.eignex.koblas.internal.storage.*
 
 /** Shared GEMV/SYMV preparation supplies stable primitive matrix and vector windows to either backend. */
@@ -203,6 +203,6 @@ internal fun applyBeta(v: DoubleArray, off: Int, len: Int, beta: Double, stride:
             for (i in 0 until len) v[off + i * stride] = 0.0
         }
 
-        beta != 1.0 -> scalarScale(v, off, stride, beta, len)
+        beta != 1.0 -> ScalarVectorKernels.scale(v, off, beta, len, stride)
     }
 }

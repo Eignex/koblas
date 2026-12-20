@@ -63,12 +63,7 @@ internal fun fakeHost(
     override fun cblasGemm(
         alpha: Double, a: DoubleArray, aOffset: Int, lda: Int, transposeA: Boolean,
         b: DoubleArray, bOffset: Int, ldb: Int, transposeB: Boolean, beta: Double,
-        c: DoubleArray, cOffset: Int, m: Int, n: Int, k: Int, ldc: Int,
-    ) = error("unused")
-    override fun cblasGemmt(
-        alpha: Double, a: DoubleArray, aOffset: Int, lda: Int, transposeA: Boolean,
-        b: DoubleArray, bOffset: Int, ldb: Int, transposeB: Boolean, beta: Double,
-        c: DoubleArray, cOffset: Int, n: Int, k: Int, ldc: Int, lower: Boolean,
+        c: DoubleArray, cOffset: Int, m: Int, n: Int, k: Int, ldc: Int, lower: Boolean?,
     ) = error("unused")
     override fun cblasSymm(
         alpha: Double, a: DoubleArray, aOffset: Int, lda: Int, lower: Boolean,

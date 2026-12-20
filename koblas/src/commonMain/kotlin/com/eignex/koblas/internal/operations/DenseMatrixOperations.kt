@@ -50,11 +50,9 @@ internal fun KoblasEngine.multiplyDenseMatrices(
             requireNotNull(roles).scheduleGemm(
                 alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, k, beta, c, cOffset, ldc, m, n, null, lower,
             )
-        } else if (lower == null) {
-            routed.cblasGemm(alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, beta, c, cOffset, m, n, k, ldc)
         } else {
-            routed.cblasGemmt(
-                alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, beta, c, cOffset, n, k, ldc, lower,
+            routed.cblasGemm(
+                alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, beta, c, cOffset, m, n, k, ldc, lower,
             )
         }
     }

@@ -7,7 +7,7 @@ package com.eignex.koblas
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.host.HostBlas
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import com.eignex.koblas.internal.operations.*
 import com.eignex.koblas.internal.storage.requireVectorWindow
 import com.eignex.koblas.internal.storage.sameVectorMapping
@@ -42,7 +42,7 @@ public class KoblasEngine internal constructor(
 
     private val vectorDispatch: VectorDispatch? = when {
         roles == null -> null
-        host == null && roles.vectors === ScalarKernels -> null
+        host == null && roles.vectors === ScalarVectorKernels -> null
         else -> VectorDispatch(name, roles.vectors, host, tuning)
     }
 
@@ -50,7 +50,7 @@ public class KoblasEngine internal constructor(
     internal val vectors: VectorKernels = when {
         vectorDispatch != null -> vectorDispatch
         roles == null -> requireNotNull(host) { "Exact engine $name has no host binding" }
-        else -> ScalarKernels
+        else -> ScalarVectorKernels
     }
 
     internal val panelProvider: PanelKernels get() = roles?.panels ?: missingRole()

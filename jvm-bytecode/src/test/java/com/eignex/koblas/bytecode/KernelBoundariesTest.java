@@ -17,7 +17,7 @@ import static java.lang.constant.DirectMethodHandleDesc.Kind.STATIC;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class KernelBoundariesTest {
-    private static final ClassDesc LEAF = ClassDesc.of("com.eignex.koblas.internal.kernels.scalar.VectorKernelsKt");
+    private static final ClassDesc LEAF = ClassDesc.of("com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels");
     private static final ClassDesc DOUBLES = CD_double.arrayType();
     private static final ClassDesc VECTOR = ClassDesc.of("jdk.incubator.vector.DoubleVector");
     private static final ClassDesc VECTOR_HELPER = ClassDesc.of("com.eignex.koblas.internal.VectorHelper");
@@ -71,8 +71,8 @@ public class KernelBoundariesTest {
     void schedulesMayCallPrimitiveKernelRoles() {
         ClassDesc kernels = ClassDesc.of("com.eignex.koblas.internal.kernels.KernelSet");
         byte[] caller = fixture(SCHEDULE, code -> code
-            .aconst_null().iconst_0().iconst_1().dconst_1().iconst_0()
-            .invokestatic(LEAF, "scalarScale", MethodTypeDesc.of(CD_void, DOUBLES, CD_int, CD_int, CD_double, CD_int))
+            .getstatic(LEAF, "INSTANCE", LEAF).aconst_null().iconst_0().dconst_1().iconst_0().iconst_1()
+            .invokevirtual(LEAF, "scale", MethodTypeDesc.of(CD_void, DOUBLES, CD_int, CD_double, CD_int, CD_int))
             .aconst_null().invokevirtual(kernels, "getPanels",
                 MethodTypeDesc.of(ClassDesc.of("com.eignex.koblas.internal.kernels.PanelKernels"))).pop().return_());
         assertTrue(KernelBoundaries.violations(caller).isEmpty());

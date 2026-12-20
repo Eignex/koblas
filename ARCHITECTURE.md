@@ -25,7 +25,7 @@ multiplatform module. Platform source sets supply runtime selection, SIMD kernel
 
 ## Execution model
 
-Level 1 methods validate bounds, stage aliased windows and call `VectorDispatch` (or `ScalarKernels` / `HostBlas`
+Level 1 methods validate bounds, stage aliased windows and call `VectorDispatch` (or `ScalarVectorKernels` / `HostBlas`
 directly on exact engines). Level 2 and 3 methods validate bounds, handle empty cases and `beta == 0.0` no-read
 rules, stage overlapping operands, and then either hand an eligible whole call to `HostBlas` or run a shared
 portable schedule over `KernelSet`.

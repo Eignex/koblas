@@ -110,6 +110,7 @@ internal interface HostBlas : VectorKernels {
         xStride: Int,
     )
 
+    /** A full GEMM when [lower] is null, otherwise GEMMT on the selected triangle of a square output. */
     fun cblasGemm(
         alpha: Double,
         a: DoubleArray,
@@ -127,25 +128,7 @@ internal interface HostBlas : VectorKernels {
         n: Int,
         k: Int,
         ldc: Int,
-    )
-
-    fun cblasGemmt(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        lda: Int,
-        transposeA: Boolean,
-        b: DoubleArray,
-        bOffset: Int,
-        ldb: Int,
-        transposeB: Boolean,
-        beta: Double,
-        c: DoubleArray,
-        cOffset: Int,
-        n: Int,
-        k: Int,
-        ldc: Int,
-        lower: Boolean,
+        lower: Boolean?,
     )
 
     fun cblasSymm(

@@ -2,7 +2,6 @@ package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -18,7 +17,7 @@ class Level3SchedulingTest {
     @Test
     fun `no work products scale the destination without reading operands or multiplier`() =
         withProductKernels { products ->
-            val blas = engineWithKernels(ScalarKernels, ScalarKernels, products)
+            val blas = engineWithKernels(products = products)
             val rng = Random(20261014)
             for ((alpha, depth) in NO_WORK) {
                 for (transposeA in booleanArrayOf(false, true)) {

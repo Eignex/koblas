@@ -5,7 +5,7 @@ import com.eignex.koblas.dense.RecordingBlas
 import com.eignex.koblas.internal.engine.EngineImplementation.*
 import com.eignex.koblas.internal.host.HostBlas
 import com.eignex.koblas.internal.kernels.KernelSet
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import kotlin.test.*
 
 class EngineTuningTest {
@@ -81,8 +81,8 @@ class EngineTuningTest {
         assertEquals("owned", engine.name)
         assertNull(engine.host)
         assertSame(vectors, engine.vectorProviderFor(Dot, 256, true))
-        assertSame(ScalarKernels, engine.vectorProviderFor(Dot, 8, true))
-        assertSame(ScalarKernels, engine.vectorProviderFor(Axpy, 256, true))
+        assertSame(ScalarVectorKernels, engine.vectorProviderFor(Dot, 8, true))
+        assertSame(ScalarVectorKernels, engine.vectorProviderFor(Axpy, 256, true))
     }
 
     @Test
@@ -100,7 +100,7 @@ class EngineTuningTest {
 
         assertEquals(listOf(Vendor.OneMkl), opened)
         assertNull(product)
-        assertEquals(ScalarKernels.name, shortDot)
+        assertEquals(ScalarVectorKernels.name, shortDot)
         assertEquals(Vendor.OneMkl.vendorName, longDot)
     }
 
@@ -128,10 +128,10 @@ class EngineTuningTest {
             }
 
             for (length in listOf(4095, 4096, 65536, 65537)) {
-                val expected = if (length in 4096..65536) host else ScalarKernels
+                val expected = if (length in 4096..65536) host else ScalarVectorKernels
 
                 assertSame(expected, engine.vectorProviderFor(Asum, length, true))
-                assertSame(ScalarKernels, engine.vectorProviderFor(Asum, length, false))
+                assertSame(ScalarVectorKernels, engine.vectorProviderFor(Asum, length, false))
             }
         }
     }
@@ -143,7 +143,7 @@ class EngineTuningTest {
         val engine = standardEngine(EngineRuntime.Jvm, host = platform, owned = null) { host }
 
         for (length in listOf(4096, 8192, 32768, 65536)) {
-            assertSame(ScalarKernels, engine.vectorProviderFor(Iamax, length, true))
+            assertSame(ScalarVectorKernels, engine.vectorProviderFor(Iamax, length, true))
         }
     }
 

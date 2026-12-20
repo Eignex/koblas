@@ -244,9 +244,9 @@ internal fun KernelSet.scheduleTriangularVector(
     forEachTriangularBlock(n, TRIANGULAR_VECTOR_BLOCK, effectiveLower, solve) { start, size, _, _ ->
         if (transpose == solve) panel(start, size)
         val origin = xOffset + start * xStride
-        substitute(
-            triangular, solve, a, lda, aOffset, start, size, transpose, effectiveLower, unitDiag,
-            x, origin, xStride, 1, 1,
+        triangular.diagonal(
+            solve, a, lda, start, size, transpose, effectiveLower, unitDiag,
+            x, origin, xStride, 1, 1, aOffset,
         )
         if (transpose != solve) panel(start, size)
     }

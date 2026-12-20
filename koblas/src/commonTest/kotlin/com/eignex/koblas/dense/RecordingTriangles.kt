@@ -32,7 +32,8 @@ internal class RecordingTriangles(private val delegate: TriangularKernels) : Tri
 
     override val name: String get() = "recording(${delegate.name})"
 
-    override fun diagonalSolve(
+    override fun diagonal(
+        solve: Boolean,
         t: DoubleArray,
         n: Int,
         start: Int,
@@ -47,34 +48,9 @@ internal class RecordingTriangles(private val delegate: TriangularKernels) : Tri
         sides: Int,
         tOffset: Int,
     ) {
-        blocks.add(
-            DiagonalCall(start, size, transposed, lower, solve = true),
-        )
-        delegate.diagonalSolve(
-            t, n, start, size, transposed, lower, unitDiag, x, xOffset, orderStride, rhsStride, sides, tOffset,
-        )
-    }
-
-    override fun diagonalMultiply(
-        t: DoubleArray,
-        n: Int,
-        start: Int,
-        size: Int,
-        transposed: Boolean,
-        lower: Boolean,
-        unitDiag: Boolean,
-        x: DoubleArray,
-        xOffset: Int,
-        orderStride: Int,
-        rhsStride: Int,
-        sides: Int,
-        tOffset: Int,
-    ) {
-        blocks.add(
-            DiagonalCall(start, size, transposed, lower, solve = false),
-        )
-        delegate.diagonalMultiply(
-            t, n, start, size, transposed, lower, unitDiag, x, xOffset, orderStride, rhsStride, sides, tOffset,
+        blocks.add(DiagonalCall(start, size, transposed, lower, solve))
+        delegate.diagonal(
+            solve, t, n, start, size, transposed, lower, unitDiag, x, xOffset, orderStride, rhsStride, sides, tOffset,
         )
     }
 }

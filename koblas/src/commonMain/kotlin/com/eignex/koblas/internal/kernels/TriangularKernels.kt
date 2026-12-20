@@ -21,27 +21,11 @@ internal interface TriangularKernels {
     fun gathersRightHandSides(rhsStride: Int, order: Int, sides: Int): Boolean
 
     /**
-     * Solves `M · X = X` in place over one diagonal block, for every right-hand side at once.
-     * Substitutes forward when [lower] and backward otherwise, dividing by the diagonal unless [unitDiag].
+     * Solves `M · X = B` when [solve] is true, or multiplies `X = M · X` otherwise, in place.
+     * [lower] describes the effective triangle after transposition. A [unitDiag] diagonal is never read.
      */
-    fun diagonalSolve(
-        t: DoubleArray,
-        n: Int,
-        start: Int,
-        size: Int,
-        transposed: Boolean,
-        lower: Boolean,
-        unitDiag: Boolean,
-        x: DoubleArray,
-        xOffset: Int,
-        orderStride: Int,
-        rhsStride: Int,
-        sides: Int,
-        tOffset: Int = 0,
-    ): Unit
-
-    /** Multiplies `X = M · X` in place over one diagonal block, for every right-hand side at once. */
-    fun diagonalMultiply(
+    fun diagonal(
+        solve: Boolean,
         t: DoubleArray,
         n: Int,
         start: Int,

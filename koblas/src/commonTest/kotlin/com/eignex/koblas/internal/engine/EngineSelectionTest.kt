@@ -2,7 +2,7 @@ package com.eignex.koblas.internal.engine
 
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -161,7 +161,7 @@ class EngineSelectionTest {
                     len: Int,
                     aStride: Int,
                     bStride: Int,
-                ) = ScalarKernels.copy(a, aOff, b, bOff, len, aStride, bStride)
+                ) = ScalarVectorKernels.copy(a, aOff, b, bOff, len, aStride, bStride)
             }
             val opened = mutableListOf<Vendor>()
 
@@ -190,7 +190,7 @@ class EngineSelectionTest {
             }
             assertLevel1KernelsAgreeWithReference(programmatic)
             assertEquals(provider.name, engine.implementationFor(EngineImplementation.Copy, 16))
-            assertEquals(ScalarKernels.name, engine.implementationFor(EngineImplementation.Sum, 16))
+            assertEquals(ScalarVectorKernels.name, engine.implementationFor(EngineImplementation.Sum, 16))
             assertLevel1KernelsAgreeWithReference(engine)
         }
     }

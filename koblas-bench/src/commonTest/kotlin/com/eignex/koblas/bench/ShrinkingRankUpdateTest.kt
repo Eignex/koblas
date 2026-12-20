@@ -37,7 +37,7 @@ class ShrinkingRankUpdateTest {
 
                     repeat(3) {
                         for (step in fixture.x.indices) {
-                            expected = DenseReference.ger(-1.0, fixture.x[step], fixture.y[step], DenseMatrix.wrap(
+                            expected = DenseReference.ger(-1.0, fixture.x[step], fixture.y[step], DenseMatrix(
                                 n,
                                 n,
                                 expected,

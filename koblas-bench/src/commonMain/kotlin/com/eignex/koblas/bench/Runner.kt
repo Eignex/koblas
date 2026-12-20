@@ -3,7 +3,7 @@ package com.eignex.koblas.bench
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.host.ThreadEvidence
-import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import kotlin.math.max
 import kotlin.time.TimeSource
 
@@ -265,7 +265,7 @@ internal fun engineIdentity(mode: String, engine: KoblasEngine): String {
         add(roles.panels.id, listOf(EngineImplementation.Panels))
         add(roles.products.id, listOf(EngineImplementation.Products))
         add(roles.triangular.id, listOf(EngineImplementation.Triangular))
-        add(ScalarKernels.id, ScalarKernels.implementations)
+        add(ScalarVectorKernels.id, EngineImplementation.entries)
     }
     val owned = byId.entries.joinToString("") { (id, operations) ->
         "/caps[$id:${operations.joinToString(",") { it.name }}]"
