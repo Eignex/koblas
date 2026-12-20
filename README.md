@@ -66,7 +66,7 @@ out of range) and stages overlapping inputs and destinations when needed. Concur
 destinations. Operations follow standard BLAS numerical contracts without promising bit-for-bit agreement across
 engines or scanning for singularity.
 
-## Java and mobile
+## Java
 
 From Java, call `Koblas.getDefault()` (or an explicit engine such as `KoblasEngine.getScalar()`) and pass all
 parameters including offsets, strides and leading dimensions:
@@ -80,12 +80,12 @@ double[] y = new double[2];
 Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y, false, 0, 2, 0, 1, 0, 1);
 ```
 
-Android (Java 17 bytecode) and iOS use portable Kotlin with no native setup.
-
 ## Engine selection
 
 The default engine (`owned`) chooses between portable Kotlin and SIMD without loading a native library.
 On desktop JDK 25+ with C2, enable SIMD with `--add-modules=jdk.incubator.vector`.
+
+Android (Java 17 bytecode) and iOS use portable Kotlin with no native setup.
 
 To switch engines, set `KOBLAS_ENGINE` or pass `-Dkoblas.engine=<name>` on the JVM.
 The JVM property takes precedence. Choose `scalar` for portable Kotlin or `simd` to require SIMD support.
