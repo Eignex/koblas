@@ -27,7 +27,13 @@ runs:
       uses: gradle/actions/setup-gradle@v6
       with:
         cache-read-only: ${{ inputs.cache-read-only }}
+        gradle-home-cache-strict-match: true
         cache-encryption-key: ${{ inputs.cache-encryption-key }}
+    - name: Configure Maven Central mirror
+      shell: bash
+      run: |
+        mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        cp .github/scripts/maven-central-mirror.init.gradle.kts "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/"
     - name: Cache Kotlin Native toolchain
       if: inputs.native-cache == 'true' && inputs.cache-read-only != 'true'
       uses: actions/cache@v6
