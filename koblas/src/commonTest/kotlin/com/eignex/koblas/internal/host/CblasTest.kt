@@ -203,6 +203,20 @@ class CblasTest {
     }
 
     @Test
+    fun `singleton rotation preserves the second result for identical entries with different strides`() {
+        val vendor = vendor ?: return skipped()
+        for (stride in intArrayOf(2, -3)) {
+            val values = doubleArrayOf(7.0, 2.0, -5.0)
+            val expected = values.copyOf()
+            scalar.rot(1, expected, expected, 0.6, 0.8, 1, 1, 1, stride)
+
+            vendor.rot(1, values, values, 0.6, 0.8, 1, 1, 1, stride)
+
+            assertAgreesWithReference(expected, values, "${vendor.vendor} singleton rotation stride=$stride")
+        }
+    }
+
+    @Test
     fun `rotation agrees with the scalar oracle under independent strides without writing padding`() {
         val vendor = vendor ?: return skipped()
         forEachStridePair { x, y ->

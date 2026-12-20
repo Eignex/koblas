@@ -8,6 +8,7 @@ internal data class BenchCase(
     val id: String,
     val suites: Set<String> = setOf("default"),
 ) {
+    val stride: Int get() = option("stride", "1").toInt()
     fun option(name: String, default: String): String = options[name] ?: default
     fun flag(name: String, default: String = "N"): Boolean = option(name, default) == "T"
     fun dimension(index: Int): Int = dimensions[index]

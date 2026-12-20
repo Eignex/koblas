@@ -100,6 +100,20 @@ class SimdVectorKernelsTest {
     }
 
     @Test
+    fun `norm agrees with the scalar reference when subnormal squares add to a normal sum`() {
+        val simd = KoblasEngine.simd ?: return skipped()
+        val input = DoubleArray(65_536) { 6e-157 }
+        val expected = KoblasEngine.scalar.nrm2(input.size, input)
+
+        val actual = simd.nrm2(input.size, input)
+
+        assertNormAgreesWithReference(expected, actual)
+    }
+
+    private fun assertNormAgreesWithReference(expected: Double, actual: Double) =
+        assertEquals(expected, actual, absoluteTolerance = expected * 1e-12)
+
+    @Test
     fun `the norm answers with its values rather than its width`() {
         if (!simdAvailable) return skipped()
 

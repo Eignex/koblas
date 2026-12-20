@@ -6,10 +6,20 @@ import com.eignex.koblas.internal.kernels.*
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class DenseTest {
+    @Test
+    fun `strided vector fixtures reject spans that overflow an array length`() {
+        for (stride in listOf(1_073_741_824, -1_073_741_824)) {
+            val case = Cases.parse("dot+5+uniform+stride=$stride").single()
+
+            assertFailsWith<IllegalArgumentException> { denseWork(case, KoblasEngine.scalar) }
+        }
+    }
+
     @Test
     fun `norm cases agree across engines and name the selected engine`() {
         val case = Cases.parse("nrm2+512+uniform").single()

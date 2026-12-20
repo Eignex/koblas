@@ -5,6 +5,7 @@ package com.eignex.koblas.internal.host
 
 import com.eignex.koblas.Vendor
 import com.eignex.koblas.internal.engine.*
+import com.eignex.koblas.internal.storage.sameVectorMapping
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CFunction
 import kotlinx.cinterop.COpaquePointer
@@ -271,7 +272,7 @@ internal class NativeVendorBlas private constructor(
         yStride: Int,
     ) {
         if (len == 0) return
-        val aliased = x === y && xOff == yOff && xStride == yStride
+        val aliased = sameVectorMapping(x, xOff, len, xStride, y, yOff, len, yStride)
         val stableX = if (aliased) DoubleArray(len) { x[xOff + it * xStride] } else x
         val stableOffset = if (aliased) 0 else xOff
         val stableStride = if (aliased) 1 else xStride

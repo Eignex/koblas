@@ -1,6 +1,7 @@
 package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
+import com.eignex.koblas.internal.storage.entryCount
 
 /** An addressed product, including reset and checks over every borrowed backing-buffer entry. */
 internal fun borrowedProductWork(case: BenchCase, engine: KoblasEngine): CaseWork {
@@ -13,8 +14,10 @@ internal fun borrowedProductWork(case: BenchCase, engine: KoblasEngine): CaseWor
     val sourceB = Fixtures.matrix(if (tb) columns else depth, if (tb) depth else columns, 2)
     val initialC = Fixtures.matrix(rows, columns, 3)
     fun borrow(source: DenseMatrix): DenseMatrix {
-        val parent = DenseMatrix.wrap(source.rows + 3, source.cols + 2,
-            DoubleArray((source.rows + 3) * (source.cols + 2)) { -77.0 })
+        val parentRows = source.rows + 3
+        val parentColumns = source.cols + 2
+        val parent = DenseMatrix.wrap(parentRows, parentColumns,
+            DoubleArray(entryCount(parentRows, parentColumns)) { -77.0 })
         val region = parent.view(1, 1, source.rows, source.cols)
         for (j in 0 until source.cols) for (i in 0 until source.rows) region[i, j] = source[i, j]
         return region
