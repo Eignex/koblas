@@ -17,11 +17,14 @@ internal val simdAvailable: Boolean =
 /** Use the effective VM flags, including the changes HotSpot makes for interpreted mode. */
 private fun c2CompilationAvailable(): Boolean = runCatching {
     val vm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java)
-    vm.getVMOption("UseCompiler").value == "true" && when (vm.getVMOption("TieredCompilation").value) {
-        "false" -> true
-        "true" -> vm.getVMOption("TieredStopAtLevel").value == "4"
-        else -> false
-    }
+    // Quick-only disables C2 independently of the tier ceiling and even with tiering disabled.
+    vm.getVMOption("UseCompiler").value == "true" &&
+        vm.getVMOption("CompilationMode").value != "quick-only" &&
+        when (vm.getVMOption("TieredCompilation").value) {
+            "false" -> true
+            "true" -> vm.getVMOption("TieredStopAtLevel").value == "4"
+            else -> false
+        }
 }.getOrDefault(false)
 
 /** Only supplied operations are capabilities; the composer supplies other providers. */

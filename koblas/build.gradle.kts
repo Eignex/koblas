@@ -216,6 +216,8 @@ val profiles = buildList {
         "TierThree" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=3"),
         "Interpreted" to listOf("-Xint"),
         "CompilerDisabled" to listOf("-XX:-UseCompiler"),
+        "QuickOnly" to listOf("-XX:CompilationMode=quick-only"),
+        "NonTieredQuickOnly" to listOf("-XX:-TieredCompilation", "-XX:CompilationMode=quick-only"),
     )) {
         add(JvmCheckProfile(
             "simd${suffix}SelectionCheck",
@@ -226,6 +228,7 @@ val profiles = buildList {
     for ((suffix, flags) in listOf(
         "TierFour" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=4"),
         "NonTiered" to listOf("-XX:-TieredCompilation", "-XX:TieredStopAtLevel=1"),
+        "HighOnly" to listOf("-XX:CompilationMode=high-only"),
     )) {
         add(JvmCheckProfile(
             "simd${suffix}SelectionCheck",
