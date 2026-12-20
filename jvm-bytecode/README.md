@@ -14,10 +14,10 @@ and all other namespaces remain byte-for-byte intact. The pass is idempotent; th
 rejects unguarded backend assertions. Every output class is verified before replacing the JAR.
 The tool classpath and JDK runtime version participate in Gradle cache inputs.
 
-`check` also runs the isolated dense and sparse SIMD allocation profiles, each in ordinary,
-no-FMA and narrow/no-FMA JVMs, unless SIMD is withheld with `koblas.noSimd`. They cover raw
-panels and whole operations with retained scratch. These JVMs run without coverage instrumentation
-because instrumentation itself can prevent Vector carrier elimination.
+`check` also runs the isolated dense SIMD allocation profiles in ordinary, no-FMA and narrow/no-FMA
+JVMs, unless SIMD is withheld with `koblas.noSimd`. They cover raw panels and whole operations with
+retained scratch. These JVMs run without coverage instrumentation because instrumentation itself can
+prevent Vector carrier elimination.
 
 The two focused `simdVectorBoundaryAllocationCheck` profiles additionally forbid HotSpot from
 inlining `Intrinsics.checkNotNull`: absolute sum and both maximum-index paths must remain
@@ -28,40 +28,16 @@ part of the full target gate.
 At arithmetic seams in `internal.kernels`, `internal.scheduling` and `internal.operations`,
 the same verifier rejects surviving project calls that accept generic `FunctionN` arguments.
 Source-inline these higher-order helpers or use a primitive callback interface when work must
-be retained. Startup and allocation-on-miss factories, and generated public facade bridges,
+be retained. Startup and allocation-on-miss factories, and compiler-generated default-argument bridges,
 remain ordinary calls. This rule does not require inlining ordinary primitive/array helpers.
 
-Dense and sparse schedules receive primitive providers and operand windows as arrays, offsets, strides
-and extents. The typed entry layer validates and unwraps operands once, before scheduling. The packaged
-verifier rejects public engine and container fields, arguments and results at scheduling declarations and calls,
-including direct constructors, helper results, method handles and dynamic call sites/constants. Public
-engine and container implementations are recognized through the packaged inheritance graph. These rules
-keep typed container and public engine adaptation outside numerical scheduling. They check visible
-bytecode types rather than proving the absence of arbitrary allocation through erased objects or reflection;
-the isolated allocation probes independently check the measured paths under C1 and C2. Primitive helpers and
-backend dispatch may remain outlined; storage operations and custom public engine adapters remain
-outside numerical scheduling.
-
-Reduction adapters likewise pass primitive windows directly to built-in kernels. Custom public engines
-retain typed vector calls, since they need a view to receive the original offset, length and stride.
-`simdReductionAllocationCheck` keeps vector factories and matrix column-view factories out of line;
-`scalarReductionAllocationCheckC1` exercises the same adapters without C2 escape analysis, including
-when SIMD is withheld. Scalar-returning reductions must allocate no temporary containers, and axis
-sums may allocate only their returned arrays. The adapters themselves remain ordinary outlined calls.
-
-Dense Level 2 vector snapshots also pass primitive windows into the shared schedules. Identical mappings
-share one loan; disjoint windows retain their original offsets and strides. Host bindings consume those
-windows directly through the same shared preparation. Rectangular
-GER checks overlap against primitive destination geometry rather than constructing a matrix view.
-`simdAliasStagingAllocationCheck` and `scalarAliasStagingAllocationCheckC1` enforce allocation-free
-vector staging with retained scratch while vector and matrix-view factories remain outlined. They cover
-aliased GEMV/SYMV, rank updates, shared snapshots and both overlapping and disjoint GER regions.
-
-Dense Level 3 matrix snapshots carry arrays, offsets and leading dimensions through preparation and
-scheduling as well. Identical operand regions share one loan, symmetric operands retain their selected
-triangle rules, and thin GEMM keeps its GEMV path over the same primitive geometry. Host callbacks consume the same primitive geometry. `simdMatrixAliasAllocationCheck` and
-`scalarMatrixAliasAllocationCheckC1` keep the matrix factory outlined while exercising every dense
-Level 3 family, padded regions, shared and distinct aliases, thin products and a wider product.
+Dense schedules receive a `KernelSet` and operand windows as arrays, offsets, strides and extents after
+validation and alias staging. The packaged verifier rejects `KoblasEngine` and `HostBlas` fields,
+arguments and results at scheduling declarations and calls, including helper results, method handles and
+dynamic call sites/constants. This keeps engine selection and host dispatch outside numerical scheduling.
+These rules check visible bytecode types rather than proving the absence of arbitrary allocation through
+erased objects or reflection; the isolated allocation probes independently check the measured paths.
+Primitive helpers and backend dispatch may remain outlined.
 
 Source inlining removes a typed helper call before C1 or C2 compiles the caller. It does not
 guarantee that a larger caller compiles faster or that dispatch inlines. The checker cannot infer
@@ -105,12 +81,7 @@ runtime targets cannot be inspected. External numerical-library bytecode remains
 Lambda argument and result adaptation and
 explicit wrapper constructors count as boxing, while widening between primitive results remains allowed.
 
-Backend implementations are separate from the public typed `KoblasEngine` API. The shared
-`BackendEngine` adapter validates and stages operands before passing primitive windows to
-the vector, indexed, panel, packed-product and triangular kernel contracts, or `HostBlas`.
-`KernelProvider` carries shared identity and capability metadata; `KernelSet` accepts a distinct type
-for each arithmetic role. The verifier recognizes each role independently and rejects typed container
-arguments/results in those interfaces and their implementations through the packaged inheritance graph,
-inheritance of the typed public API, and calls that reconstruct or consume typed containers within a
-backend. This also covers unused declarations.
-JVM foreign-memory transfers and Native pinning accept the same primitive geometry.
+Backend implementations are separate from `KoblasEngine`. `KoblasEngine` and operation preparation validate
+and stage operands before passing primitive windows to `KernelSet` roles (`VectorKernels`, `PanelKernels`,
+`PackedProductKernels`, `TriangularKernels`) or `HostBlas`. JVM foreign-memory transfers and Native pinning
+accept the same primitive geometry.

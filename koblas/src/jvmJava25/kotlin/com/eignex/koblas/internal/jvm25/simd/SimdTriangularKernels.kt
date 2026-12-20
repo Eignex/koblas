@@ -2,23 +2,20 @@
 
 package com.eignex.koblas.internal.jvm25.simd
 
-import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.TriangularKernels
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
-import com.eignex.koblas.internal.kernels.scalar.dense.triangleEntry
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.kernels.scalar.triangleEntry
 import jdk.incubator.vector.DoubleVector
 import jdk.incubator.vector.VectorOperators
 
 /**
  * Vector API substitution broadcasts coefficients across independent right-hand sides; steps remain dependent.
  * Use division: a subnormal diagonal's reciprocal can overflow with a finite quotient, and zero or infinite
- * diagonals also need division semantics. Strided or incomplete groups use [ScalarEngine]; [implementationsFor]
- * reports the bodies and [gathersRightHandSides] requests profitable copies. [KoblasEngine] checks module
- * availability before species initialization.
+ * diagonals also need division semantics. Strided or incomplete groups use [ScalarKernels]; [implementationsFor]
+ * reports the bodies and [gathersRightHandSides] requests profitable copies.
  */
 internal object SimdTriangularKernels : TriangularKernels {
     override val id: String = "jvm-simd"
-    override val implementations = setOf(EngineImplementation.Triangular)
 
     private val SPECIES = SIMD_SPECIES
     private val LANE = SPECIES.length()
@@ -55,9 +52,9 @@ internal object SimdTriangularKernels : TriangularKernels {
     override fun implementationsFor(order: Int, sides: Int, contiguous: Boolean): List<String> = when {
         order <= 0 || sides <= 0 -> emptyList()
         sides == 1 && contiguous -> listOf(name)
-        !contiguous || sides < LANE -> ScalarEngine.implementationsFor(order, sides, contiguous)
+        !contiguous || sides < LANE -> ScalarKernels.implementationsFor(order, sides, contiguous)
         sides % LANE == 0 -> listOf(name)
-        else -> listOf(name) + ScalarEngine.implementationsFor(order, sides, contiguous)
+        else -> listOf(name) + ScalarKernels.implementationsFor(order, sides, contiguous)
     }
 
     override fun diagonalSolve(
@@ -153,11 +150,11 @@ internal object SimdTriangularKernels : TriangularKernels {
         if (lane == sides) return
         val from = xOffset + lane * rhsStride
         if (solve) {
-            ScalarEngine.diagonalSolve(
+            ScalarKernels.diagonalSolve(
                 t, n, start, size, transposed, lower, unitDiag, x, from, orderStride, rhsStride, sides - lane, tOffset,
             )
         } else {
-            ScalarEngine.diagonalMultiply(
+            ScalarKernels.diagonalMultiply(
                 t, n, start, size, transposed, lower, unitDiag, x, from, orderStride, rhsStride, sides - lane, tOffset,
             )
         }

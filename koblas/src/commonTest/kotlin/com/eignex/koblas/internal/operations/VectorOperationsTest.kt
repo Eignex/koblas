@@ -2,30 +2,17 @@ package com.eignex.koblas.internal.operations
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import kotlin.test.*
 
 class VectorOperationsTest {
-    @Test
-    fun `public engine wrappers delegate vector operations`() {
-        val engine = object : KoblasEngine by KoblasEngine.scalar {}
-        val a = doubleArrayOf(1.0, -2.0, 3.0)
-        val b = doubleArrayOf(2.0, 0.5, -1.0)
-
-        assertClose(KoblasEngine.scalar.dot(3, a, b), engine.dot(3, a, b), "dot")
-        assertClose(KoblasEngine.scalar.nrm2(3, a), engine.nrm2(3, a), "nrm2")
-        assertClose(KoblasEngine.scalar.asum(3, a), engine.asum(3, a), "asum")
-        assertClose(KoblasEngine.scalar.sum(3, a), engine.sum(3, a), "sum")
-        assertEquals(KoblasEngine.scalar.iamax(3, a), engine.iamax(3, a))
-    }
-
     @Test
     fun `scale agrees with the scalar reference across strides`() {
         val values = doubleArrayOf(1.5, 0.0, -2.0, 3.25)
         for (alpha in doubleArrayOf(-2.0, 0.0, 1.0)) {
             for (destination in mutationOperands(values)) {
                 val expected = values.copyOf()
-                KoblasEngine.scalar.kernels.vectorKernels.scale(expected, 0, alpha, expected.size)
+                KoblasEngine.scalar.vectors.scale(expected, 0, alpha, expected.size)
 
                 koblas.scale(destination, alpha)
 
@@ -41,7 +28,7 @@ class VectorOperationsTest {
         for (source in mutationOperands(x)) {
             for (destination in mutationOperands(y)) {
                 val expected = y.copyOf()
-                KoblasEngine.scalar.kernels.vectorKernels.axpy(expected, 0, -1.5, x, 0, x.size)
+                KoblasEngine.scalar.vectors.axpy(expected, 0, -1.5, x, 0, x.size)
 
                 koblas.axpy(-1.5, source, destination)
 
@@ -66,7 +53,7 @@ class VectorOperationsTest {
             for ((source, destination) in identicalDenseMappings()) {
                 for (i in 0 until source.size) source[i] = inputs[i % inputs.size]
                 val expected = source.values.copyOf()
-                KoblasEngine.scalar.kernels.vectorKernels.axpy(
+                KoblasEngine.scalar.vectors.axpy(
                     expected,
                     destination.offset,
                     alpha,
@@ -89,7 +76,7 @@ class VectorOperationsTest {
         val source = DenseVector.wrap(backing, 2, 5)
         val destination = DenseVector.wrap(backing, 6, 5, -1)
         val expected = backing.copyOf()
-        KoblasEngine.scalar.kernels.vectorKernels.axpy(expected, 6, 0.75, source.toDoubleArray(), 0, 5, -1)
+        KoblasEngine.scalar.vectors.axpy(expected, 6, 0.75, source.toDoubleArray(), 0, 5, -1)
 
         koblas.axpy(0.75, source, destination)
 
@@ -109,7 +96,7 @@ class VectorOperationsTest {
         val backing = DoubleArray(8) { it + 1.0 }
         val even = DenseVector.wrap(backing, 0, 4, 2)
         val expected = backing.copyOf()
-        ScalarEngine.scale(expected, 0, 2.0, 4, 2)
+        ScalarKernels.scale(expected, 0, 2.0, 4, 2)
 
         koblas.scale(even, 2.0)
 

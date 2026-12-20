@@ -1,8 +1,7 @@
 package com.eignex.koblas.internal.engine
 
-import com.eignex.koblas.EngineImplementation
-import com.eignex.koblas.EngineImplementation.*
 import com.eignex.koblas.Vendor
+import com.eignex.koblas.internal.engine.EngineImplementation.*
 
 /**
  * Fixed crossovers for one selected library and the owned JVM kernels.

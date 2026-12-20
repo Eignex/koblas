@@ -3,10 +3,9 @@ package com.eignex.koblas
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.engine.*
-import com.eignex.koblas.internal.engine.asEngine
 import com.eignex.koblas.internal.host.environmentVariableOrNull
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import kotlin.test.*
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -19,8 +18,9 @@ import kotlin.test.assertTrue
 class KoblasEngineTest {
     @Test
     fun `typed vector calls use the chosen engine primitives`() {
-        val engine = object : VectorKernels {
+        val leaf = object : VectorKernels {
             override val name = "recording"
+            override val implementations = setOf(EngineImplementation.Sum)
             override fun sum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
                 assertEquals(3, len)
                 assertEquals(5, vOff)
@@ -30,7 +30,7 @@ class KoblasEngineTest {
         }
         val view = DenseVector.wrap(DoubleArray(7), 5, 3, -2)
 
-        assertEquals(42.0, engine.asEngine().sum(view))
+        assertEquals(42.0, engineWithKernels(vectors = leaf).sum(view))
     }
 
     @Test
@@ -42,24 +42,24 @@ class KoblasEngineTest {
                 val scalar = KoblasEngine.scalar
 
                 assertReductionAgreesWithReference(
-                    scalar.kernels.vectorKernels.dot(
+                    scalar.vectors.dot(
                         source.values, source.offset, other.values, other.offset, 3, stride, -stride,
                     ),
                     engine.dot(source, other),
                 )
                 assertReductionAgreesWithReference(
-                    scalar.kernels.vectorKernels.nrm2(source.values, source.offset, 3, stride),
+                    scalar.vectors.nrm2(source.values, source.offset, 3, stride),
                     engine.nrm2(source),
                 )
                 assertReductionAgreesWithReference(
-                    scalar.kernels.vectorKernels.asum(source.values, source.offset, 3, stride),
+                    scalar.vectors.asum(source.values, source.offset, 3, stride),
                     engine.asum(source),
                 )
                 assertReductionAgreesWithReference(
-                    scalar.kernels.vectorKernels.sum(source.values, source.offset, 3, stride),
+                    scalar.vectors.sum(source.values, source.offset, 3, stride),
                     engine.sum(source),
                 )
-                assertEquals(scalar.kernels.vectorKernels.iamax(
+                assertEquals(scalar.vectors.iamax(
                     source.values, source.offset, 3, stride,
                 ), engine.iamax(source))
             }
@@ -76,17 +76,17 @@ class KoblasEngineTest {
                 val expectedY = y.values.copyOf()
                 val scalar = KoblasEngine.scalar
                 when (operation) {
-                    "scale" -> scalar.kernels.vectorKernels.scale(expectedX, x.offset, -2.0, 3, stride)
-                    "axpy" -> scalar.kernels.vectorKernels.axpy(
+                    "scale" -> scalar.vectors.scale(expectedX, x.offset, -2.0, 3, stride)
+                    "axpy" -> scalar.vectors.axpy(
                         expectedY, y.offset, 0.75, expectedX, x.offset, 3, -stride, stride,
                     )
-                    "copy" -> scalar.kernels.vectorKernels.copy(
+                    "copy" -> scalar.vectors.copy(
                         expectedX, x.offset, expectedY, y.offset, 3, stride, -stride,
                     )
-                    "rot" -> scalar.kernels.vectorKernels.rot(
+                    "rot" -> scalar.vectors.rot(
                         expectedX, x.offset, expectedY, y.offset, 3, 0.6, 0.8, stride, -stride,
                     )
-                    "swap" -> scalar.kernels.vectorKernels.swap(
+                    "swap" -> scalar.vectors.swap(
                         expectedX, x.offset, expectedY, y.offset, 3, stride, -stride,
                     )
                 }
@@ -262,9 +262,11 @@ class KoblasEngineTest {
 
     @Test
     fun `a partial provider never inherits portable arithmetic`() {
+        val host = RecordingBlas(implementations = setOf(EngineImplementation.Dot))
+        val exact = exactHostEngine(host)
         assertFailsWith<UnsupportedOperationException> { partial.sum(doubleArrayOf(1.0), 0, 1) }
-        assertFailsWith<UnsupportedOperationException> { partial.productProvider.tileRows }
-        assertNull(partial.implementationFor(EngineImplementation.Sum, 1))
+        assertFailsWith<UnsupportedOperationException> { exact.productProvider.tileRows }
+        assertNull(exact.implementationFor(EngineImplementation.Sum, 1))
     }
 
     @Test
@@ -276,9 +278,7 @@ class KoblasEngineTest {
     @Test
     fun `exact SIMD uses supplied kernels from their intrinsic minimum length`() {
         val simd = KoblasEngine.simd ?: return
-        val leaf = simd.providers.first {
-            it.id == "jvm-simd" && EngineImplementation.Iamax in it.implementations
-        }.kernels
+        val leaf = requireNotNull(simd.roles).vectors
 
         assertEquals(
             leaf.name,
@@ -292,13 +292,13 @@ class KoblasEngineTest {
     fun `without the Vector API the owned matrix backends are portable`() {
         if (KoblasEngine.simd != null) return
 
-        assertEquals(ScalarEngine.name, koblas.panelProvider.implementationFor(PanelWork.RankUpdate, WIDE, 4))
+        assertEquals(ScalarKernels.name, koblas.panelProvider.implementationFor(PanelWork.RankUpdate, WIDE, 4))
     }
 
     /** Below any arm's threshold the call overhead outweighs the arithmetic, so the portable loop runs. */
     @Test
     fun `a single entry call stays with the portable kernels`() {
-        assertEquals(ScalarEngine.name, koblas.implementationFor(EngineImplementation.Dot, 1))
+        assertEquals(ScalarKernels.name, koblas.implementationFor(EngineImplementation.Dot, 1))
     }
 
     @Test
@@ -320,10 +320,11 @@ class KoblasEngineTest {
     @Test
     fun `exact vendor providers do not supply portable only operations`() {
         val engine = installed() ?: return skipped("exact vendor separation")
+        val host = requireNotNull(engine.host)
 
-        assertEquals(setOf(engine.id), engine.providers.map { it.id }.toSet())
-        assertTrue(EngineImplementation.Sum !in engine.implementations)
-        assertFailsWith<UnsupportedOperationException> { engine.kernels.vectorKernels.sum(doubleArrayOf(1.0), 0, 1) }
+        assertNull(engine.roles)
+        assertTrue(EngineImplementation.Sum !in host.implementations)
+        assertFailsWith<UnsupportedOperationException> { engine.vectors.sum(doubleArrayOf(1.0), 0, 1) }
         assertEquals(null, engine.implementationFor(EngineImplementation.Sum, 1))
     }
 
@@ -337,14 +338,14 @@ class KoblasEngineTest {
 
         assertTrue(first !== second, "opening a vendor twice returned one shared instance")
         assertEquals(first.vendor, second.vendor)
-        assertEquals(first.libraryPath, second.libraryPath)
-        assertEquals(first.implementations, second.implementations)
+        assertEquals(first.host?.libraryPath, second.host?.libraryPath)
+        assertEquals(first.host?.implementations, second.host?.implementations)
 
         // Using one must not disturb the other: both compute the same answer from the same operands.
         val x = DenseVector.wrap(doubleArrayOf(1.0, 2.0, 3.0, 4.0))
         assertEquals(
-            first.kernels.vectorKernels.dot(x.values, 0, x.values, 0, x.size),
-            second.kernels.vectorKernels.dot(x.values, 0, x.values, 0, x.size),
+            first.vectors.dot(x.values, 0, x.values, 0, x.size),
+            second.vectors.dot(x.values, 0, x.values, 0, x.size),
         )
     }
 
@@ -353,11 +354,6 @@ class KoblasEngineTest {
     private fun skipped(what: String) {
         println("SKIPPED: no CBLAS library installed; $what was not verified on this host")
     }
-
-    private fun provider(id: String, operations: Set<EngineImplementation>): KoblasEngine = object : KernelProvider {
-        override val name = id
-        override val implementations = operations
-    }.asEngine()
 
     @Test
     fun `the owned and automatic level one kernels agree with the scalar loops`() =
@@ -398,7 +394,7 @@ class KoblasEngineTest {
         val x = DoubleArray(64) { Double.POSITIVE_INFINITY }
         val y = DoubleArray(64)
 
-        koblas.kernels.vectorKernels.axpy(y, 0, 0.0, x, 0, 64)
+        koblas.vectors.axpy(y, 0, 0.0, x, 0, 64)
 
         assertContentEquals(DoubleArray(64), y, "zero axpy evaluated infinity times zero")
     }
@@ -411,14 +407,14 @@ class KoblasEngineTest {
     fun `every default kernel accepts a zero length run`() {
         val v = doubleArrayOf(1.0, 2.0, 3.0)
 
-        val dot = koblas.kernels.vectorKernels.dot(v, 3, v, 3, 0)
-        val nrm2 = koblas.kernels.vectorKernels.nrm2(v, 3, 0)
-        val asum = koblas.kernels.vectorKernels.asum(v, 3, 0)
-        val sum = koblas.kernels.vectorKernels.sum(v, 3, 0)
-        val iamax = koblas.kernels.vectorKernels.iamax(v, 3, 0)
-        koblas.kernels.vectorKernels.axpy(v, 3, 2.0, v, 3, 0)
-        koblas.kernels.vectorKernels.scale(v, 3, 2.0, 0)
-        koblas.kernels.vectorKernels.swap(v, 3, v, 3, 0)
+        val dot = koblas.vectors.dot(v, 3, v, 3, 0)
+        val nrm2 = koblas.vectors.nrm2(v, 3, 0)
+        val asum = koblas.vectors.asum(v, 3, 0)
+        val sum = koblas.vectors.sum(v, 3, 0)
+        val iamax = koblas.vectors.iamax(v, 3, 0)
+        koblas.vectors.axpy(v, 3, 2.0, v, 3, 0)
+        koblas.vectors.scale(v, 3, 2.0, 0)
+        koblas.vectors.swap(v, 3, v, 3, 0)
 
         assertEquals(0.0, dot, "dot over nothing")
         assertEquals(0.0, nrm2, "nrm2 over nothing")
@@ -432,15 +428,15 @@ class KoblasEngineTest {
     @Test
     fun `an aliased rotation stays on the selected vendor`() {
         val arm = automatic.implementationFor(EngineImplementation.Rot, LONG_COLUMN)
-        if (automatic.providers.none { it.vendor != null && it.name == arm }) {
+        if (automatic.host?.name != arm) {
             println("SKIPPED: no measured host profile routes rotation to a binding on this host")
             return
         }
         val values = DoubleArray(LONG_COLUMN) { (it - 17) / 13.0 }
         val expected = values.copyOf()
-        KoblasEngine.scalar.kernels.vectorKernels.rot(expected, 0, expected, 0, LONG_COLUMN, 0.75, -0.25)
+        KoblasEngine.scalar.vectors.rot(expected, 0, expected, 0, LONG_COLUMN, 0.75, -0.25)
 
-        automatic.kernels.vectorKernels.rot(values, 0, values, 0, LONG_COLUMN, 0.75, -0.25)
+        automatic.vectors.rot(values, 0, values, 0, LONG_COLUMN, 0.75, -0.25)
 
         assertEquals(arm, automatic.implementationFor(EngineImplementation.Rot, LONG_COLUMN))
         assertClose(expected, values, "aliased vendor rotation")

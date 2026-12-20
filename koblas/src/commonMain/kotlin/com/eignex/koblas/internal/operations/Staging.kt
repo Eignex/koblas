@@ -3,21 +3,6 @@
 package com.eignex.koblas.internal.operations
 
 import com.eignex.koblas.internal.storage.*
-import com.eignex.koblas.internal.storage.dense.*
-
-/** [block] over [values], or over a copy of it when [aliased]. */
-internal inline fun <T> staged(
-    arrays: BufferPool?,
-    values: DoubleArray,
-    aliased: Boolean,
-    block: (DoubleArray) -> T,
-): T {
-    if (!aliased) return block(values)
-    return arrays.borrow(values.size) { copy ->
-        values.copyInto(copy)
-        block(copy)
-    }
-}
 
 /** A matrix snapshot keeps its geometry in primitive fields rather than a temporary container. */
 internal inline fun <T> stagedRegion(
@@ -62,9 +47,8 @@ internal inline fun <T> stagedRegion(
     return stagedRegion(arrays, aValues, aOffset, aRows, aCols, aLda, bValues, lower, unitDiag, block)
 }
 
-/** Snapshot logical entries into a loan without creating a temporary vector descriptor. */
+/** Snapshot logical entries without creating a temporary vector descriptor. */
 internal inline fun <T> stagedWindow(
-    arrays: BufferPool?,
     values: DoubleArray,
     offset: Int,
     size: Int,
@@ -73,15 +57,12 @@ internal inline fun <T> stagedWindow(
     block: (DoubleArray, Int, Int) -> T,
 ): T {
     if (!aliased) return block(values, offset, stride)
-    return arrays.borrow(size) { copy ->
-        for (i in 0 until size) copy[i] = values[offset + i * stride]
-        block(copy, 0, 1)
-    }
+    val copy = DoubleArray(size) { values[offset + it * stride] }
+    return block(copy, 0, 1)
 }
 
 /** Matrix snapshots against a vector preserve primitive geometry for every backend. */
 internal inline fun <T> stagedRegionAgainst(
-    arrays: BufferPool?,
     aValues: DoubleArray,
     aOffset: Int,
     aRows: Int,
@@ -98,12 +79,13 @@ internal inline fun <T> stagedRegionAgainst(
     if (!regionWindowOverlap(aValues, aOffset, aRows, aCols, aLda, vecValues, vecOffset, vecSize, vecStride)) {
         return block(aValues, aOffset, aLda)
     }
-    return stagedRegion(arrays, aValues, aOffset, aRows, aCols, aLda, vecValues, lower, unitDiag, block)
+    return stagedRegion(null, aValues, aOffset, aRows, aCols, aLda, vecValues, lower, unitDiag, block)
 }
 
-/** Primitive window pair with one loan for identical mappings, even for single entries with different strides. */
+/**
+ * Primitive window pair sharing one snapshot for identical mappings, even for single entries with different strides.
+ */
 internal inline fun <T> stagedWindows(
-    arrays: BufferPool?,
     x: DoubleArray,
     xOffset: Int,
     xSize: Int,
@@ -115,11 +97,11 @@ internal inline fun <T> stagedWindows(
     yStride: Int,
     yAliased: Boolean,
     block: (DoubleArray, Int, Int, DoubleArray, Int, Int) -> T,
-): T = stagedWindow(arrays, x, xOffset, xSize, xStride, xAliased) { xv, xo, xs ->
+): T = stagedWindow(x, xOffset, xSize, xStride, xAliased) { xv, xo, xs ->
     if (sameVectorMapping(x, xOffset, xSize, xStride, y, yOffset, ySize, yStride)) {
         block(xv, xo, xs, xv, xo, xs)
     } else {
-        stagedWindow(arrays, y, yOffset, ySize, yStride, yAliased) { yv, yo, ys -> block(xv, xo, xs, yv, yo, ys) }
+        stagedWindow(y, yOffset, ySize, yStride, yAliased) { yv, yo, ys -> block(xv, xo, xs, yv, yo, ys) }
     }
 }
 

@@ -3,8 +3,7 @@ package com.eignex.koblas.internal.operations
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.storage.BufferPool
-import com.eignex.koblas.internal.storage.dense.*
+import com.eignex.koblas.internal.storage.*
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -196,7 +195,7 @@ class StagingTest {
             b.values, b.offset, b.rows, b.cols, b.leadingDimension,
             0.0,
             a.values, a.offset, a.rows, a.cols, a.leadingDimension,
-            3, null, null, null, pool,
+            3, null, null, pool,
         ) { av, ao, ald, bv, bo, bld ->
             a.values.fill(-1.0)
             assertSame(av, bv)
@@ -223,7 +222,7 @@ class StagingTest {
             b.values, b.offset, b.rows, b.cols, b.leadingDimension,
             0.0,
             c.values, c.offset, c.rows, c.cols, c.leadingDimension,
-            3, null, null, null, pool,
+            3, null, null, pool,
         ) { av, ao, ald, bv, bo, bld ->
             assertSame(a.values, av)
             assertEquals(a.offset, ao)
@@ -252,7 +251,7 @@ class StagingTest {
                     b.values, b.offset, b.rows, b.cols, b.leadingDimension,
                     0.0,
                     c.values, c.offset, c.rows, c.cols, c.leadingDimension,
-                    3, null, null, null, pool,
+                    3, null, null, pool,
                 ) { _, _, _, _, _, _ ->
                     error("arithmetic failed")
                 }
@@ -300,10 +299,8 @@ class StagingTest {
             Triple(33, 4, -8),
         )) {
             val expected = DoubleArray(count) { backing[offset + it * stride] }
-            val pool = BufferPool()
 
             stagedWindow(
-                pool,
                 backing,
                 offset,
                 count,
@@ -316,23 +313,19 @@ class StagingTest {
                 assertContentEquals(expected, copy)
             }
 
-            assertEquals(1, pool.available(count), "$offset/$count/$stride did not hand its loan back")
             assertContentEquals(original, backing, "$offset/$count/$stride was written through")
         }
     }
 
     @Test
-    fun `a disjoint window is passed through without scratch`() {
+    fun `a disjoint window is passed through without copying`() {
         val backing = DoubleArray(64)
-        val pool = BufferPool()
 
-        stagedWindow(pool, backing, 33, 4, -8, aliased = false) { stable, offset, stride ->
+        stagedWindow(backing, 33, 4, -8, aliased = false) { stable, offset, stride ->
             assertSame(backing, stable)
             assertEquals(33, offset)
             assertEquals(-8, stride)
         }
-
-        assertEquals(0, pool.idleLengths())
     }
 
     @Test
@@ -340,10 +333,9 @@ class StagingTest {
         for ((offset, count, stride) in listOf(Triple(0, 4, 1), Triple(7, 4, -2), Triple(2, 1, 3))) {
             val backing = DoubleArray(8) { it.toDouble() }
             val expected = DoubleArray(count) { backing[offset + it * stride] }
-            val pool = BufferPool()
 
             stagedWindows(
-                pool, backing, offset, count, stride, true,
+                backing, offset, count, stride, true,
                 backing, offset, count, if (count == 1) 1 else stride, true,
             ) { sx, xo, xs, sy, yo, ys ->
                 backing.fill(-1.0)
@@ -352,8 +344,6 @@ class StagingTest {
                 assertEquals(xs, ys)
                 assertContentEquals(expected, sx)
             }
-
-            assertEquals(1, pool.available(count))
         }
     }
 
@@ -370,29 +360,6 @@ class StagingTest {
             assertEquals(1, xs)
             assertEquals(xs, ys)
             assertContentEquals(expected, xv)
-        }
-    }
-
-    @Test
-    fun `primitive snapshots are returned when arithmetic throws`() {
-        for (sameMapping in booleanArrayOf(false, true)) {
-            val pool = BufferPool()
-            val values = DoubleArray(8) { it.toDouble() }
-
-            assertFailsWith<IllegalStateException> {
-                stagedWindows(pool, values, 0, 4, 1, true, values, if (sameMapping) 0 else 1, 4, 1, true) {
-                        _,
-                        _,
-                        _,
-                        _,
-                        _,
-                        _,
-                    ->
-                    error("arithmetic failed")
-                }
-            }
-
-            assertEquals(if (sameMapping) 1 else 2, pool.available(4))
         }
     }
 
@@ -446,7 +413,7 @@ class StagingTest {
                 val source = DenseVector.wrap(backing, sourceOffset, 5, stride)
                 val destination = DenseVector.wrap(backing, destinationOffset, 5, stride)
                 val expected = backing.copyOf()
-                KoblasEngine.scalar.kernels.vectorKernels.axpy(
+                KoblasEngine.scalar.vectors.axpy(
                     expected,
                     destinationOffset,
                     0.75,

@@ -1,7 +1,6 @@
 package com.eignex.koblas.internal.jvm25.host
 
 import com.eignex.koblas.*
-import com.eignex.koblas.internal.operations.MatrixStructure
 import java.lang.foreign.Arena
 import java.lang.foreign.ValueLayout.JAVA_DOUBLE
 import kotlin.math.abs
@@ -12,7 +11,7 @@ import kotlin.test.assertEquals
 class JvmOperandsTest {
     @Test
     fun `matrix staging omits unstored entries and implicit diagonals`() {
-        for (structure in MatrixStructure.entries) {
+        for ((label, lower, unitDiag) in matrixShapes) {
             for ((rows, columns) in listOf(0 to 3, 3 to 0, 2 to 4, 4 to 2)) {
                 val offset = 2
                 val lda = rows + 2
@@ -20,7 +19,7 @@ class JvmOperandsTest {
                 val expected = DoubleArray(maxOf(1, rows * columns))
                 for (j in 0 until columns) {
                     for (i in 0 until rows) {
-                        if (stored(structure, i, j)) {
+                        if (stored(lower, unitDiag, i, j)) {
                             val value = 1.0 + i + j * rows
                             values[offset + i + j * lda] = value
                             expected[i + j * rows] = value
@@ -29,9 +28,9 @@ class JvmOperandsTest {
                 }
 
                 Arena.ofConfined().use { arena ->
-                    val native = arena.stageMatrix(values, offset, rows, columns, lda, structure)
+                    val native = arena.stageMatrix(values, offset, rows, columns, lda, lower, unitDiag)
 
-                    assertContentEquals(expected, native.segment.toArray(JAVA_DOUBLE), "$structure ${rows}x$columns")
+                    assertContentEquals(expected, native.segment.toArray(JAVA_DOUBLE), "$label ${rows}x$columns")
                 }
             }
         }
@@ -39,7 +38,7 @@ class JvmOperandsTest {
 
     @Test
     fun `matrix writeback preserves unstored entries implicit diagonals and padding`() {
-        for (structure in MatrixStructure.entries) {
+        for ((label, lower, unitDiag) in matrixShapes) {
             for ((rows, columns) in listOf(0 to 3, 3 to 0, 2 to 4, 4 to 2)) {
                 val offset = 2
                 val lda = rows + 2
@@ -47,29 +46,37 @@ class JvmOperandsTest {
                 val expected = values.copyOf()
                 for (j in 0 until columns) {
                     for (i in 0 until rows) {
-                        if (stored(structure, i, j)) expected[offset + i + j * lda] = 1.0 + i + j * rows
+                        if (stored(lower, unitDiag, i, j)) expected[offset + i + j * lda] = 1.0 + i + j * rows
                     }
                 }
 
                 Arena.ofConfined().use { arena ->
-                    val native = arena.stageMatrix(values, offset, rows, columns, lda, structure, read = false)
+                    val native = arena.stageMatrix(values, offset, rows, columns, lda, lower, unitDiag, read = false)
                     for (index in 0 until rows * columns) {
                         native.segment.setAtIndex(JAVA_DOUBLE, index.toLong(), 1.0 + index)
                     }
                     native.writeBack()
                 }
 
-                assertContentEquals(expected, values, "$structure ${rows}x$columns")
+                assertContentEquals(expected, values, "$label ${rows}x$columns")
             }
         }
     }
 
-    private fun stored(structure: MatrixStructure, row: Int, column: Int): Boolean = when (structure) {
-        MatrixStructure.General -> true
-        MatrixStructure.SymmetricLower, MatrixStructure.TriangularLower -> row >= column
-        MatrixStructure.SymmetricUpper, MatrixStructure.TriangularUpper -> row <= column
-        MatrixStructure.UnitLower -> row > column
-        MatrixStructure.UnitUpper -> row < column
+    private val matrixShapes = listOf(
+        Triple("General", null, false),
+        Triple("Lower", true, false),
+        Triple("Upper", false, false),
+        Triple("UnitLower", true, true),
+        Triple("UnitUpper", false, true),
+    )
+
+    private fun stored(lower: Boolean?, unitDiag: Boolean, row: Int, column: Int): Boolean = when {
+        lower == null -> true
+        lower && unitDiag -> row > column
+        !lower && unitDiag -> row < column
+        lower -> row >= column
+        else -> row <= column
     }
 
     @Test

@@ -2,12 +2,10 @@
 
 package com.eignex.koblas.internal.operations
 
-import com.eignex.koblas.*
-import com.eignex.koblas.EngineImplementation.*
-import com.eignex.koblas.internal.engine.hostForCall
-import com.eignex.koblas.internal.kernels.kernels
-import com.eignex.koblas.internal.scheduling.dense.*
-import com.eignex.koblas.internal.storage.dense.isWholeMatrix
+import com.eignex.koblas.KoblasEngine
+import com.eignex.koblas.internal.engine.EngineImplementation.*
+import com.eignex.koblas.internal.scheduling.*
+import com.eignex.koblas.internal.storage.isWholeMatrix
 
 /** Shared validation and alias preparation supply stable windows to owned and host arithmetic. */
 internal fun KoblasEngine.multiplyMatrixVector(
@@ -27,23 +25,16 @@ internal fun KoblasEngine.multiplyMatrixVector(
     transpose: Boolean,
 ) {
     val operation = if (transpose) GemvTransposed else Gemv
-    val backend = kernels
-    val host = backend.hostForCall(operation, m, n, 1, !isWholeMatrix(a, aOffset, m, n, lda))
-    val xSize = if (transpose) m else n
-    val ySize = if (transpose) n else m
+    val host = hostForCall(operation, m, n, 1, !isWholeMatrix(a, aOffset, m, n, lda))
     prepareMatrixVector(
-        this, m, n, alpha, a, aOffset, lda, transpose,
+        m, n, alpha, a, aOffset, lda, transpose,
         x, xOffset, xStride, beta, y, yOffset, yStride, null, "gemv",
     ) { av, ao, ald, xv, xo, xs ->
         if (host != null) {
-            host.cblasGemv(
-                alpha, av, ao, m, n, ald, transpose,
-                xv, xo, xSize, xs, beta, y, yOffset, ySize, yStride,
-            )
+            host.cblasGemv(alpha, av, ao, m, n, ald, transpose, xv, xo, xs, beta, y, yOffset, yStride)
         } else {
-            backend.scheduleGemv(
-                alpha, av, ao, ald, m, n,
-                xv, xo, xs, beta, y, yOffset, yStride, transpose,
+            requireNotNull(roles).scheduleGemv(
+                alpha, av, ao, ald, m, n, xv, xo, xs, beta, y, yOffset, yStride, transpose,
             )
         }
     }
@@ -64,22 +55,15 @@ internal fun KoblasEngine.multiplySymmetricVector(
     yStride: Int,
     lower: Boolean,
 ) {
-    val backend = kernels
-    val host = backend.hostForCall(Symv, n, n, 1, !isWholeMatrix(a, aOffset, n, n, lda))
+    val host = hostForCall(Symv, n, n, 1, !isWholeMatrix(a, aOffset, n, n, lda))
     prepareMatrixVector(
-        this, n, n, alpha, a, aOffset, lda, false,
+        n, n, alpha, a, aOffset, lda, false,
         x, xOffset, xStride, beta, y, yOffset, yStride, lower, "symv",
     ) { av, ao, ald, xv, xo, xs ->
         if (host != null) {
-            host.cblasSymv(
-                alpha, av, ao, n, n, ald, symmetricStructure(lower),
-                xv, xo, n, xs, beta, y, yOffset, n, yStride,
-            )
+            host.cblasSymv(alpha, av, ao, n, ald, lower, xv, xo, xs, beta, y, yOffset, yStride)
         } else {
-            backend.scheduleSymv(
-                alpha, av, ao, ald, n, xv, xo, xs,
-                beta, y, yOffset, yStride, lower,
-            )
+            requireNotNull(roles).scheduleSymv(alpha, av, ao, ald, n, xv, xo, xs, beta, y, yOffset, yStride, lower)
         }
     }
 }
@@ -98,15 +82,14 @@ internal fun KoblasEngine.updateDenseRank(
     aOffset: Int,
     lda: Int,
 ) {
-    val backend = kernels
-    val host = backend.hostForCall(Ger, m, n, 1, !isWholeMatrix(a, aOffset, m, n, lda))
+    val host = hostForCall(Ger, m, n, 1, !isWholeMatrix(a, aOffset, m, n, lda))
     prepareRankUpdate(
         m, n, alpha, x, xOffset, xStride, y, yOffset, yStride, a, aOffset, lda, "ger",
     ) { xv, xo, xs, yv, yo, ys ->
         if (host != null) {
-            host.cblasGer(alpha, xv, xo, m, xs, yv, yo, n, ys, a, aOffset, m, n, lda)
+            host.cblasGer(alpha, xv, xo, xs, yv, yo, ys, a, aOffset, m, n, lda)
         } else {
-            backend.scheduleGer(alpha, xv, xo, xs, yv, yo, ys, a, aOffset, lda, m, n)
+            requireNotNull(roles).scheduleGer(alpha, xv, xo, xs, yv, yo, ys, a, aOffset, lda, m, n)
         }
     }
 }
@@ -122,15 +105,14 @@ internal fun KoblasEngine.updateSymmetricRank(
     lda: Int,
     lower: Boolean,
 ) {
-    val backend = kernels
-    val host = backend.hostForCall(Syr, n, n, 1, !isWholeMatrix(a, aOffset, n, n, lda))
+    val host = hostForCall(Syr, n, n, 1, !isWholeMatrix(a, aOffset, n, n, lda))
     prepareRankUpdate(
         n, n, alpha, x, xOffset, xStride, x, xOffset, xStride, a, aOffset, lda, "syr",
     ) { xv, xo, xs, _, _, _ ->
         if (host != null) {
-            host.cblasSyr(alpha, xv, xo, n, xs, a, aOffset, n, n, lda, symmetricStructure(lower))
+            host.cblasSyr(alpha, xv, xo, xs, a, aOffset, n, lda, lower)
         } else {
-            backend.scheduleSyr(alpha, xv, xo, xs, a, aOffset, lda, n, lower)
+            requireNotNull(roles).scheduleSyr(alpha, xv, xo, xs, a, aOffset, lda, n, lower)
         }
     }
 }
@@ -149,15 +131,14 @@ internal fun KoblasEngine.updateSymmetricRankTwo(
     lda: Int,
     lower: Boolean,
 ) {
-    val backend = kernels
-    val host = backend.hostForCall(Syr2, n, n, 1, !isWholeMatrix(a, aOffset, n, n, lda))
+    val host = hostForCall(Syr2, n, n, 1, !isWholeMatrix(a, aOffset, n, n, lda))
     prepareRankUpdate(
         n, n, alpha, x, xOffset, xStride, y, yOffset, yStride, a, aOffset, lda, "syr2",
     ) { xv, xo, xs, yv, yo, ys ->
         if (host != null) {
-            host.cblasSyr2(alpha, xv, xo, n, xs, yv, yo, n, ys, a, aOffset, n, n, lda, symmetricStructure(lower))
+            host.cblasSyr2(alpha, xv, xo, xs, yv, yo, ys, a, aOffset, n, lda, lower)
         } else {
-            backend.scheduleSyr2(alpha, xv, xo, xs, yv, yo, ys, a, aOffset, lda, n, lower)
+            requireNotNull(roles).scheduleSyr2(alpha, xv, xo, xs, yv, yo, ys, a, aOffset, lda, n, lower)
         }
     }
 }
@@ -181,20 +162,18 @@ internal fun KoblasEngine.applyTriangularVector(
         transpose -> TrmvTransposed
         else -> Trmv
     }
-    val backend = kernels
-    val host = backend.hostForCall(operation, n, n, 1, !isWholeMatrix(a, aOffset, n, n, lda))
+    val host = hostForCall(operation, n, n, 1, !isWholeMatrix(a, aOffset, n, n, lda))
     prepareTriangularVector(
         n, a, aOffset, lda, x, xOffset, xStride, lower, unitDiag, if (solve) "trsv" else "trmv",
     ) { av, ao, ald ->
         if (host != null) {
             host.cblasTriangularVector(
-                if (solve) Trsv else Trmv, av, ao, n, n, ald,
-                triangle(lower, unitDiag), transpose, x, xOffset, n, xStride,
+                if (solve) Trsv else Trmv, av, ao, n, ald, lower, unitDiag, transpose, x, xOffset, xStride,
             )
         } else if (solve) {
-            backend.scheduleTrsv(av, ao, ald, n, x, xOffset, xStride, lower, transpose, unitDiag)
+            requireNotNull(roles).scheduleTrsv(av, ao, ald, n, x, xOffset, xStride, lower, transpose, unitDiag)
         } else {
-            backend.scheduleTrmv(av, ao, ald, n, x, xOffset, xStride, lower, transpose, unitDiag)
+            requireNotNull(roles).scheduleTrmv(av, ao, ald, n, x, xOffset, xStride, lower, transpose, unitDiag)
         }
     }
 }

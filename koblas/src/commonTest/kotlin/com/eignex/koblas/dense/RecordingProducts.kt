@@ -3,10 +3,9 @@
 package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
-import com.eignex.koblas.EngineImplementation
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
-import com.eignex.koblas.internal.scheduling.dense.*
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.scheduling.*
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -29,8 +28,6 @@ internal class ProductBlockCall(
 
 /** A product backend that records every block it is handed and delegates the arithmetic. */
 internal class RecordingProducts(private val delegate: PackedProductKernels) : PackedProductKernels {
-    override val implementations = setOf(EngineImplementation.Products)
-
     override fun packsProduct(rows: Int, columns: Int, depth: Int): Boolean = delegate.packsProduct(
         rows,
         columns,
@@ -88,7 +85,7 @@ internal fun assertTriangleProductStaysInTriangle(
 ) {
     val rng = Random(20261101)
     val recorder = RecordingProducts(products)
-    val blas = engineWithKernels(ScalarEngine, panels, recorder)
+    val blas = engineWithKernels(ScalarKernels, panels, recorder)
     val a = randomMatrix(if (transposeA) k else n, if (transposeA) n else k, rng)
     val b = randomMatrix(if (transposeB) n else k, if (transposeB) k else n, rng)
     val c = DenseMatrix(n, n, DoubleArray(n * n) { rng.nextDouble(-1.0, 1.0) })

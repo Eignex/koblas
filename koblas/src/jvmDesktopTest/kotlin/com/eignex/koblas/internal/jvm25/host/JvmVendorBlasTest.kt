@@ -2,9 +2,11 @@ package com.eignex.koblas.internal.jvm25.host
 
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.ReferenceBlas
+import com.eignex.koblas.internal.engine.EngineImplementation
+import com.eignex.koblas.internal.host.ThreadEvidence
 import com.eignex.koblas.internal.host.vendorValues
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import java.nio.file.Path
 import java.util.concurrent.Callable
 import java.util.concurrent.CyclicBarrier
@@ -84,7 +86,7 @@ class JvmVendorBlasTest {
                 val yOffset = if (yStride > 0) 3 else 3 + 3 * -yStride
                 val x = DenseVector.wrap(xStorage, xOffset, size, xStride)
                 val y = DenseVector.wrap(yStorage, yOffset, size, yStride)
-                val expected = ScalarEngine.dot(xStorage, xOffset, yStorage, yOffset, size, xStride, yStride)
+                val expected = ScalarKernels.dot(xStorage, xOffset, yStorage, yOffset, size, xStride, yStride)
 
                 val actual = blas.dot(x, y)
 
@@ -105,7 +107,7 @@ class JvmVendorBlasTest {
                 val yOffset = if (yStride > 0) 3 else 3 + 3 * -yStride
                 val x = DenseVector.wrap(xStorage, xOffset, size, xStride)
                 val y = DenseVector.wrap(yStorage, yOffset, size, yStride)
-                ScalarEngine.axpy(
+                ScalarKernels.axpy(
                     expected,
                     yOffset,
                     0.5,
@@ -130,7 +132,7 @@ class JvmVendorBlasTest {
         assertEquals(0.0, blas.dot(empty, empty))
         assertEquals(0.0, blas.nrm2(empty))
         assertEquals(0.0, blas.asum(empty))
-        assertEquals(-1, blas.kernels.vectorKernels.iamax(empty.values, empty.offset, empty.size, empty.stride))
+        assertEquals(-1, blas.vectors.iamax(empty.values, empty.offset, empty.size, empty.stride))
     }
 
     @Test
@@ -157,9 +159,9 @@ class JvmVendorBlasTest {
         val expected = storage.copyOf()
         val first = DenseVector.wrap(storage, 0, size, lda)
         val second = DenseVector.wrap(storage, 1, size, lda)
-        ScalarEngine.swap(expected, 0, expected, 1, size, lda, lda)
+        ScalarKernels.swap(expected, 0, expected, 1, size, lda, lda)
 
-        blas.kernels.vectorKernels.swap(
+        blas.vectors.swap(
             first.values,
             first.offset,
             second.values,
@@ -174,18 +176,20 @@ class JvmVendorBlasTest {
 
     @Test
     fun `the resolved library and version identify what actually ran`() = withVendor { blas ->
-        assertTrue(blas.version.isNotEmpty(), "no version string")
-        assertTrue(EngineImplementation.Gemm in blas.implementations, "gemm should be directly implemented")
+        val host = requireNotNull(blas.host)
+        assertTrue(host.version.isNotEmpty(), "no version string")
+        assertTrue(EngineImplementation.Gemm in host.implementations, "gemm should be directly implemented")
     }
 
     @Test
     fun `the reported library is the file the symbol came from not the name that was asked for`() {
         for (vendor in Vendor.entries) {
             val blas = KoblasEngine.exactVendor(vendor) ?: continue
+            val host = requireNotNull(blas.host)
 
             assertTrue(
-                Path.of(blas.libraryPath).isAbsolute,
-                "${vendor.vendorName} reported ${blas.libraryPath}, which is a candidate name rather than a file",
+                Path.of(host.libraryPath).isAbsolute,
+                "${vendor.vendorName} reported ${host.libraryPath}, which is a candidate name rather than a file",
             )
             assertEquals(vendor, blas.vendor, "a library resolved under the wrong vendor")
         }
@@ -196,6 +200,7 @@ class JvmVendorBlasTest {
         var checked = 0
         for (vendor in Vendor.entries) {
             val blas = KoblasEngine.exactVendor(vendor) ?: continue
+            val host = requireNotNull(blas.host)
             checked++
 
             // These are multithreaded builds by default, and one that would not hold to a single thread never
@@ -203,7 +208,7 @@ class JvmVendorBlasTest {
             val expected =
                 if (vendor == Vendor.Accelerate) ThreadEvidence.Unconfirmed else ThreadEvidence.Confirmed
 
-            assertEquals(expected, blas.threadEvidence, "unexpected thread evidence for ${vendor.vendorName}")
+            assertEquals(expected, host.threadEvidence, "unexpected thread evidence for ${vendor.vendorName}")
         }
         if (checked == 0) println("SKIPPED: no CBLAS library installed; thread enforcement was not verified here")
     }
@@ -266,7 +271,7 @@ class JvmVendorBlasTest {
             for (future in pool.invokeAll(work)) {
                 val (alpha, actual) = future.get()
                 val expected = DoubleArray(size)
-                ScalarEngine.axpy(expected, 0, alpha, shared, 0, size)
+                ScalarKernels.axpy(expected, 0, alpha, shared, 0, size)
                 assertAgreesWithReference(expected, actual, "concurrent axpy")
             }
         } finally {
@@ -293,7 +298,7 @@ class JvmVendorBlasTest {
                     total / REPEATS
                 }
             }
-            val expected = ScalarEngine.dot(shared, 0, shared, 0, size)
+            val expected = ScalarKernels.dot(shared, 0, shared, 0, size)
             for (future in pool.invokeAll(work)) {
                 val actual = future.get()
                 assertAgreesWithReference(expected, actual, "concurrent dot")

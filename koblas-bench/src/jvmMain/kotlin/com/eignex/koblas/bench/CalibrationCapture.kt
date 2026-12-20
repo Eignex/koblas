@@ -1,6 +1,6 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.EngineImplementation
+import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.koblas
 import kotlinx.serialization.json.*
 import java.nio.file.Files

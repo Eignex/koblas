@@ -2,7 +2,7 @@ package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
@@ -24,7 +24,7 @@ internal fun assertCopyAgreesWithReference(engine: KoblasEngine) {
         val original = a.copyOf()
         val expected = DoubleArray(bOffset + len + 5) { -77.0 }
         val actual = expected.copyOf()
-        ScalarEngine.copy(a, aOffset, expected, bOffset, len)
+        ScalarKernels.copy(a, aOffset, expected, bOffset, len)
 
         engine.copy(DenseVector.wrap(a, aOffset, len), DenseVector.wrap(actual, bOffset, len))
 
@@ -42,25 +42,25 @@ internal fun assertCopyAgreesWithReference(engine: KoblasEngine) {
  * wide-lane host, whose own threshold scales with the lane count and so sits above the shorter lengths here.
  */
 internal fun assertLevel1KernelsAgreeWithReference(engine: KoblasEngine) {
-    val kernels = engine.kernels.vectorKernels
+    val kernels = engine.vectors
     val rng = Random(20260731)
     for (len in intArrayOf(1, 7, 31, 32, 63, 64, 65, 200, 600)) {
         val pad = 3
         val a = DoubleArray(len + pad) { rng.nextDouble(-1.0, 1.0) }
         val b = DoubleArray(len + pad) { rng.nextDouble(-1.0, 1.0) }
-        val expectedDot = ScalarEngine.dot(a, pad, b, 0, len)
+        val expectedDot = ScalarKernels.dot(a, pad, b, 0, len)
         assertClose(
             doubleArrayOf(expectedDot),
             doubleArrayOf(kernels.dot(a, pad, b, 0, len)),
             context = "dot len=$len",
         )
         val expectedAxpy = b.copyOf()
-        ScalarEngine.axpy(expectedAxpy, 0, 0.75, a, pad, len)
+        ScalarKernels.axpy(expectedAxpy, 0, 0.75, a, pad, len)
         val actualAxpy = b.copyOf()
         kernels.axpy(actualAxpy, 0, 0.75, a, pad, len)
         assertClose(expectedAxpy, actualAxpy, context = "axpy len=$len")
         val expectedScale = a.copyOf()
-        ScalarEngine.scale(expectedScale, pad, -0.5, len)
+        ScalarKernels.scale(expectedScale, pad, -0.5, len)
         val actualScale = a.copyOf()
         kernels.scale(actualScale, pad, -0.5, len)
         assertClose(expectedScale, actualScale, context = "scale len=$len")
@@ -72,7 +72,7 @@ internal fun assertLevel1KernelsAgreeWithReference(engine: KoblasEngine) {
  * different offsets so a kernel that addresses both through one offset fails.
  */
 internal fun assertRotKernelAgreesWithReference(engine: KoblasEngine) {
-    val kernels = engine.kernels.vectorKernels
+    val kernels = engine.vectors
     // The rotation BLAS drotg(3, 4) produces, written out because koblas exposes no generator.
     val c = 0.6
     val s = 0.8
@@ -85,7 +85,7 @@ internal fun assertRotKernelAgreesWithReference(engine: KoblasEngine) {
         val expectedY = y.copyOf()
         val actualX = x.copyOf()
         val actualY = y.copyOf()
-        ScalarEngine.rot(expectedX, xOffset, expectedY, yOffset, len, c, s)
+        ScalarKernels.rot(expectedX, xOffset, expectedY, yOffset, len, c, s)
         kernels.rot(actualX, xOffset, actualY, yOffset, len, c, s)
         assertClose(expectedX, actualX, context = "rot x len=$len")
         assertClose(expectedY, actualY, context = "rot y len=$len")
@@ -97,7 +97,7 @@ internal fun assertRotKernelAgreesWithReference(engine: KoblasEngine) {
  * that swaps whole vectors is checked for leaving the padding either side untouched.
  */
 internal fun assertSwapAgreesWithReference(engine: KoblasEngine) {
-    val kernels = engine.kernels.vectorKernels
+    val kernels = engine.vectors
     val rng = Random(20260826)
     for (len in intArrayOf(1, 7, 63, 64, 65, 200, 600)) {
         val pad = 3
@@ -105,7 +105,7 @@ internal fun assertSwapAgreesWithReference(engine: KoblasEngine) {
         val b = DoubleArray(len + 2 * pad) { rng.nextDouble(-1.0, 1.0) }
         val expectedA = a.copyOf()
         val expectedB = b.copyOf()
-        ScalarEngine.swap(expectedA, pad, expectedB, pad, len)
+        ScalarKernels.swap(expectedA, pad, expectedB, pad, len)
 
         kernels.swap(a, pad, b, pad, len)
 
@@ -119,7 +119,7 @@ internal fun assertSwapAgreesWithReference(engine: KoblasEngine) {
  * rather than sum squares directly, plus the zero run both must report as zero exactly.
  */
 internal fun assertReductionsAgreeWithReference(engine: KoblasEngine) {
-    val kernels = engine.kernels.vectorKernels
+    val kernels = engine.vectors
     val rng = Random(20260951)
     for (scale in doubleArrayOf(1.0, 1e200, 1e-200)) {
         for (len in intArrayOf(1, 31, 32, 63, 64, 200, 600)) {
@@ -127,17 +127,17 @@ internal fun assertReductionsAgreeWithReference(engine: KoblasEngine) {
             val v = DoubleArray(len + pad) { rng.nextDouble(-1.0, 1.0) * scale }
             val ctx = "len=$len scale=$scale"
             assertClose(
-                doubleArrayOf(ScalarEngine.nrm2(v, pad, len)),
+                doubleArrayOf(ScalarKernels.nrm2(v, pad, len)),
                 doubleArrayOf(kernels.nrm2(v, pad, len)),
                 context = "nrm2 $ctx",
             )
-            val expectedSum = ScalarEngine.sum(v, pad, len)
+            val expectedSum = ScalarKernels.sum(v, pad, len)
             assertClose(
                 doubleArrayOf(expectedSum),
                 doubleArrayOf(kernels.sum(v, pad, len)),
                 context = "sum $ctx",
             )
-            val expectedAsum = ScalarEngine.asum(v, pad, len)
+            val expectedAsum = ScalarKernels.asum(v, pad, len)
             assertClose(
                 doubleArrayOf(expectedAsum),
                 doubleArrayOf(kernels.asum(v, pad, len)),
@@ -157,7 +157,7 @@ internal fun assertReductionsAgreeWithReference(engine: KoblasEngine) {
  * 512 entries.
  */
 internal fun assertIamaxHonoursItsContract(engine: KoblasEngine) {
-    val kernels = engine.kernels.vectorKernels
+    val kernels = engine.vectors
     val rng = Random(20260912)
     for (len in intArrayOf(0, 1, 2, 7, 16, 17, 64, 255, 256, 257, 1024)) {
         for (off in intArrayOf(0, 1, 3)) {
@@ -191,7 +191,7 @@ internal fun assertIamaxHonoursItsContract(engine: KoblasEngine) {
 
 /** Finite scaling accuracy and untouched padding, without fixing exceptional results or signed zeros. */
 internal fun assertScaleAgreesWithReference(engine: KoblasEngine) {
-    val kernels = engine.kernels.vectorKernels
+    val kernels = engine.vectors
     forEachScaleFixture { off, len, alpha, expected, actual ->
         kernels.scale(actual, off, alpha, len)
         val context = "${kernels.name} len=$len off=$off alpha=$alpha"
@@ -225,7 +225,7 @@ private inline fun forEachScaleFixture(body: (Int, Int, Double, DoubleArray, Dou
                     if (i % 3 == 0) finite[(i / 3) % finite.size] else i * 0.125 - 3.0
             }
             val actual = expected.copyOf()
-            ScalarEngine.scale(expected, off, alpha, len)
+            ScalarKernels.scale(expected, off, alpha, len)
             body(off, len, alpha, expected, actual)
         }
     }
@@ -233,22 +233,22 @@ private inline fun forEachScaleFixture(body: (Int, Int, Double, DoubleArray, Dou
 
 /** Norms whose components square outside the exponent range, compared with the scalar oracle. */
 internal fun assertNormExtremesAgreeWithReference(engine: KoblasEngine) {
-    val kernels = engine.kernels.vectorKernels
+    val kernels = engine.vectors
     val pair = doubleArrayOf(3e200, 4e200)
-    assertEquals(ScalarEngine.nrm2(pair, 0, 2), kernels.nrm2(pair, 0, 2), absoluteTolerance = 1e188)
+    assertEquals(ScalarKernels.nrm2(pair, 0, 2), kernels.nrm2(pair, 0, 2), absoluteTolerance = 1e188)
     val tinyPair = doubleArrayOf(3e-200, 4e-200)
-    assertEquals(ScalarEngine.nrm2(tinyPair, 0, 2), kernels.nrm2(tinyPair, 0, 2), absoluteTolerance = 1e-212)
+    assertEquals(ScalarKernels.nrm2(tinyPair, 0, 2), kernels.nrm2(tinyPair, 0, 2), absoluteTolerance = 1e-212)
 
     for (len in intArrayOf(16, 33, 64)) {
         val big = DoubleArray(len) { 1e200 }
-        val expected = ScalarEngine.nrm2(big, 0, len)
+        val expected = ScalarKernels.nrm2(big, 0, len)
         assertEquals(
             expected,
             kernels.nrm2(big, 0, len),
             absoluteTolerance = expected * 1e-12,
         )
         val tiny = DoubleArray(len) { 1e-200 }
-        val expectedTiny = ScalarEngine.nrm2(tiny, 0, len)
+        val expectedTiny = ScalarKernels.nrm2(tiny, 0, len)
         assertEquals(
             expectedTiny,
             kernels.nrm2(tiny, 0, len),
@@ -259,12 +259,12 @@ internal fun assertNormExtremesAgreeWithReference(engine: KoblasEngine) {
 
 /** Offset windows and empty tails compared with the scalar oracle. */
 internal fun assertNormWindowsAgreeWithReference(engine: KoblasEngine) {
-    val kernels = engine.kernels.vectorKernels
+    val kernels = engine.vectors
     val rng = Random(20260815)
     val v = DoubleArray(300) { rng.nextDouble(-1.0, 1.0) }
     for (off in intArrayOf(0, 1, 7)) {
         for (len in intArrayOf(0, 1, 3, 8, 31, 128, 293)) {
-            val expected = ScalarEngine.nrm2(v, off, len)
+            val expected = ScalarKernels.nrm2(v, off, len)
             assertEquals(
                 expected,
                 kernels.nrm2(v, off, len),

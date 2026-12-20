@@ -1,6 +1,7 @@
 package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
+import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.kernels.*
 import kotlin.test.*
 

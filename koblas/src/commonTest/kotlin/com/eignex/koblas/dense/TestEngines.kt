@@ -4,8 +4,8 @@ import com.eignex.koblas.*
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
-import com.eignex.koblas.internal.scheduling.dense.TRIANGULAR_DIAGONAL_BLOCK
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
+import com.eignex.koblas.internal.scheduling.TRIANGULAR_DIAGONAL_BLOCK
 
 /**
  * Runs [body] against the mandatory portable seam, and against every other built-in composition this
@@ -23,7 +23,7 @@ internal fun withEngines(body: (KoblasEngine) -> Unit) {
 
 /** Runs [body] against every composition of panel, product and substitution backends this platform has. */
 internal fun withBackends(body: (PanelKernels, PackedProductKernels, TriangularKernels) -> Unit) {
-    body(ScalarEngine, ScalarEngine, ScalarEngine)
+    body(ScalarKernels, ScalarKernels, ScalarKernels)
     KoblasEngine.simd?.let { body(it.panelProvider, it.productProvider, it.triangularProvider) }
 }
 

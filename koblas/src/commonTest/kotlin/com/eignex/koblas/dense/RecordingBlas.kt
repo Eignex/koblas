@@ -3,8 +3,9 @@
 package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
+import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.host.HostBlas
-import com.eignex.koblas.internal.operations.MatrixStructure
+import com.eignex.koblas.internal.host.ThreadEvidence
 
 /** The routine that reached the host and the matrices it was handed, so tests can tell caller storage from copies. */
 internal class BlasCall(val operation: EngineImplementation, val matrices: List<DenseMatrix> = emptyList()) {
@@ -17,16 +18,13 @@ internal class BlasCall(val operation: EngineImplementation, val matrices: List<
 /**
  * Records [KoblasEngine] host calls without computing, so a test can tell which routines a composition sent
  * across and whether the matrices they received are the caller's storage or staged copies.
- *
- * Flag and increment translation is below this seam; the vendor tests cover it against an installed library.
  */
 internal open class RecordingBlas(
     override val implementations: Set<EngineImplementation> = EngineImplementation.entries.filter {
         it.entryPoint.isNotEmpty()
     }.toSet(),
+    override val vendor: Vendor = Vendor.OpenBlas,
 ) : HostBlas {
-    override val vendor: Vendor get() = Vendor.OpenBlas
-    override val name: String get() = vendor.vendorName.lowercase()
     private val recorded = mutableListOf<BlasCall>()
 
     /** Every call received so far, in order. */
@@ -102,260 +100,253 @@ internal open class RecordingBlas(
         xStride: Int,
         yStride: Int,
     ) = record(EngineImplementation.Rot)
-    // The shared public adapter checks and stages operands before these primitive callbacks.
-    // Descriptors below exist only to make the received geometry inspectable by tests.
 
     override fun cblasGemv(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        transposeA: Boolean,
+        rows: Int,
+        columns: Int,
+        lda: Int,
+        transpose: Boolean,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         beta: Double,
         y: DoubleArray,
         yOffset: Int,
-        ySize: Int,
         yStride: Int,
-    ) = record(EngineImplementation.Gemv, DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension))
+    ) = record(EngineImplementation.Gemv, DenseMatrix.wrap(rows, columns, a, aOffset, lda))
 
     override fun cblasSymv(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         beta: Double,
         y: DoubleArray,
         yOffset: Int,
-        ySize: Int,
         yStride: Int,
-    ) = record(EngineImplementation.Symv, DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension))
+    ) = record(EngineImplementation.Symv, DenseMatrix.wrap(order, order, a, aOffset, lda))
 
     override fun cblasGer(
         alpha: Double,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         y: DoubleArray,
         yOffset: Int,
-        ySize: Int,
         yStride: Int,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-    ) = record(EngineImplementation.Ger, DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension))
+        rows: Int,
+        columns: Int,
+        lda: Int,
+    ) = record(EngineImplementation.Ger, DenseMatrix.wrap(rows, columns, a, aOffset, lda))
 
     override fun cblasSyr(
         alpha: Double,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
-    ) = record(EngineImplementation.Syr, DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension))
+        order: Int,
+        lda: Int,
+        lower: Boolean,
+    ) = record(EngineImplementation.Syr, DenseMatrix.wrap(order, order, a, aOffset, lda))
 
     override fun cblasSyr2(
         alpha: Double,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         y: DoubleArray,
         yOffset: Int,
-        ySize: Int,
         yStride: Int,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
-    ) = record(EngineImplementation.Syr2, DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension))
+        order: Int,
+        lda: Int,
+        lower: Boolean,
+    ) = record(EngineImplementation.Syr2, DenseMatrix.wrap(order, order, a, aOffset, lda))
 
     override fun cblasTriangularVector(
         operation: EngineImplementation,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
-        transposeA: Boolean,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
+        unitDiag: Boolean,
+        transpose: Boolean,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
-    ) = record(operation, DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension))
+    ) = record(operation, DenseMatrix.wrap(order, order, a, aOffset, lda))
 
     override fun cblasGemm(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         transposeA: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeB: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-    ) = record(
-        EngineImplementation.Gemm,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
-    )
+        m: Int,
+        n: Int,
+        k: Int,
+        ldc: Int,
+    ) {
+        val aRows = if (transposeA) k else m
+        val aCols = if (transposeA) m else k
+        val bRows = if (transposeB) n else k
+        val bCols = if (transposeB) k else n
+        record(
+            EngineImplementation.Gemm,
+            DenseMatrix.wrap(aRows, aCols, a, aOffset, lda),
+            DenseMatrix.wrap(bRows, bCols, b, bOffset, ldb),
+            DenseMatrix.wrap(m, n, c, cOffset, ldc),
+        )
+    }
 
     override fun cblasGemmt(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         transposeA: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeB: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-        structure: MatrixStructure,
-    ) = record(
-        EngineImplementation.Gemmt,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
-    )
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
+    ) {
+        val aRows = if (transposeA) k else n
+        val aCols = if (transposeA) n else k
+        val bRows = if (transposeB) n else k
+        val bCols = if (transposeB) k else n
+        record(
+            EngineImplementation.Gemmt,
+            DenseMatrix.wrap(aRows, aCols, a, aOffset, lda),
+            DenseMatrix.wrap(bRows, bCols, b, bOffset, ldb),
+            DenseMatrix.wrap(n, n, c, cOffset, ldc),
+        )
+    }
 
     override fun cblasSymm(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        lda: Int,
+        lower: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
+        m: Int,
+        n: Int,
+        ldc: Int,
         rightSide: Boolean,
-    ) = record(
-        EngineImplementation.Symm,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
-    )
+    ) {
+        val order = if (rightSide) n else m
+        record(
+            EngineImplementation.Symm,
+            DenseMatrix.wrap(order, order, a, aOffset, lda),
+            DenseMatrix.wrap(m, n, b, bOffset, ldb),
+            DenseMatrix.wrap(m, n, c, cOffset, ldc),
+        )
+    }
 
     override fun cblasSyrk(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         transposeA: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-        structure: MatrixStructure,
-    ) = record(
-        EngineImplementation.Syrk,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
-    )
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
+    ) {
+        val aRows = if (transposeA) k else n
+        val aCols = if (transposeA) n else k
+        record(
+            EngineImplementation.Syrk,
+            DenseMatrix.wrap(aRows, aCols, a, aOffset, lda),
+            DenseMatrix.wrap(n, n, c, cOffset, ldc),
+        )
+    }
 
     override fun cblasSyr2k(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeA: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-        structure: MatrixStructure,
-    ) = record(
-        EngineImplementation.Syr2k,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
-    )
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
+    ) {
+        val aRows = if (transposeA) k else n
+        val aCols = if (transposeA) n else k
+        record(
+            EngineImplementation.Syr2k,
+            DenseMatrix.wrap(aRows, aCols, a, aOffset, lda),
+            DenseMatrix.wrap(aRows, aCols, b, bOffset, ldb),
+            DenseMatrix.wrap(n, n, c, cOffset, ldc),
+        )
+    }
 
     override fun cblasTriangularMatrix(
         operation: EngineImplementation,
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        lda: Int,
+        lower: Boolean,
+        unitDiag: Boolean,
         transposeA: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        m: Int,
+        n: Int,
+        ldb: Int,
         rightSide: Boolean,
-    ) = record(
-        operation,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
-    )
+    ) {
+        val order = if (rightSide) n else m
+        record(
+            operation,
+            DenseMatrix.wrap(order, order, a, aOffset, lda),
+            DenseMatrix.wrap(m, n, b, bOffset, ldb),
+        )
+    }
 }

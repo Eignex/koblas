@@ -1,9 +1,8 @@
 package com.eignex.koblas.internal.jvm25.host
 
-import com.eignex.koblas.*
 import com.eignex.koblas.internal.host.baseIndex
-import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.operations.*
+import com.eignex.koblas.internal.storage.selectedRowEnd
+import com.eignex.koblas.internal.storage.selectedRowStart
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_DOUBLE
@@ -88,12 +87,15 @@ internal class NativeMatrix(
     private val rows: Int,
     private val columns: Int,
     private val sourceLeadingDimension: Int,
-    private val structure: MatrixStructure,
+    private val lower: Boolean?,
+    private val unitDiag: Boolean,
 ) {
     /** Writes only selected logical entries, preserving padding and the other triangle. */
     fun writeBack() {
         for (column in 0 until columns) {
-            for (row in structure.storedRowStart(column, rows) until structure.storedRowEnd(column, rows)) {
+            val start = storedRowStart(column, rows, lower, unitDiag)
+            val end = storedRowEnd(column, rows, lower, unitDiag)
+            for (row in start until end) {
                 values[offset + row + column * sourceLeadingDimension] =
                     segment.getAtIndex(JAVA_DOUBLE, (row + column * rows).toLong())
             }
@@ -101,21 +103,25 @@ internal class NativeMatrix(
     }
 }
 
-/** Packs the logical region; structure controls both transfer and writeback. */
+/** Packs the logical region; [lower] and [unitDiag] control both transfer and writeback. */
+@Suppress("LongParameterList")
 internal fun Arena.stageMatrix(
     values: DoubleArray,
     offset: Int,
     rows: Int,
     columns: Int,
     leadingDimension: Int,
-    structure: MatrixStructure = MatrixStructure.General,
+    lower: Boolean? = null,
+    unitDiag: Boolean = false,
     read: Boolean = true,
 ): NativeMatrix {
     val span = rows.toLong() * columns
     val segment = allocate(JAVA_DOUBLE, maxOf(1L, span))
     if (read) {
         for (column in 0 until columns) {
-            for (row in structure.storedRowStart(column, rows) until structure.storedRowEnd(column, rows)) {
+            val start = storedRowStart(column, rows, lower, unitDiag)
+            val end = storedRowEnd(column, rows, lower, unitDiag)
+            for (row in start until end) {
                 segment.setAtIndex(
                     JAVA_DOUBLE,
                     (row + column * rows).toLong(),
@@ -124,5 +130,15 @@ internal fun Arena.stageMatrix(
             }
         }
     }
-    return NativeMatrix(segment, maxOf(1, rows), values, offset, rows, columns, leadingDimension, structure)
+    return NativeMatrix(segment, maxOf(1, rows), values, offset, rows, columns, leadingDimension, lower, unitDiag)
+}
+
+private fun storedRowStart(column: Int, rows: Int, lower: Boolean?, unitDiag: Boolean): Int {
+    val first = selectedRowStart(column, rows, lower)
+    return if (unitDiag && lower == true && first < rows) first + 1 else first
+}
+
+private fun storedRowEnd(column: Int, rows: Int, lower: Boolean?, unitDiag: Boolean): Int {
+    val end = selectedRowEnd(column, rows, lower)
+    return if (unitDiag && lower == false) minOf(column, rows) else end
 }

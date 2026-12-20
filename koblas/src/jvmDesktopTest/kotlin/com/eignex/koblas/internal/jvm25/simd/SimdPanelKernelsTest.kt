@@ -4,7 +4,7 @@ import com.eignex.koblas.*
 import com.eignex.koblas.dense.assertLargeColumnUpdatesAgreeWithReference
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import com.eignex.koblas.koblas
 import kotlin.math.abs
 import kotlin.test.Test
@@ -36,7 +36,7 @@ class SimdPanelKernelsTest {
         for (work in vectorised()) {
             assertEquals(kernels.name, kernels.implementationFor(work, lanes, 4), "$work at $lanes rows")
             assertEquals(
-                if (hasShortBody(work)) kernels.name else ScalarEngine.name,
+                if (hasShortBody(work)) kernels.name else ScalarKernels.name,
                 kernels.implementationFor(work, lanes - 1, 4),
                 "$work at ${lanes - 1} rows",
             )
@@ -65,7 +65,7 @@ class SimdPanelKernelsTest {
 
         for (work in vectorised()) {
             assertEquals(
-                ScalarEngine.name,
+                ScalarKernels.name,
                 kernels.implementationFor(work, WIDE, 4, contiguous = false),
                 "$work strided",
             )
@@ -97,7 +97,7 @@ class SimdPanelKernelsTest {
         val vector = DoubleArray(1)
         kernels.multiDot(1.0, a, 0, rows, x, 0, 1, rows, 1, 0.0, vector, 0, 1)
         val portable = DoubleArray(1)
-        ScalarEngine.multiDot(1.0, a, 0, rows, x, 0, 1, rows, 1, 0.0, portable, 0, 1)
+        ScalarKernels.multiDot(1.0, a, 0, rows, x, 0, 1, rows, 1, 0.0, portable, 0, 1)
 
         val bound = rows * 2.220446049250313e-16 * portable[0]
         assertTrue(
@@ -109,10 +109,8 @@ class SimdPanelKernelsTest {
     /** A reduction or a column update shorter than a lane block has a body of its own. */
     private fun hasShortBody(work: PanelWork): Boolean = work == PanelWork.MultiDot || work == PanelWork.ColumnUpdate
 
-    /** The species this backend resolved, read back from the name it publishes. */
-    private fun lanes(): Int = checkNotNull(KoblasEngine.simd).providers.first {
-        EngineImplementation.Dot in it.implementations
-    }.kernels.minimumLength(EngineImplementation.Dot)
+    /** The species this backend resolved, read back from the vector leaf. */
+    private fun lanes(): Int = requireNotNull(KoblasEngine.simd?.roles).vectors.minimumLength(EngineImplementation.Dot)
 
     private fun vectorised() = PanelWork.entries
 

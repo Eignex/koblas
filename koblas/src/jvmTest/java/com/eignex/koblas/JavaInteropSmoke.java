@@ -39,8 +39,8 @@ final class JavaInteropSmoke {
         if (Koblas.getDefault() == null || KoblasEngine.getScalar() == null) {
             throw new AssertionError("Java engine accessors must return engines");
         }
-        if (Koblas.getDefault().getProviders().isEmpty()) {
-            throw new AssertionError("Java engine inspection must report providers");
+        if (Koblas.getDefault().getName().isEmpty()) {
+            throw new AssertionError("Java engine inspection must report a name");
         }
     }
 

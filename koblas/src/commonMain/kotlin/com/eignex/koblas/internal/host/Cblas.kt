@@ -1,7 +1,5 @@
 package com.eignex.koblas.internal.host
 
-import com.eignex.koblas.*
-import com.eignex.koblas.internal.operations.MatrixStructure
 import kotlin.math.abs
 
 /**
@@ -45,15 +43,11 @@ internal object Cblas {
 /** The transpose flag for an operand a call reads transposed. */
 internal fun transposeFor(transpose: Boolean): Int = if (transpose) Cblas.TRANS else Cblas.NO_TRANS
 
-/** The triangle [structure] declares stored. */
-internal fun uploFor(structure: MatrixStructure): Int = when (structure) {
-    MatrixStructure.SymmetricLower, MatrixStructure.TriangularLower, MatrixStructure.UnitLower -> Cblas.LOWER
-    MatrixStructure.SymmetricUpper, MatrixStructure.TriangularUpper, MatrixStructure.UnitUpper -> Cblas.UPPER
-    MatrixStructure.General -> error("general matrix has no stored triangle")
-}
+/** The triangle flag for a symmetric or triangular operand. */
+internal fun uploFor(lower: Boolean): Int = if (lower) Cblas.LOWER else Cblas.UPPER
 
-/** Whether [structure] carries an implicit unit diagonal that the vendor must not read. */
-internal fun diagFor(structure: MatrixStructure): Int = if (structure.isUnitDiagonal) Cblas.UNIT else Cblas.NON_UNIT
+/** Whether a triangular operand carries an implicit unit diagonal that the vendor must not read. */
+internal fun diagFor(unitDiag: Boolean): Int = if (unitDiag) Cblas.UNIT else Cblas.NON_UNIT
 
 /** The side flag for a two-sided Level 3 call. */
 internal fun sideFor(rightSide: Boolean): Int = if (rightSide) Cblas.RIGHT else Cblas.LEFT

@@ -1,12 +1,9 @@
 package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
-import com.eignex.koblas.KoblasEngine
-import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.jvm25.simd.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.operations.triangle
-import com.eignex.koblas.internal.scheduling.dense.*
+import com.eignex.koblas.internal.scheduling.*
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.testutil.allocation.*
 
@@ -104,34 +101,34 @@ internal object SimdDenseAllocationCheck {
             a[0]
         }
         assertAllocationFree("unrolled absolute sum with a tail") {
-            engine.kernels.vectorKernels.asum(x, 3, ORDER - 3)
+            engine.vectors.asum(x, 3, ORDER - 3)
         }
         assertAllocationFree("unrolled dot with offsets and a tail") {
-            engine.kernels.vectorKernels.dot(x, 3, y, 5, ORDER - 5)
+            engine.vectors.dot(x, 3, y, 5, ORDER - 5)
         }
         assertAllocationFree("contiguous axpy with offsets and a tail") {
-            engine.kernels.vectorKernels.axpy(y, 3, 1e-12, x, 1, ORDER - 3)
+            engine.vectors.axpy(y, 3, 1e-12, x, 1, ORDER - 3)
             y[3]
         }
         assertAllocationFree("unit axpy at simplex width with offsets and a tail") {
-            engine.kernels.vectorKernels.axpy(y, 3, 1.0, x, 1, 70)
+            engine.vectors.axpy(y, 3, 1.0, x, 1, 70)
             y[3]
         }
         val streamingSource = DoubleArray(65_552) { 0.125 }
         val streamingDestination = DoubleArray(streamingSource.size)
         assertAllocationFree("streaming axpy with offsets and a tail", warmup = 20_000, iterations = 2_000) {
-            engine.kernels.vectorKernels.axpy(streamingDestination, 3, 1e-12, streamingSource, 1, 65_537)
+            engine.vectors.axpy(streamingDestination, 3, 1e-12, streamingSource, 1, 65_537)
             streamingDestination[3]
         }
         assertAllocationFree("filtered iamax with an offset and a tail") {
-            engine.kernels.vectorKernels.iamax(x, 3, ORDER - 3).toDouble()
+            engine.vectors.iamax(x, 3, ORDER - 3).toDouble()
         }
         val peaked = DoubleArray(ORDER) { if (it == 3) 2.0 else -1.0 }
         assertAllocationFree("iamax filtering non improving blocks") {
-            engine.kernels.vectorKernels.iamax(peaked, 3, ORDER - 3).toDouble()
+            engine.vectors.iamax(peaked, 3, ORDER - 3).toDouble()
         }
         assertAllocationFree("norm with an offset and a tail") {
-            engine.kernels.vectorKernels.nrm2(x, 3, ORDER - 3)
+            engine.vectors.nrm2(x, 3, ORDER - 3)
         }
         checkWholeOperations(engine)
         checkDefaultDispatch()
@@ -164,7 +161,7 @@ internal object SimdDenseAllocationCheck {
      */
     private fun checkHostComposition(engine: KoblasEngine) {
         val portable = engineWithKernels(
-            engine.kernels.vectorKernels,
+            engine.vectors,
             engine.panelProvider,
             engine.productProvider,
             engine.triangularProvider,
@@ -198,7 +195,7 @@ internal object SimdDenseAllocationCheck {
         val a = DoubleArray(square) { 1.0 + (it % 13) * 0.125 }
         val b = DoubleArray(square) { 0.5 + (it % 7) * 0.25 }
         val c = DoubleArray(square)
-        val kernels = engine.kernels
+        val kernels = requireNotNull(engine.roles)
 
         for (lower in booleanArrayOf(true, false)) {
             assertAllocationFree("gemmt lower=$lower", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
@@ -247,12 +244,12 @@ internal object SimdDenseAllocationCheck {
         val pool = BufferPool()
         val triangle = dominantTriangle(order)
         val b = DoubleArray(order)
-        val kernels = engine.kernels
+        val kernels = requireNotNull(engine.roles)
 
         assertAllocationFree("trsm left order=$order sides=1", WIDE_WARMUP, WIDE_ITERATIONS) {
             b.fill(1.0)
             kernels.scheduleTriangularMatrix(
-                1.0, triangle.values, 0, order, order, triangle(lower = true, unitDiag = false), false,
+                1.0, triangle.values, 0, order, order, lower = true, unitDiag = false, transpose = false,
                 b, 0, order, order, 1, right = false, solve = true, arrays = pool,
             )
             b[0]
@@ -273,12 +270,11 @@ internal object SimdDenseAllocationCheck {
         val pool = BufferPool()
         val triangle = dominantTriangle(order)
         val group = engine.triangularProvider.rightHandSideGroup(TRIANGULAR_DIAGONAL_BLOCK, UNGROUPED_SIDES)
-        val kernels = engine.kernels
+        val kernels = requireNotNull(engine.roles)
         for (sides in intArrayOf(1, group + 1)) {
             val left = DoubleArray(order * sides)
             val right = DoubleArray(sides * order)
             for (unitDiag in booleanArrayOf(false, true)) {
-                val structure = triangle(lower = true, unitDiag = unitDiag)
                 assertAllocationFree(
                     "trsm left sides=$sides unit=$unitDiag",
                     TRIANGULAR_WARMUP,
@@ -286,7 +282,7 @@ internal object SimdDenseAllocationCheck {
                 ) {
                     left.fill(1.0)
                     kernels.scheduleTriangularMatrix(
-                        1.0, triangle.values, 0, order, order, structure, false,
+                        1.0, triangle.values, 0, order, order, lower = true, unitDiag = unitDiag, transpose = false,
                         left, 0, order, order, sides, right = false, solve = true, arrays = pool,
                     )
                     left[0]
@@ -298,7 +294,7 @@ internal object SimdDenseAllocationCheck {
                 ) {
                     left.fill(1.0)
                     kernels.scheduleTriangularMatrix(
-                        1.0, triangle.values, 0, order, order, structure, false,
+                        1.0, triangle.values, 0, order, order, lower = true, unitDiag = unitDiag, transpose = false,
                         left, 0, order, order, sides, right = false, solve = false, arrays = pool,
                     )
                     left[0]
@@ -310,7 +306,7 @@ internal object SimdDenseAllocationCheck {
                 ) {
                     right.fill(1.0)
                     kernels.scheduleTriangularMatrix(
-                        1.0, triangle.values, 0, order, order, structure, false,
+                        1.0, triangle.values, 0, order, order, lower = true, unitDiag = unitDiag, transpose = false,
                         right, 0, sides, sides, order, right = true, solve = true, arrays = pool,
                     )
                     right[0]
@@ -322,7 +318,7 @@ internal object SimdDenseAllocationCheck {
                 ) {
                     right.fill(1.0)
                     kernels.scheduleTriangularMatrix(
-                        1.0, triangle.values, 0, order, order, structure, false,
+                        1.0, triangle.values, 0, order, order, lower = true, unitDiag = unitDiag, transpose = false,
                         right, 0, sides, sides, order, right = true, solve = false, arrays = pool,
                     )
                     right[0]
@@ -432,7 +428,7 @@ internal object SimdDenseAllocationCheck {
 
     private fun checkWholeProducts(engine: KoblasEngine) {
         val pool = BufferPool()
-        val kernels = engine.kernels
+        val kernels = requireNotNull(engine.roles)
         // Both shapes have to be ones this machine's tile geometry really packs, or the deep probe would
         // measure the unpacked route while claiming to measure depth blocks.
         val narrow = maxOf(engine.productProvider.tileRows + 1, PRODUCT_NARROW)
@@ -478,7 +474,7 @@ internal object SimdDenseAllocationCheck {
         val plainRight = DoubleArray(depth * 2) { 0.5 + (it % 7) * 0.25 }
         val storedRight = DoubleArray(2 * depth) { 0.5 + (it % 7) * 0.25 }
         val target = DoubleArray(rows * 2)
-        val kernels = engine.kernels
+        val kernels = requireNotNull(engine.roles)
 
         assertAllocationFree("unpacked product accumulating columns", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
             kernels.scheduleGemm(

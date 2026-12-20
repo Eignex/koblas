@@ -16,8 +16,8 @@ mutable destinations.
 
 # Package com.eignex.koblas
 
-The default [koblas] engine, the [KoblasEngine] Levels 1–3 BLAS contract, exact built-in engines for
-comparisons, and vendor metadata ([Vendor], [EngineImplementation], [ThreadEvidence]).
+The default [koblas] engine, the [KoblasEngine] Levels 1–3 BLAS entry point, exact built-in engines for
+comparisons, and [Vendor] identifiers.
 
 Dense matrices are column-major: entry `A(i, j)` sits at `offset + i + j * lda`. Vectors address entry `i`
 at `offset + i * stride` with positive or negative strides. Every routine validates its window bounds and

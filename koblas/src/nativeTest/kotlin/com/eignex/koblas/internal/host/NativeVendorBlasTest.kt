@@ -8,10 +8,8 @@
 package com.eignex.koblas.internal.host
 
 import com.eignex.koblas.*
-import com.eignex.koblas.EngineImplementation
 import com.eignex.koblas.dense.ReferenceBlas
-import com.eignex.koblas.internal.engine.wholeCallFor
-import com.eignex.koblas.internal.kernels.*
+import com.eignex.koblas.internal.engine.EngineImplementation
 import kotlin.native.concurrent.TransferMode
 import kotlin.native.concurrent.Worker
 import kotlin.random.Random
@@ -33,12 +31,12 @@ class NativeVendorBlasTest {
 
     /** Whether a product of these extents is one the automatic engine hands to a library, asserted not assumed. */
     private fun assertHostEligible(rows: Int, columns: Int, depth: Int, what: String) {
-        if (automatic.providers.none { it.vendor != null }) {
+        if (automatic.host == null) {
             println(
                 "SKIPPED: no host binding; $what exercised portable scheduling",
             )
         } else {
-            assertTrue(automatic.wholeCallFor(EngineImplementation.Gemm, rows, columns, depth)?.vendor != null, what)
+            assertTrue(automatic.wholeCallFor(EngineImplementation.Gemm, rows, columns, depth) != null, what)
         }
     }
 
@@ -113,19 +111,17 @@ class NativeVendorBlasTest {
     /** The library the cases above reached reports one compute thread, or exports no way to be asked. */
     @Test
     fun `the automatic engine runs on a library held to one compute thread`() {
-        val vendors = automatic.providers.filter { it.vendor != null }
-        if (vendors.isEmpty()) return println("SKIPPED: no host binding; thread configuration was not verified")
-        for (vendor in vendors) {
-            assertEquals(
-                if (vendor.vendor == Vendor.Accelerate) {
-                    ThreadEvidence.Unconfirmed
-                } else {
-                    ThreadEvidence.Confirmed
-                },
-                vendor.threadEvidence,
-                "${vendor.name} was not held to one compute thread",
-            )
-        }
+        val host = automatic.host
+            ?: return println("SKIPPED: no host binding; thread configuration was not verified")
+        assertEquals(
+            if (host.vendor == Vendor.Accelerate) {
+                ThreadEvidence.Unconfirmed
+            } else {
+                ThreadEvidence.Confirmed
+            },
+            host.threadEvidence,
+            "${host.vendor.vendorName} was not held to one compute thread",
+        )
     }
 
     /**
@@ -134,20 +130,20 @@ class NativeVendorBlasTest {
      */
     @Test
     fun `a library binding refuses a level one window outside its array`() {
-        val vendor = automatic.providers.firstOrNull { it.vendor != null }
+        val host = automatic.host
             ?: return println("SKIPPED: no host binding; level one windows were not checked")
         for ((offset, stride) in listOf(1 to 1, 1 to -2)) {
             val inside = DoubleArray(3)
             val outside = DoubleArray(3)
 
             assertFailsWith<DimensionMismatch>("dot offset=$offset stride=$stride") {
-                vendor.kernels.vectorKernels.dot(outside, offset, inside, 0, 3, stride, 1)
+                host.dot(outside, offset, inside, 0, 3, stride, 1)
             }
             assertFailsWith<DimensionMismatch>("axpy offset=$offset stride=$stride") {
-                vendor.kernels.vectorKernels.axpy(inside, 0, 1.0, outside, offset, 3, 1, stride)
+                host.axpy(inside, 0, 1.0, outside, offset, 3, 1, stride)
             }
             assertFailsWith<DimensionMismatch>("nrm2 offset=$offset stride=$stride") {
-                vendor.kernels.vectorKernels.nrm2(outside, offset, 3, stride)
+                host.nrm2(outside, offset, 3, stride)
             }
         }
     }

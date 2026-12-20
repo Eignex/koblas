@@ -9,7 +9,7 @@ object ConsumerCheck {
     fun run(expectSimd: Boolean = false) {
         check((KoblasEngine.simd != null) == expectSimd)
         if (!expectSimd) {
-            check(koblas.providers.none { it.vendor != null })
+            check(koblas.vendor == null)
             check(Vendor.entries.firstNotNullOfOrNull { KoblasEngine.exactVendor(it) } == null)
         }
         val portable = KoblasEngine.scalar

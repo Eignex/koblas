@@ -2,7 +2,6 @@
 
 package com.eignex.koblas.internal.jvm25.simd
 
-import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.*
 import jdk.incubator.vector.DoubleVector
 
@@ -16,13 +15,9 @@ import jdk.incubator.vector.DoubleVector
  * Packed column groups have positive-zero padding, so partial columns use the full tile body with
  * fewer stores. Partial rows use the scalar edge because masked stores allocate on this
  * implementation. [implementationsFor] reports both bodies when needed.
- *
- * Species initialization requires the Vector API module. [KoblasEngine] checks
- * availability before constructing an engine with this backend.
  */
 internal object SimdProductKernels : PackedProductKernels {
     override val id: String = "jvm-simd"
-    override val implementations = setOf(EngineImplementation.Products)
 
     private val SPECIES = SIMD_SPECIES
     private val LANE = SPECIES.length()

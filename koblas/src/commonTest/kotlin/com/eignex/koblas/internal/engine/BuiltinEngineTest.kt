@@ -2,8 +2,6 @@ package com.eignex.koblas.internal.engine
 
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
-import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.operations.MatrixStructure
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -34,7 +32,7 @@ class BuiltinEngineTest {
         for (borrowedOperand in listOf("left", "right", "destination")) {
             val recorder = RecordingBlas()
             val order = 8
-            val blas = BuiltinEngine(
+            val blas = KoblasEngine(
                 "test",
                 host = recorder,
                 tuning = EngineTuning(
@@ -58,7 +56,7 @@ class BuiltinEngineTest {
             val expected = copy(c)
             ReferenceBlas.gemm(0.875, copy(a), false, copy(b), false, -0.25, expected)
 
-            blas.asEngine().gemm(0.875, a, false, b, false, -0.25, c)
+            blas.gemm(0.875, a, false, b, false, -0.25, c)
 
             for (j in 0 until order) {
                 for (i in 0 until order) {
@@ -71,10 +69,7 @@ class BuiltinEngineTest {
     }
 
     private fun forced(recorder: RecordingBlas = RecordingBlas()): Pair<RecordingBlas, KoblasEngine> =
-        recorder to engineWithHost(
-            engineWithKernels(),
-            recorder,
-        )
+        recorder to engineWithHost(engineWithKernels(), recorder)
 
     private fun matrix(rows: Int, cols: Int = rows, from: Double = 1.0) =
         DenseMatrix.wrap(rows, cols, DoubleArray(rows * cols) { from + it })
@@ -145,8 +140,6 @@ class BuiltinEngineTest {
         assertEquals(emptyList(), recorder.calls.map { it.operation }, "an unexported entry point was called")
     }
 
-    // The engine here admits work of any size, so a zero multiplier stays portable even when every other
-    // fact would send the call across.
     @Test
     fun `a call whose contract stops before the arithmetic stays portable at any size`() {
         val (recorder, blas) = forced()
@@ -228,10 +221,7 @@ class BuiltinEngineTest {
     @Test
     fun `borrowed host calls reach a region binding in place`() {
         val recorder = RecordingBlas()
-        val blas = engineWithHost(
-            engineWithKernels(),
-            recorder,
-        )
+        val blas = engineWithHost(engineWithKernels(), recorder)
         val parent = matrix(9)
         val panel = parent.view(4, 0, 5, 3)
         val trailing = parent.view(4, 4, 5, 5)
@@ -266,10 +256,7 @@ class BuiltinEngineTest {
     @Test
     fun `a borrowed input overlapping the destination is staged before a region binding`() {
         val recorder = RecordingBlas()
-        val blas = engineWithHost(
-            engineWithKernels(),
-            recorder,
-        )
+        val blas = engineWithHost(engineWithKernels(), recorder)
         val parent = matrix(7)
         val a = parent.view(0, 0, 4, 3)
         val c = parent.view(1, 1, 4, 4)
@@ -284,9 +271,7 @@ class BuiltinEngineTest {
     }
 
     private companion object {
-        /** Small enough that only a forced policy sends it over, which is what these cases want. */
         const val ORDER = 3
-
         const val SCALE = 0.75
     }
 }
@@ -298,121 +283,113 @@ private class ReferenceProductBlas : RecordingBlas() {
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         transposeA: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeB: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
+        m: Int,
+        n: Int,
+        k: Int,
+        ldc: Int,
     ) = ReferenceBlas.gemm(
         alpha,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
+        DenseMatrix.wrap(if (transposeA) k else m, if (transposeA) m else k, a, aOffset, lda),
         transposeA,
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
+        DenseMatrix.wrap(if (transposeB) n else k, if (transposeB) k else n, b, bOffset, ldb),
         transposeB,
         beta,
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
+        DenseMatrix.wrap(m, n, c, cOffset, ldc),
     )
 
     override fun cblasGemmt(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         transposeA: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeB: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-        structure: MatrixStructure,
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
     ) = ReferenceBlas.gemmt(
         alpha,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
+        DenseMatrix.wrap(if (transposeA) k else n, if (transposeA) n else k, a, aOffset, lda),
         transposeA,
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
+        DenseMatrix.wrap(if (transposeB) n else k, if (transposeB) k else n, b, bOffset, ldb),
         transposeB,
         beta,
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
-        structure == MatrixStructure.SymmetricLower,
+        DenseMatrix.wrap(n, n, c, cOffset, ldc),
+        lower,
     )
 
     override fun cblasSymm(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        lda: Int,
+        lower: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
+        m: Int,
+        n: Int,
+        ldc: Int,
         rightSide: Boolean,
-    ) = ReferenceBlas.symm(
-        alpha,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
-        beta,
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
-        structure == MatrixStructure.SymmetricLower,
-        rightSide,
-    )
+    ) {
+        val order = if (rightSide) n else m
+        ReferenceBlas.symm(
+            alpha,
+            DenseMatrix.wrap(order, order, a, aOffset, lda),
+            DenseMatrix.wrap(m, n, b, bOffset, ldb),
+            beta,
+            DenseMatrix.wrap(m, n, c, cOffset, ldc),
+            lower,
+            rightSide,
+        )
+    }
 
     override fun cblasSyr2k(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeA: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-        structure: MatrixStructure,
-    ) = ReferenceBlas.syr2k(
-        alpha,
-        DenseMatrix.wrap(aRows, aColumns, a, aOffset, aLeadingDimension),
-        DenseMatrix.wrap(bRows, bColumns, b, bOffset, bLeadingDimension),
-        transposeA,
-        beta,
-        DenseMatrix.wrap(cRows, cColumns, c, cOffset, cLeadingDimension),
-        structure == MatrixStructure.SymmetricLower,
-    )
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
+    ) {
+        val aRows = if (transposeA) k else n
+        val aCols = if (transposeA) n else k
+        ReferenceBlas.syr2k(
+            alpha,
+            DenseMatrix.wrap(aRows, aCols, a, aOffset, lda),
+            DenseMatrix.wrap(aRows, aCols, b, bOffset, ldb),
+            transposeA,
+            beta,
+            DenseMatrix.wrap(n, n, c, cOffset, ldc),
+            lower,
+        )
+    }
 }
