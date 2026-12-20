@@ -108,13 +108,10 @@ abstract class JvmAssertionPolicy @Inject constructor(private val execution: Exe
     }
 }
 
-val arithmeticBytecodeTool = configurations.create("arithmeticBytecodeTool")
-dependencies { add(arithmeticBytecodeTool.name, project(":jvm-bytecode")) }
-
 val vectorAssertionAction = objects.newInstance<JvmAssertionPolicy>().apply {
     launcher = desktopJavaLauncher
     toolMainClass = "com.eignex.koblas.bytecode.VectorAssertions"
-    toolClasspath = arithmeticBytecodeTool + configurations.getByName("jvmCompileClasspath")
+    toolClasspath = files(rootProject.tasks.named<Jar>("jar"), configurations.getByName("jvmCompileClasspath"))
 }
 tasks.named<Jar>("jvmJar") {
     dependsOn(vectorAssertionAction.toolClasspath)

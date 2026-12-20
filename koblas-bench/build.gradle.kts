@@ -124,13 +124,11 @@ tasks.withType<Test>().configureEach {
     if (providers.gradleProperty("koblas.noSimd").orNull != "true") jvmArgs("--add-modules=jdk.incubator.vector")
 }
 
-val benchmarkBytecodeTool = configurations.create("benchmarkBytecodeTool")
-dependencies { add(benchmarkBytecodeTool.name, project(":jvm-bytecode")) }
 val verifyBenchmarkCallbacks = tasks.register<JavaExec>("verifyBenchmarkCallbacks") {
     val artifact = tasks.named<Jar>("jvmJar")
     dependsOn(artifact)
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
-    classpath = benchmarkBytecodeTool
+    classpath(rootProject.tasks.named<Jar>("jar"))
     mainClass.set("com.eignex.koblas.bytecode.BenchmarkCallbacks")
     inputs.file(artifact.flatMap { it.archiveFile })
     args(artifact.get().archiveFile.get().asFile.absolutePath)

@@ -7,5 +7,5 @@ The build uses two tools to keep allocation overhead out of SIMD kernels and ben
 - `BenchmarkCallbacks` detects boxing in timed callbacks during benchmark checks and lab preparation.
   It only inspects the benchmark JAR.
 
-Both tools use JDK 25’s Class-File API. Building them separately keeps the library compatible
-with Java 17 and adds no runtime dependency.
+The `koblas.bytecode-tools` plugin compiles and runs the tools on JDK 25 even when Gradle runs
+on an older JDK. Run their tests with `./gradlew :test` or as part of `./gradlew check`.
