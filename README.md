@@ -32,9 +32,15 @@ See [engine selection](#engine-selection) to enable JVM SIMD or a host BLAS libr
 
 ## Usage
 
-Matrices use column-major storage. A(i, j) sits at `offset + i + j * lda`.
-Vector entry i sits at `offset + i * stride`. Strides can be positive or negative.
-Offsets, strides and leading dimensions let you work on slices without copying.
+Koblas follows BLAS conventions for column-major matrices, strided vectors and in-place updates.
+The leading dimension (lda) is the stride from one column to the next, measured in elements.
+Matrix entry A(i, j) sits at `offset + i + j * lda` and vector entry i at `offset + i * stride`.
+
+When porting Fortran BLAS code, use zero-based offsets and indices. For example, iamax returns
+the index of an element with the largest absolute value, or -1 if the vector is empty.
+
+The vector offset always points to the first element visited. To read a vector backwards,
+start at its last element and use a negative stride.
 
 ```kotlin
 import com.eignex.koblas.koblas
@@ -66,7 +72,7 @@ Transpose flags work without copying. Invalid windows throw DimensionMismatch be
 Koblas handles overlapping inputs and outputs for copies, AXPY and matrix operations.
 For rotations and swaps, copy partially overlapping inputs first. Concurrent calls need separate destinations.
 
-Koblas follows BLAS conventions. Results can vary across engines, and routines do not check for singularity.
+Results can vary across engines, and routines do not check for singularity.
 
 ## Java
 
