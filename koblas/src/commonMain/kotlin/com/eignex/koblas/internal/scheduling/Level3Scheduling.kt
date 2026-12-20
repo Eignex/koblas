@@ -3,7 +3,6 @@
 package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.internal.kernels.KernelSet
-import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
 
 /*
@@ -14,8 +13,7 @@ import com.eignex.koblas.internal.storage.BufferPool
 /**
  * The product itself, over operands already staged against an overlap with the destination.
  *
- * A destination with one column or one row is a matrix-vector product, so it runs as [scheduleGemv]
- * arithmetic over the matrix operand.
+ * [lower] selects a triangle for GEMMT. A full destination with one column or row uses [scheduleGemv].
  */
 internal fun KernelSet.scheduleGemm(
     alpha: Double,
@@ -35,8 +33,9 @@ internal fun KernelSet.scheduleGemm(
     rows: Int,
     columns: Int,
     arrays: BufferPool?,
+    lower: Boolean? = null,
 ) {
-    if (columns == 1 && rows > 1) {
+    if (lower == null && columns == 1 && rows > 1) {
         scheduleGemv(
             alpha, a, aOffset, lda, if (transposeA) depth else rows, if (transposeA) rows else depth,
             b, bOffset, if (transposeB) ldb else 1,
@@ -44,7 +43,7 @@ internal fun KernelSet.scheduleGemm(
         )
         return
     }
-    if (rows == 1 && columns > 1) {
+    if (lower == null && rows == 1 && columns > 1) {
         scheduleGemv(
             alpha, b, bOffset, ldb, if (transposeB) columns else depth, if (transposeB) depth else columns,
             a, aOffset, if (transposeA) 1 else lda,
@@ -54,59 +53,7 @@ internal fun KernelSet.scheduleGemm(
     }
     productWindow(
         this, alpha, a, aOffset, lda, transposeA, b, bOffset, ldb, transposeB,
-        beta, c, cOffset, ldc, rows, columns, depth, OutputTriangle.Full, arrays,
-    )
-}
-
-internal fun KernelSet.scheduleGemmt(
-    alpha: Double,
-    a: DoubleArray,
-    aOffset: Int,
-    lda: Int,
-    transposeA: Boolean,
-    b: DoubleArray,
-    bOffset: Int,
-    ldb: Int,
-    transposeB: Boolean,
-    depth: Int,
-    beta: Double,
-    c: DoubleArray,
-    cOffset: Int,
-    ldc: Int,
-    rows: Int,
-    columns: Int,
-    lower: Boolean,
-    arrays: BufferPool?,
-) {
-    productWindow(
-        this, alpha, a, aOffset, lda, transposeA, b, bOffset, ldb, transposeB,
         beta, c, cOffset, ldc, rows, columns, depth, selectedTriangle(lower), arrays,
-    )
-}
-
-internal fun KernelSet.scheduleSymm(
-    alpha: Double,
-    a: DoubleArray,
-    aOffset: Int,
-    lda: Int,
-    order: Int,
-    b: DoubleArray,
-    bOffset: Int,
-    ldb: Int,
-    beta: Double,
-    c: DoubleArray,
-    cOffset: Int,
-    ldc: Int,
-    rows: Int,
-    columns: Int,
-    lower: Boolean,
-    right: Boolean,
-    arrays: BufferPool?,
-) {
-    scaleRegion(c, cOffset, rows, columns, ldc, beta)
-    symmetricProduct(
-        this, alpha, a, order, lower, b, ldb, c, ldc,
-        rows, columns, right, arrays, aOffset, lda, bOffset, cOffset,
     )
 }
 
@@ -159,29 +106,5 @@ internal fun KernelSet.scheduleSyr2k(
     productWindow(
         this, alpha, b, bOffset, ldb, transpose, a, aOffset, lda, !transpose,
         1.0, c, cOffset, ldc, rows, columns, depth, selected, arrays,
-    )
-}
-
-internal fun KernelSet.scheduleTriangularMatrix(
-    alpha: Double,
-    a: DoubleArray,
-    aOffset: Int,
-    lda: Int,
-    order: Int,
-    lower: Boolean,
-    unitDiag: Boolean,
-    transpose: Boolean,
-    b: DoubleArray,
-    bOffset: Int,
-    ldb: Int,
-    rows: Int,
-    columns: Int,
-    right: Boolean,
-    solve: Boolean,
-    arrays: BufferPool?,
-) {
-    triangularMatrix(
-        this, a, order, b, ldb, if (right) rows else columns,
-        lower, transpose, unitDiag, right, alpha, solve, arrays, aOffset, lda, bOffset,
     )
 }

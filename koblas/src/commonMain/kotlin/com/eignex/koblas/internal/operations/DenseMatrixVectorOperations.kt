@@ -170,10 +170,10 @@ internal fun KoblasEngine.applyTriangularVector(
             host.cblasTriangularVector(
                 if (solve) Trsv else Trmv, av, ao, n, ald, lower, unitDiag, transpose, x, xOffset, xStride,
             )
-        } else if (solve) {
-            requireNotNull(roles).scheduleTrsv(av, ao, ald, n, x, xOffset, xStride, lower, transpose, unitDiag)
         } else {
-            requireNotNull(roles).scheduleTrmv(av, ao, ald, n, x, xOffset, xStride, lower, transpose, unitDiag)
+            requireNotNull(roles).scheduleTriangularVector(
+                av, ao, ald, n, x, xOffset, xStride, lower, transpose, unitDiag, solve,
+            )
         }
     }
 }

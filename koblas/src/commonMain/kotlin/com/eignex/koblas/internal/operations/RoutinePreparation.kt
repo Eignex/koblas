@@ -126,10 +126,12 @@ internal inline fun prepareProduct(
         scaleRegion(c, cOffset, cRows, cCols, ldc, beta, selected)
         return
     }
+    // A shared snapshot must also cover the full B operand of a symmetric product.
+    val shared = sameRegion(a, aOffset, aRows, aCols, lda, b, bOffset, bRows, bCols, ldb)
     stagedRegion(
-        arrays, a, aOffset, aRows, aCols, lda, c, cOffset, cRows, cCols, ldc, lower = aTriangle,
+        arrays, a, aOffset, aRows, aCols, lda, c, cOffset, cRows, cCols, ldc, lower = if (shared) null else aTriangle,
     ) { av, ao, ald ->
-        if (sameRegion(a, aOffset, aRows, aCols, lda, b, bOffset, bRows, bCols, ldb)) {
+        if (shared) {
             body(av, ao, ald, av, ao, ald)
         } else {
             stagedRegion(arrays, b, bOffset, bRows, bCols, ldb, c, cOffset, cRows, cCols, ldc) { bv, bo, bld ->
@@ -152,7 +154,6 @@ internal inline fun prepareTriangularMatrix(
     ldb: Int,
     lower: Boolean,
     unitDiag: Boolean,
-    right: Boolean,
     alpha: Double,
     what: String,
     arrays: BufferPool?,
@@ -164,8 +165,7 @@ internal inline fun prepareTriangularMatrix(
         scaleRegion(b, bOffset, m, n, ldb, 0.0)
         return
     }
-    val sides = if (right) m else n
-    if (sides == 0 || order == 0) return
+    if (m == 0 || n == 0) return
     stagedRegion(
         arrays, a, aOffset, order, order, lda, b, bOffset, m, n, ldb,
         lower = lower, unitDiag = unitDiag, block = body,

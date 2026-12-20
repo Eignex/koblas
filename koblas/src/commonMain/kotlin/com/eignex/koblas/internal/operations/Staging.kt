@@ -5,23 +5,19 @@ package com.eignex.koblas.internal.operations
 import com.eignex.koblas.internal.storage.*
 
 /** A matrix snapshot keeps its geometry in primitive fields rather than a temporary container. */
-internal inline fun <T> stagedRegion(
+private inline fun <T> withRegionSnapshot(
     arrays: BufferPool?,
     aValues: DoubleArray,
     aOffset: Int,
     aRows: Int,
     aCols: Int,
     aLda: Int,
-    destination: DoubleArray,
-    lower: Boolean? = null,
-    unitDiag: Boolean = false,
+    lower: Boolean?,
+    unitDiag: Boolean,
     block: (DoubleArray, Int, Int) -> T,
-): T {
-    if (aValues !== destination) return block(aValues, aOffset, aLda)
-    return arrays.borrow(entryCount(aRows, aCols)) { copy ->
-        copyTriangle(aRows, aCols, lower, unitDiag, copy) { i, j -> aValues[aOffset + i + j * aLda] }
-        block(copy, 0, aRows)
-    }
+): T = arrays.borrow(entryCount(aRows, aCols)) { copy ->
+    copyTriangle(aValues, aOffset, aLda, aRows, aCols, lower, unitDiag, copy)
+    block(copy, 0, aRows)
 }
 
 /** Primitive snapshot geometry for exact rectangle overlap, excluding the parent's padding. */
@@ -44,7 +40,7 @@ internal inline fun <T> stagedRegion(
     if (!regionsOverlap(aValues, aOffset, aRows, aCols, aLda, bValues, bOffset, bRows, bCols, bLda)) {
         return block(aValues, aOffset, aLda)
     }
-    return stagedRegion(arrays, aValues, aOffset, aRows, aCols, aLda, bValues, lower, unitDiag, block)
+    return withRegionSnapshot(arrays, aValues, aOffset, aRows, aCols, aLda, lower, unitDiag, block)
 }
 
 /** Snapshot logical entries without creating a temporary vector descriptor. */
@@ -79,7 +75,7 @@ internal inline fun <T> stagedRegionAgainst(
     if (!regionWindowOverlap(aValues, aOffset, aRows, aCols, aLda, vecValues, vecOffset, vecSize, vecStride)) {
         return block(aValues, aOffset, aLda)
     }
-    return stagedRegion(null, aValues, aOffset, aRows, aCols, aLda, vecValues, lower, unitDiag, block)
+    return withRegionSnapshot(null, aValues, aOffset, aRows, aCols, aLda, lower, unitDiag, block)
 }
 
 /**
@@ -107,20 +103,22 @@ internal inline fun <T> stagedWindows(
 
 /**
  * Writes the [lower] or upper triangle of a [rows] by [columns] operand, or all of it when [lower] is null,
- * into [copy] with [rows] as its leading dimension. A [unitDiag] diagonal is written as 1 without calling
- * [entry]; the other triangle is neither read nor written.
+ * into [copy] with [rows] as its leading dimension. A [unitDiag] diagonal is written as 1 without reading it.
+ * The opposite triangle is neither read nor written.
  */
-internal inline fun copyTriangle(
+private fun copyTriangle(
+    a: DoubleArray,
+    offset: Int,
+    lda: Int,
     rows: Int,
     columns: Int,
     lower: Boolean?,
     unitDiag: Boolean,
     copy: DoubleArray,
-    entry: (i: Int, j: Int) -> Double,
 ) {
     for (j in 0 until columns) {
         val first = selectedRowStart(j, rows, lower)
         val last = selectedRowEnd(j, rows, lower)
-        for (i in first until last) copy[i + j * rows] = if (unitDiag && i == j) 1.0 else entry(i, j)
+        for (i in first until last) copy[i + j * rows] = if (unitDiag && i == j) 1.0 else a[offset + i + j * lda]
     }
 }

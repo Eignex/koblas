@@ -473,8 +473,8 @@ public class KoblasEngine internal constructor(
         ldb: Int = if (transposeB) n else k,
         cOffset: Int = 0,
         ldc: Int = n,
-    ): Unit = multiplyDenseMatricesInTriangle(
-        n, k, alpha, a, aOffset, lda, transposeA, b, bOffset, ldb, transposeB, beta, c, cOffset, ldc, lower,
+    ): Unit = multiplyDenseMatrices(
+        n, n, k, alpha, a, aOffset, lda, transposeA, b, bOffset, ldb, transposeB, beta, c, cOffset, ldc, lower,
     )
 
     /**

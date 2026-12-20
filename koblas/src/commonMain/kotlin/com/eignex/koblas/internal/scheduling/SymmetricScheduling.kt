@@ -3,6 +3,7 @@
 package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.internal.kernels.KernelSet
+import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrowOptional
 
@@ -19,47 +20,29 @@ import com.eignex.koblas.internal.storage.borrowOptional
 internal const val SYMMETRIC_BLOCK: Int = 64
 
 /**
- * The diagonal blocks of a symmetric operand and the stored strip beside each, in traversal order.
- */
-internal inline fun forEachSymmetricBlock(
-    order: Int,
-    block: Int,
-    lower: Boolean,
-    action: (start: Int, size: Int, stripStart: Int, stripCount: Int) -> Unit,
-) {
-    var start = 0
-    while (start < order) {
-        val size = if (block < order - start) block else order - start
-        val end = start + size
-        val stripStart = if (lower) end else 0
-        val stripCount = if (lower) order - end else start
-        action(start, size, stripStart, stripCount)
-        start = end
-    }
-}
-
-/**
  * `C = alpha · A · B + beta · C`, or the same with the operands the other way round when [right].
  */
-internal fun symmetricProduct(
-    kernels: KernelSet,
+internal fun KernelSet.scheduleSymm(
     alpha: Double,
     a: DoubleArray,
+    aOffset: Int,
+    lda: Int,
     order: Int,
-    lower: Boolean,
     b: DoubleArray,
+    bOffset: Int,
     ldb: Int,
+    beta: Double,
     c: DoubleArray,
+    cOffset: Int,
     ldc: Int,
     rows: Int,
     columns: Int,
+    lower: Boolean,
     right: Boolean,
     arrays: BufferPool?,
-    aOffset: Int = 0,
-    lda: Int = order,
-    bOffset: Int = 0,
-    cOffset: Int = 0,
 ) {
+    scaleRegion(c, cOffset, rows, columns, ldc, beta)
+
     fun window(
         s: DoubleArray,
         at: Int,
@@ -72,14 +55,14 @@ internal fun symmetricProduct(
     ) {
         if (right) {
             productWindow(
-                kernels, alpha, b, bOffset + rowStart * ldb, ldb, false,
+                this, alpha, b, bOffset + rowStart * ldb, ldb, false,
                 s, at, lds, transposeS, 1.0,
                 c, cOffset + columnStart * ldc, ldc, rows, opColumns, opRows,
                 OutputTriangle.Full, arrays,
             )
         } else {
             productWindow(
-                kernels, alpha, s, at, lds, transposeS,
+                this, alpha, s, at, lds, transposeS,
                 b, bOffset + columnStart, ldb, false, 1.0,
                 c, cOffset + rowStart, ldc, opRows, columns, opColumns,
                 OutputTriangle.Full, arrays,
@@ -87,9 +70,9 @@ internal fun symmetricProduct(
         }
     }
 
-    val block = if (SYMMETRIC_BLOCK < order) SYMMETRIC_BLOCK else order
+    val block = minOf(SYMMETRIC_BLOCK, order)
     arrays.borrowOptional(block * block) { square ->
-        forEachSymmetricBlock(order, block, lower) { start, size, stripStart, stripCount ->
+        forEachTrianglePanel(order, block, lower, fromDiagonal = false) { start, size, stripStart, stripCount ->
             expandSymmetric(a, lda, lower, start, size, square, aOffset)
             window(square, 0, size, false, start, size, start, size)
             if (stripCount > 0) {

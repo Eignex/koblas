@@ -10,10 +10,10 @@ import com.eignex.koblas.internal.operations.applyBeta
 
 /** Visits [columns] in groups of at most [group], clamped to at least one. */
 internal inline fun forEachPanel(columns: Int, group: Int, action: (start: Int, width: Int) -> Unit) {
-    val step = if (group < 1) 1 else group
+    val step = maxOf(1, group)
     var start = 0
     while (start < columns) {
-        val width = if (columns - start < step) columns - start else step
+        val width = minOf(columns - start, step)
         action(start, width)
         start += width
     }
@@ -157,6 +157,20 @@ internal fun KernelSet.scheduleGer(
     }
 }
 
+/** The shared rank-update panel includes one diagonal entry. Only the remaining corner needs scalar updates. */
+private inline fun forEachRankCornerColumn(
+    start: Int,
+    width: Int,
+    lower: Boolean,
+    action: (column: Int, first: Int, end: Int) -> Unit,
+) {
+    for (column in start until start + width) {
+        val first = if (lower) column else start + 1
+        val end = if (lower) start + width - 1 else column + 1
+        action(column, first, end)
+    }
+}
+
 internal fun KernelSet.scheduleSyr2(
     alpha: Double,
     xv: DoubleArray,
@@ -175,13 +189,10 @@ internal fun KernelSet.scheduleSyr2(
     val n = order
     val group = panels.executionGroup(PanelWork.RankUpdate, n, n, xStep == 1 && yStep == 1)
     forEachTrianglePanel(n, group, lower, fromDiagonal = true) { start, width, window, rows ->
-        val cornerFirst = if (lower) start else start + 1
-        val cornerLast = if (lower) start + width - 1 else start + width
-        for (c in start until start + width) {
+        forEachRankCornerColumn(start, width, lower) { c, first, end ->
             val xc = xv[xOrigin + c * xStep]
             val yc = yv[yOrigin + c * yStep]
-            for (i in cornerFirst until cornerLast) {
-                if (if (lower) i < c else i > c) continue
+            for (i in first until end) {
                 a[aOffset + i + c * lda] +=
                     alpha * (xv[xOrigin + i * xStep] * yc + yv[yOrigin + i * yStep] * xc)
             }
@@ -194,35 +205,8 @@ internal fun KernelSet.scheduleSyr2(
     }
 }
 
-/** Solve `op(T) · x = b` in place. */
-internal fun KernelSet.scheduleTrsv(
-    a: DoubleArray,
-    aOffset: Int,
-    lda: Int,
-    order: Int,
-    x: DoubleArray,
-    xOffset: Int,
-    xStride: Int,
-    lower: Boolean,
-    transpose: Boolean,
-    unitDiag: Boolean,
-) = triangularVector(a, aOffset, lda, order, x, xOffset, xStride, lower, transpose, unitDiag, solve = true)
-
-/** `x = op(T) · x` in place, the multiply counterpart of [scheduleTrsv]. */
-internal fun KernelSet.scheduleTrmv(
-    a: DoubleArray,
-    aOffset: Int,
-    lda: Int,
-    order: Int,
-    x: DoubleArray,
-    xOffset: Int,
-    xStride: Int,
-    lower: Boolean,
-    transpose: Boolean,
-    unitDiag: Boolean,
-) = triangularVector(a, aOffset, lda, order, x, xOffset, xStride, lower, transpose, unitDiag, solve = false)
-
-private fun KernelSet.triangularVector(
+/** Solve `op(T) · x = b` or multiply `x = op(T) · x` in place. */
+internal fun KernelSet.scheduleTriangularVector(
     a: DoubleArray,
     aOffset: Int,
     lda: Int,
@@ -236,7 +220,7 @@ private fun KernelSet.triangularVector(
     solve: Boolean,
 ) {
     val panels = this.panels
-    val triangles = this.triangular
+    val effectiveLower = lower != transpose
     val n = order
     val coefficient = if (solve) -1.0 else 1.0
 
@@ -257,18 +241,13 @@ private fun KernelSet.triangularVector(
             )
         }
     }
-    forEachTriangularBlock(n, TRIANGULAR_VECTOR_BLOCK, lower != transpose, solve) { start, size, _, _, _, _ ->
+    forEachTriangularBlock(n, TRIANGULAR_VECTOR_BLOCK, effectiveLower, solve) { start, size, _, _ ->
         if (transpose == solve) panel(start, size)
         val origin = xOffset + start * xStride
-        if (solve) {
-            triangles.diagonalSolve(
-                a, lda, start, size, transpose, lower != transpose, unitDiag, x, origin, xStride, 1, 1, aOffset,
-            )
-        } else {
-            triangles.diagonalMultiply(
-                a, lda, start, size, transpose, lower != transpose, unitDiag, x, origin, xStride, 1, 1, aOffset,
-            )
-        }
+        substitute(
+            triangular, solve, a, lda, aOffset, start, size, transpose, effectiveLower, unitDiag,
+            x, origin, xStride, 1, 1,
+        )
         if (transpose != solve) panel(start, size)
     }
 }
@@ -288,12 +267,9 @@ internal fun KernelSet.scheduleSyr(
     val panels = this.panels
     val group = panels.executionGroup(PanelWork.RankUpdate, n, n, step == 1)
     forEachTrianglePanel(n, group, lower, fromDiagonal = true) { start, width, window, rows ->
-        val cornerFirst = if (lower) start else start + 1
-        val cornerLast = if (lower) start + width - 1 else start + width
-        for (c in start until start + width) {
+        forEachRankCornerColumn(start, width, lower) { c, first, end ->
             val coefficient = alpha * xv[origin + c * step]
-            for (i in cornerFirst until cornerLast) {
-                if (if (lower) i < c else i > c) continue
+            for (i in first until end) {
                 a[aOffset + i + c * lda] += coefficient * xv[origin + i * step]
             }
         }
