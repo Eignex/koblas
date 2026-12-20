@@ -2,7 +2,6 @@ package com.eignex.koblas.internal.jvm
 
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.ReferenceBlas
-import com.eignex.koblas.internal.engine.productProvider
 import org.junit.Assume
 import kotlin.test.Test
 import kotlin.test.assertEquals

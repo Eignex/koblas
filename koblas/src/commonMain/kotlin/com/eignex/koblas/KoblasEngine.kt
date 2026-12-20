@@ -5,7 +5,13 @@
 package com.eignex.koblas
 
 import com.eignex.koblas.internal.engine.*
+import com.eignex.koblas.internal.host.HostBlas
+import com.eignex.koblas.internal.kernels.*
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import com.eignex.koblas.internal.operations.*
+import com.eignex.koblas.internal.storage.requireVectorWindow
+import com.eignex.koblas.internal.storage.sameVectorMapping
+import com.eignex.koblas.internal.storage.windowsOverlap
 
 /**
  * Dense Levels 1-3 BLAS over primitive [DoubleArray] windows through one immutable engine.
@@ -23,7 +29,91 @@ import com.eignex.koblas.internal.operations.*
  * internally. Rotations and swaps require callers to stage destructive partial overlaps. Rounding, reduction
  * order and unspecified exceptional results belong to the selected arithmetic.
  */
-public interface KoblasEngine {
+public class KoblasEngine internal constructor(
+    /** Implementation identifier for diagnostics. */
+    public val name: String,
+    internal val roles: KernelSet? = ScalarKernelSet,
+    internal val host: HostBlas? = null,
+    private val tuning: EngineTuning? = null,
+    internal val id: String = name,
+) {
+    /** Bound host library vendor, or null when no host library is bound. */
+    public val vendor: Vendor? get() = host?.vendor
+
+    private val vectorDispatch: VectorDispatch? = when {
+        roles == null -> null
+        host == null && roles.vectors === ScalarKernels -> null
+        else -> VectorDispatch(name, roles.vectors, host, tuning)
+    }
+
+    /** Direct Level 1 kernel entry: scalar singleton, exact host binding, or thresholded dispatcher. */
+    internal val vectors: VectorKernels = when {
+        vectorDispatch != null -> vectorDispatch
+        roles == null -> requireNotNull(host) { "Exact engine $name has no host binding" }
+        else -> ScalarKernels
+    }
+
+    internal val panelProvider: PanelKernels get() = roles?.panels ?: missingRole()
+    internal val productProvider: PackedProductKernels get() = roles?.products ?: missingRole()
+    internal val triangularProvider: TriangularKernels get() = roles?.triangular ?: missingRole()
+
+    internal fun vectorProviderFor(
+        operation: EngineImplementation,
+        length: Int,
+        contiguous: Boolean = true,
+    ): VectorKernels = vectorDispatch?.providerFor(operation, length, contiguous) ?: vectors
+
+    internal fun hostForCall(
+        operation: EngineImplementation,
+        rows: Int,
+        columns: Int,
+        depth: Int,
+        borrowed: Boolean,
+    ): HostBlas? {
+        val selected = wholeCallFor(operation, rows, columns, depth, borrowed)
+        if (selected != null) return selected
+        if (roles == null) {
+            throw UnsupportedOperationException("${operation.entryPoint} is not exported by $name")
+        }
+        return null
+    }
+
+    internal fun wholeCallFor(
+        operation: EngineImplementation,
+        rows: Int,
+        columns: Int,
+        depth: Int = 1,
+        borrowed: Boolean = false,
+    ): HostBlas? = host?.takeIf {
+        operation in it.implementations &&
+            (tuning?.hostEligible(operation, rows, columns, depth, borrowed) != false)
+    }
+
+    internal fun providerFor(
+        operation: EngineImplementation,
+        rows: Int,
+        columns: Int,
+        depth: Int,
+        contiguous: Boolean,
+        borrowed: Boolean,
+    ): String = if (operation.vector) {
+        vectorProviderFor(operation, rows, contiguous).id
+    } else {
+        wholeCallFor(operation, rows, columns, depth, borrowed)?.id ?: "scheduled"
+    }
+
+    internal fun implementationFor(
+        operation: EngineImplementation,
+        length: Int,
+        contiguous: Boolean = true,
+    ): String? {
+        val provider = vectorProviderFor(operation, length, contiguous)
+        return provider.takeIf {
+            operation in it.implementations && !it.dynamicAttribution(operation)
+        }?.name
+    }
+
+    private fun missingRole(): Nothing = throw UnsupportedOperationException("This operation is not supplied by $name")
 
     /** Engine selection for startup configuration, tests and comparisons. */
     public companion object {
@@ -38,23 +128,19 @@ public interface KoblasEngine {
          * @throws IllegalStateException when the requested engine is unavailable.
          */
         @kotlin.jvm.JvmStatic
-        public fun select(setting: String): KoblasEngine = when (setting.trim().lowercase()) {
-            "scalar" -> scalar
-            "simd" -> checkNotNull(simd) { "Koblas engine 'simd' is unavailable; enable the JVM Vector API module" }
-            else -> engineFromSetting(setting).asEngine()
-        }
+        public fun select(setting: String): KoblasEngine = engineFromSetting(setting)
 
         /** Opens [vendor] with portable coverage, just as selecting its name through [select]; null if unavailable. */
         @kotlin.jvm.JvmStatic
-        public fun vendor(vendor: Vendor): KoblasEngine? = configuredVendorEngine(vendor)?.asEngine()
+        public fun vendor(vendor: Vendor): KoblasEngine? = configuredVendorEngine(vendor)
 
         /** Opens exactly [vendor] for tests and comparisons; null if unavailable. Missing operations remain unsupported. */
         @kotlin.jvm.JvmStatic
-        public fun exactVendor(vendor: Vendor): KoblasEngine? = vendorEngine(vendor)?.asEngine()
+        public fun exactVendor(vendor: Vendor): KoblasEngine? = exactVendorEngine(vendor)
 
         /** Portable Kotlin across all three levels. */
         @get:kotlin.jvm.JvmStatic
-        public val scalar: KoblasEngine get() = scalarPublicEngine
+        public val scalar: KoblasEngine get() = scalarEngine
 
         /**
          * Every JVM Vector API kernel this library owns, or null when the module is unavailable.
@@ -63,34 +149,8 @@ public interface KoblasEngine {
          * A window too short or too strided for a vector body runs a portable fallback.
          */
         @get:kotlin.jvm.JvmStatic
-        public val simd: KoblasEngine? get() = simdPublicEngine
+        public val simd: KoblasEngine? get() = simdEngine
     }
-
-    // Engine identity and provenance.
-
-    /** Implementation identifier for diagnostics. */
-    public val name: String
-
-    /** Stable provider identifier for diagnostics and internal routing. */
-    public val id: String get() = vendor?.vendorName?.lowercase() ?: name
-
-    /** Callbacks supplied by this provider. Shared matrix schedules select arithmetic directly from leaf [providers]. */
-    public val implementations: Set<EngineImplementation> get() = emptySet()
-
-    /** Library provenance, when applicable. */
-    public val vendor: Vendor? get() = null
-
-    /** Resolved host library, when applicable. */
-    public val libraryPath: String get() = ""
-
-    /** Host library version, when applicable. */
-    public val version: String get() = ""
-
-    /** Evidence for the host library's compute thread count. */
-    public val threadEvidence: ThreadEvidence get() = ThreadEvidence.Unconfirmed
-
-    /** Kernel providers and the selected host library, including capabilities and host provenance. */
-    public val providers: List<KoblasEngine> get() = listOf(this)
 
     // Level 1: vector operations.
 
@@ -103,7 +163,11 @@ public interface KoblasEngine {
         xStride: Int = 1,
         yOffset: Int = 0,
         yStride: Int = 1,
-    ): Double = dotDenseWindow(n, x, xOffset, xStride, y, yOffset, yStride)
+    ): Double {
+        requireVectorWindow(x.size, xOffset, n, xStride, "dot x")
+        requireVectorWindow(y.size, yOffset, n, yStride, "dot y")
+        return vectors.dot(x, xOffset, y, yOffset, n, xStride, yStride)
+    }
 
     /** Copies [n] entries from [x] into [y], staging destructive overlaps. */
     public fun copy(
@@ -114,7 +178,15 @@ public interface KoblasEngine {
         xStride: Int = 1,
         yOffset: Int = 0,
         yStride: Int = 1,
-    ): Unit = copyDenseWindow(n, x, xOffset, xStride, y, yOffset, yStride)
+    ) {
+        requireVectorWindow(x.size, xOffset, n, xStride, "copy x")
+        requireVectorWindow(y.size, yOffset, n, yStride, "copy y")
+        if (n == 0 || sameVectorMapping(x, xOffset, n, xStride, y, yOffset, n, yStride)) return
+        val aliased = windowsOverlap(x, xOffset, n, xStride, y, yOffset, n, yStride)
+        stagedWindow(x, xOffset, n, xStride, aliased) { xv, xo, xs ->
+            vectors.copy(xv, xo, y, yOffset, n, xs, yStride)
+        }
+    }
 
     /** Adds `alpha * x` into [y] over [n] entries; zero [alpha] reads no entries and destructive aliases are staged. */
     public fun axpy(
@@ -126,7 +198,16 @@ public interface KoblasEngine {
         xStride: Int = 1,
         yOffset: Int = 0,
         yStride: Int = 1,
-    ): Unit = axpyDenseWindow(n, alpha, x, xOffset, xStride, y, yOffset, yStride)
+    ) {
+        requireVectorWindow(x.size, xOffset, n, xStride, "axpy x")
+        requireVectorWindow(y.size, yOffset, n, yStride, "axpy y")
+        if (alpha == 0.0 || n == 0) return
+        val aliased = !sameVectorMapping(x, xOffset, n, xStride, y, yOffset, n, yStride) &&
+            windowsOverlap(x, xOffset, n, xStride, y, yOffset, n, yStride)
+        stagedWindow(x, xOffset, n, xStride, aliased) { xv, xo, xs ->
+            vectors.axpy(y, yOffset, alpha, xv, xo, n, yStride, xs)
+        }
+    }
 
     /** Scales [n] entries of [x] in place by [alpha]. */
     public fun scale(
@@ -135,7 +216,11 @@ public interface KoblasEngine {
         x: DoubleArray,
         xOffset: Int = 0,
         xStride: Int = 1,
-    ): Unit = scaleDenseWindow(n, alpha, x, xOffset, xStride)
+    ) {
+        requireVectorWindow(x.size, xOffset, n, xStride, "scale x")
+        if (alpha == 1.0 || n == 0) return
+        vectors.scale(x, xOffset, alpha, n, xStride)
+    }
 
     /** Rescaled Euclidean norm over [n] entries, or zero when empty. */
     public fun nrm2(
@@ -143,7 +228,10 @@ public interface KoblasEngine {
         x: DoubleArray,
         xOffset: Int = 0,
         xStride: Int = 1,
-    ): Double = nrm2DenseWindow(n, x, xOffset, xStride)
+    ): Double {
+        requireVectorWindow(x.size, xOffset, n, xStride, "nrm2 x")
+        return vectors.nrm2(x, xOffset, n, xStride)
+    }
 
     /** Sum of absolute values over [n] entries, or zero when empty. */
     public fun asum(
@@ -151,7 +239,10 @@ public interface KoblasEngine {
         x: DoubleArray,
         xOffset: Int = 0,
         xStride: Int = 1,
-    ): Double = asumDenseWindow(n, x, xOffset, xStride)
+    ): Double {
+        requireVectorWindow(x.size, xOffset, n, xStride, "asum x")
+        return vectors.asum(x, xOffset, n, xStride)
+    }
 
     /** Plain sum over [n] entries. Reduction order and rounding follow the selected kernel. */
     public fun sum(
@@ -159,7 +250,10 @@ public interface KoblasEngine {
         x: DoubleArray,
         xOffset: Int = 0,
         xStride: Int = 1,
-    ): Double = sumDenseWindow(n, x, xOffset, xStride)
+    ): Double {
+        requireVectorWindow(x.size, xOffset, n, xStride, "sum x")
+        return vectors.sum(x, xOffset, n, xStride)
+    }
 
     /** Logical index in `0 until n` of a maximum-magnitude entry, or `-1` when empty. Ties and NaNs follow the selected kernel. */
     public fun iamax(
@@ -167,7 +261,10 @@ public interface KoblasEngine {
         x: DoubleArray,
         xOffset: Int = 0,
         xStride: Int = 1,
-    ): Int = iamaxDenseWindow(n, x, xOffset, xStride)
+    ): Int {
+        requireVectorWindow(x.size, xOffset, n, xStride, "iamax x")
+        return vectors.iamax(x, xOffset, n, xStride)
+    }
 
     /** Plane rotation `(c, s, -s, c)` over [n] entries. Equal mappings are safe; callers must stage partial overlaps. */
     public fun rot(
@@ -180,7 +277,11 @@ public interface KoblasEngine {
         xStride: Int = 1,
         yOffset: Int = 0,
         yStride: Int = 1,
-    ): Unit = rotDenseWindow(n, x, xOffset, xStride, y, yOffset, yStride, c, s)
+    ) {
+        requireVectorWindow(x.size, xOffset, n, xStride, "rot x")
+        requireVectorWindow(y.size, yOffset, n, yStride, "rot y")
+        vectors.rot(x, xOffset, y, yOffset, n, c, s, xStride, yStride)
+    }
 
     /** Exchanges [n] entries between [x] and [y]. Callers must stage partial overlaps, as for [rot]. */
     public fun swap(
@@ -191,7 +292,11 @@ public interface KoblasEngine {
         xStride: Int = 1,
         yOffset: Int = 0,
         yStride: Int = 1,
-    ): Unit = swapDenseWindow(n, x, xOffset, xStride, y, yOffset, yStride)
+    ) {
+        requireVectorWindow(x.size, xOffset, n, xStride, "swap x")
+        requireVectorWindow(y.size, yOffset, n, yStride, "swap y")
+        vectors.swap(x, xOffset, y, yOffset, n, xStride, yStride)
+    }
 
     // Level 2: matrix-vector operations.
 
@@ -490,7 +595,7 @@ public interface KoblasEngine {
  * Callers own startup order and safe publication; reads and writes are unsynchronized.
  *
  * The initial default is constructed before an assignment, so launch settings must be valid even when
- * overridden programmatically. Assigned engines are used as supplied, including any unsupported operations.
+ * overridden programmatically.
  *
  * On a JVM with the Vector API module, constructing the owned default initializes the Vector API once per
  * process, whether or not a later call reaches a SIMD kernel. Only a launch setting that selects another
@@ -498,4 +603,4 @@ public interface KoblasEngine {
  */
 @get:kotlin.jvm.JvmName("getDefault")
 @set:kotlin.jvm.JvmName("setDefault")
-public var koblas: KoblasEngine = engineFromSetting(platformEngineSetting()).asEngine()
+public var koblas: KoblasEngine = engineFromSetting(platformEngineSetting())

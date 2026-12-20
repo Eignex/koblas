@@ -2,110 +2,68 @@ public final class com/eignex/koblas/DimensionMismatch : java/lang/IllegalArgume
 	public fun <init> (Ljava/lang/String;)V
 }
 
-public final class com/eignex/koblas/EngineImplementation : java/lang/Enum {
-	public static final field Asum Lcom/eignex/koblas/EngineImplementation;
-	public static final field Axpy Lcom/eignex/koblas/EngineImplementation;
-	public static final field Copy Lcom/eignex/koblas/EngineImplementation;
-	public static final field Dot Lcom/eignex/koblas/EngineImplementation;
-	public static final field Gemm Lcom/eignex/koblas/EngineImplementation;
-	public static final field Gemmt Lcom/eignex/koblas/EngineImplementation;
-	public static final field Gemv Lcom/eignex/koblas/EngineImplementation;
-	public static final field GemvTransposed Lcom/eignex/koblas/EngineImplementation;
-	public static final field Ger Lcom/eignex/koblas/EngineImplementation;
-	public static final field Iamax Lcom/eignex/koblas/EngineImplementation;
-	public static final field Nrm2 Lcom/eignex/koblas/EngineImplementation;
-	public static final field Panels Lcom/eignex/koblas/EngineImplementation;
-	public static final field Products Lcom/eignex/koblas/EngineImplementation;
-	public static final field Rot Lcom/eignex/koblas/EngineImplementation;
-	public static final field Scale Lcom/eignex/koblas/EngineImplementation;
-	public static final field Sum Lcom/eignex/koblas/EngineImplementation;
-	public static final field Swap Lcom/eignex/koblas/EngineImplementation;
-	public static final field Symm Lcom/eignex/koblas/EngineImplementation;
-	public static final field Symv Lcom/eignex/koblas/EngineImplementation;
-	public static final field Syr Lcom/eignex/koblas/EngineImplementation;
-	public static final field Syr2 Lcom/eignex/koblas/EngineImplementation;
-	public static final field Syr2k Lcom/eignex/koblas/EngineImplementation;
-	public static final field Syrk Lcom/eignex/koblas/EngineImplementation;
-	public static final field Triangular Lcom/eignex/koblas/EngineImplementation;
-	public static final field Trmm Lcom/eignex/koblas/EngineImplementation;
-	public static final field Trmv Lcom/eignex/koblas/EngineImplementation;
-	public static final field TrmvTransposed Lcom/eignex/koblas/EngineImplementation;
-	public static final field Trsm Lcom/eignex/koblas/EngineImplementation;
-	public static final field Trsv Lcom/eignex/koblas/EngineImplementation;
-	public static final field TrsvTransposed Lcom/eignex/koblas/EngineImplementation;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/eignex/koblas/EngineImplementation;
-	public static fun values ()[Lcom/eignex/koblas/EngineImplementation;
-}
-
 public final class com/eignex/koblas/Koblas {
 	public static final fun getDefault ()Lcom/eignex/koblas/KoblasEngine;
 	public static final fun setDefault (Lcom/eignex/koblas/KoblasEngine;)V
 }
 
-public abstract interface class com/eignex/koblas/KoblasEngine {
+public final class com/eignex/koblas/KoblasEngine {
 	public static final field Companion Lcom/eignex/koblas/KoblasEngine$Companion;
-	public fun asum (I[DII)D
+	public final fun asum (I[DII)D
 	public static synthetic fun asum$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
-	public fun axpy (ID[D[DIIII)V
+	public final fun axpy (ID[D[DIIII)V
 	public static synthetic fun axpy$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DIIIIILjava/lang/Object;)V
-	public fun copy (I[D[DIIII)V
+	public final fun copy (I[D[DIIII)V
 	public static synthetic fun copy$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)V
-	public fun dot (I[D[DIIII)D
+	public final fun dot (I[D[DIIII)D
 	public static synthetic fun dot$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)D
-	public static fun exactVendor (Lcom/eignex/koblas/Vendor;)Lcom/eignex/koblas/KoblasEngine;
-	public fun gemm (IIID[DZ[DZD[DIIIIII)V
+	public static final fun exactVendor (Lcom/eignex/koblas/Vendor;)Lcom/eignex/koblas/KoblasEngine;
+	public final fun gemm (IIID[DZ[DZD[DIIIIII)V
 	public static synthetic fun gemm$default (Lcom/eignex/koblas/KoblasEngine;IIID[DZ[DZD[DIIIIIIILjava/lang/Object;)V
-	public fun gemmt (IID[DZ[DZD[DZIIIIII)V
+	public final fun gemmt (IID[DZ[DZD[DZIIIIII)V
 	public static synthetic fun gemmt$default (Lcom/eignex/koblas/KoblasEngine;IID[DZ[DZD[DZIIIIIIILjava/lang/Object;)V
-	public fun gemv (IID[D[DD[DZIIIIII)V
+	public final fun gemv (IID[D[DD[DZIIIIII)V
 	public static synthetic fun gemv$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZIIIIIIILjava/lang/Object;)V
-	public fun ger (IID[D[D[DIIIIII)V
+	public final fun ger (IID[D[D[DIIIIII)V
 	public static synthetic fun ger$default (Lcom/eignex/koblas/KoblasEngine;IID[D[D[DIIIIIIILjava/lang/Object;)V
-	public fun getId ()Ljava/lang/String;
-	public fun getImplementations ()Ljava/util/Set;
-	public fun getLibraryPath ()Ljava/lang/String;
-	public abstract fun getName ()Ljava/lang/String;
-	public fun getProviders ()Ljava/util/List;
-	public static fun getScalar ()Lcom/eignex/koblas/KoblasEngine;
-	public static fun getSimd ()Lcom/eignex/koblas/KoblasEngine;
-	public fun getThreadEvidence ()Lcom/eignex/koblas/ThreadEvidence;
-	public fun getVendor ()Lcom/eignex/koblas/Vendor;
-	public fun getVersion ()Ljava/lang/String;
-	public fun iamax (I[DII)I
+	public final fun getName ()Ljava/lang/String;
+	public static final fun getScalar ()Lcom/eignex/koblas/KoblasEngine;
+	public static final fun getSimd ()Lcom/eignex/koblas/KoblasEngine;
+	public final fun getVendor ()Lcom/eignex/koblas/Vendor;
+	public final fun iamax (I[DII)I
 	public static synthetic fun iamax$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)I
-	public fun nrm2 (I[DII)D
+	public final fun nrm2 (I[DII)D
 	public static synthetic fun nrm2$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
-	public fun rot (I[D[DDDIIII)V
+	public final fun rot (I[D[DDDIIII)V
 	public static synthetic fun rot$default (Lcom/eignex/koblas/KoblasEngine;I[D[DDDIIIIILjava/lang/Object;)V
-	public fun scale (ID[DII)V
+	public final fun scale (ID[DII)V
 	public static synthetic fun scale$default (Lcom/eignex/koblas/KoblasEngine;ID[DIIILjava/lang/Object;)V
-	public static fun select (Ljava/lang/String;)Lcom/eignex/koblas/KoblasEngine;
-	public fun sum (I[DII)D
+	public static final fun select (Ljava/lang/String;)Lcom/eignex/koblas/KoblasEngine;
+	public final fun sum (I[DII)D
 	public static synthetic fun sum$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
-	public fun swap (I[D[DIIII)V
+	public final fun swap (I[D[DIIII)V
 	public static synthetic fun swap$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)V
-	public fun symm (IID[D[DD[DZZIIIIII)V
+	public final fun symm (IID[D[DD[DZZIIIIII)V
 	public static synthetic fun symm$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZZIIIIIIILjava/lang/Object;)V
-	public fun symv (ID[D[DD[DZIIIIII)V
+	public final fun symv (ID[D[DD[DZIIIIII)V
 	public static synthetic fun symv$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DD[DZIIIIIIILjava/lang/Object;)V
-	public fun syr (ID[D[DZIIII)V
+	public final fun syr (ID[D[DZIIII)V
 	public static synthetic fun syr$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DZIIIIILjava/lang/Object;)V
-	public fun syr2 (ID[D[D[DZIIIIII)V
+	public final fun syr2 (ID[D[D[DZIIIIII)V
 	public static synthetic fun syr2$default (Lcom/eignex/koblas/KoblasEngine;ID[D[D[DZIIIIIIILjava/lang/Object;)V
-	public fun syr2k (IID[D[DZD[DZIIIIII)V
+	public final fun syr2k (IID[D[DZD[DZIIIIII)V
 	public static synthetic fun syr2k$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DZD[DZIIIIIIILjava/lang/Object;)V
-	public fun syrk (IID[DZD[DZIIII)V
+	public final fun syrk (IID[DZD[DZIIII)V
 	public static synthetic fun syrk$default (Lcom/eignex/koblas/KoblasEngine;IID[DZD[DZIIIIILjava/lang/Object;)V
-	public fun trmm (II[D[DZZZZDIIII)V
+	public final fun trmm (II[D[DZZZZDIIII)V
 	public static synthetic fun trmm$default (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIIIILjava/lang/Object;)V
-	public fun trmv (I[D[DZZZIIII)V
+	public final fun trmv (I[D[DZZZIIII)V
 	public static synthetic fun trmv$default (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIIIILjava/lang/Object;)V
-	public fun trsm (II[D[DZZZZDIIII)V
+	public final fun trsm (II[D[DZZZZDIIII)V
 	public static synthetic fun trsm$default (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIIIILjava/lang/Object;)V
-	public fun trsv (I[D[DZZZIIII)V
+	public final fun trsv (I[D[DZZZIIII)V
 	public static synthetic fun trsv$default (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIIIILjava/lang/Object;)V
-	public static fun vendor (Lcom/eignex/koblas/Vendor;)Lcom/eignex/koblas/KoblasEngine;
+	public static final fun vendor (Lcom/eignex/koblas/Vendor;)Lcom/eignex/koblas/KoblasEngine;
 }
 
 public final class com/eignex/koblas/KoblasEngine$Companion {
@@ -114,72 +72,6 @@ public final class com/eignex/koblas/KoblasEngine$Companion {
 	public final fun getSimd ()Lcom/eignex/koblas/KoblasEngine;
 	public final fun select (Ljava/lang/String;)Lcom/eignex/koblas/KoblasEngine;
 	public final fun vendor (Lcom/eignex/koblas/Vendor;)Lcom/eignex/koblas/KoblasEngine;
-}
-
-public final class com/eignex/koblas/KoblasEngine$DefaultImpls {
-	public static fun asum (Lcom/eignex/koblas/KoblasEngine;I[DII)D
-	public static synthetic fun asum$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
-	public static fun axpy (Lcom/eignex/koblas/KoblasEngine;ID[D[DIIII)V
-	public static synthetic fun axpy$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DIIIIILjava/lang/Object;)V
-	public static fun copy (Lcom/eignex/koblas/KoblasEngine;I[D[DIIII)V
-	public static synthetic fun copy$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)V
-	public static fun dot (Lcom/eignex/koblas/KoblasEngine;I[D[DIIII)D
-	public static synthetic fun dot$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)D
-	public static fun gemm (Lcom/eignex/koblas/KoblasEngine;IIID[DZ[DZD[DIIIIII)V
-	public static synthetic fun gemm$default (Lcom/eignex/koblas/KoblasEngine;IIID[DZ[DZD[DIIIIIIILjava/lang/Object;)V
-	public static fun gemmt (Lcom/eignex/koblas/KoblasEngine;IID[DZ[DZD[DZIIIIII)V
-	public static synthetic fun gemmt$default (Lcom/eignex/koblas/KoblasEngine;IID[DZ[DZD[DZIIIIIIILjava/lang/Object;)V
-	public static fun gemv (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZIIIIII)V
-	public static synthetic fun gemv$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZIIIIIIILjava/lang/Object;)V
-	public static fun ger (Lcom/eignex/koblas/KoblasEngine;IID[D[D[DIIIIII)V
-	public static synthetic fun ger$default (Lcom/eignex/koblas/KoblasEngine;IID[D[D[DIIIIIIILjava/lang/Object;)V
-	public static fun getId (Lcom/eignex/koblas/KoblasEngine;)Ljava/lang/String;
-	public static fun getImplementations (Lcom/eignex/koblas/KoblasEngine;)Ljava/util/Set;
-	public static fun getLibraryPath (Lcom/eignex/koblas/KoblasEngine;)Ljava/lang/String;
-	public static fun getProviders (Lcom/eignex/koblas/KoblasEngine;)Ljava/util/List;
-	public static fun getThreadEvidence (Lcom/eignex/koblas/KoblasEngine;)Lcom/eignex/koblas/ThreadEvidence;
-	public static fun getVendor (Lcom/eignex/koblas/KoblasEngine;)Lcom/eignex/koblas/Vendor;
-	public static fun getVersion (Lcom/eignex/koblas/KoblasEngine;)Ljava/lang/String;
-	public static fun iamax (Lcom/eignex/koblas/KoblasEngine;I[DII)I
-	public static synthetic fun iamax$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)I
-	public static fun nrm2 (Lcom/eignex/koblas/KoblasEngine;I[DII)D
-	public static synthetic fun nrm2$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
-	public static fun rot (Lcom/eignex/koblas/KoblasEngine;I[D[DDDIIII)V
-	public static synthetic fun rot$default (Lcom/eignex/koblas/KoblasEngine;I[D[DDDIIIIILjava/lang/Object;)V
-	public static fun scale (Lcom/eignex/koblas/KoblasEngine;ID[DII)V
-	public static synthetic fun scale$default (Lcom/eignex/koblas/KoblasEngine;ID[DIIILjava/lang/Object;)V
-	public static fun sum (Lcom/eignex/koblas/KoblasEngine;I[DII)D
-	public static synthetic fun sum$default (Lcom/eignex/koblas/KoblasEngine;I[DIIILjava/lang/Object;)D
-	public static fun swap (Lcom/eignex/koblas/KoblasEngine;I[D[DIIII)V
-	public static synthetic fun swap$default (Lcom/eignex/koblas/KoblasEngine;I[D[DIIIIILjava/lang/Object;)V
-	public static fun symm (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZZIIIIII)V
-	public static synthetic fun symm$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DD[DZZIIIIIIILjava/lang/Object;)V
-	public static fun symv (Lcom/eignex/koblas/KoblasEngine;ID[D[DD[DZIIIIII)V
-	public static synthetic fun symv$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DD[DZIIIIIIILjava/lang/Object;)V
-	public static fun syr (Lcom/eignex/koblas/KoblasEngine;ID[D[DZIIII)V
-	public static synthetic fun syr$default (Lcom/eignex/koblas/KoblasEngine;ID[D[DZIIIIILjava/lang/Object;)V
-	public static fun syr2 (Lcom/eignex/koblas/KoblasEngine;ID[D[D[DZIIIIII)V
-	public static synthetic fun syr2$default (Lcom/eignex/koblas/KoblasEngine;ID[D[D[DZIIIIIIILjava/lang/Object;)V
-	public static fun syr2k (Lcom/eignex/koblas/KoblasEngine;IID[D[DZD[DZIIIIII)V
-	public static synthetic fun syr2k$default (Lcom/eignex/koblas/KoblasEngine;IID[D[DZD[DZIIIIIIILjava/lang/Object;)V
-	public static fun syrk (Lcom/eignex/koblas/KoblasEngine;IID[DZD[DZIIII)V
-	public static synthetic fun syrk$default (Lcom/eignex/koblas/KoblasEngine;IID[DZD[DZIIIIILjava/lang/Object;)V
-	public static fun trmm (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIII)V
-	public static synthetic fun trmm$default (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIIIILjava/lang/Object;)V
-	public static fun trmv (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIII)V
-	public static synthetic fun trmv$default (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIIIILjava/lang/Object;)V
-	public static fun trsm (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIII)V
-	public static synthetic fun trsm$default (Lcom/eignex/koblas/KoblasEngine;II[D[DZZZZDIIIIILjava/lang/Object;)V
-	public static fun trsv (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIII)V
-	public static synthetic fun trsv$default (Lcom/eignex/koblas/KoblasEngine;I[D[DZZZIIIIILjava/lang/Object;)V
-}
-
-public final class com/eignex/koblas/ThreadEvidence : java/lang/Enum {
-	public static final field Confirmed Lcom/eignex/koblas/ThreadEvidence;
-	public static final field Unconfirmed Lcom/eignex/koblas/ThreadEvidence;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/eignex/koblas/ThreadEvidence;
-	public static fun values ()[Lcom/eignex/koblas/ThreadEvidence;
 }
 
 public final class com/eignex/koblas/Vendor : java/lang/Enum {

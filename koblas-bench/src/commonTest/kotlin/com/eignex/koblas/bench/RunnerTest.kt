@@ -2,8 +2,8 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.*
+import com.eignex.koblas.internal.host.ThreadEvidence
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.koblas
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -21,10 +21,10 @@ class RunnerTest {
             override fun dot(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int, aStride: Int,
                 bStride: Int): Double {
                 calls++
-                return KoblasEngine.scalar.kernels.vectorKernels.dot(a, aOff, b, bOff, len, aStride, bStride)
+                return KoblasEngine.scalar.vectors.dot(a, aOff, b, bOff, len, aStride, bStride)
             }
         }
-        val engine = BuiltinEngine("threshold", KernelSet(vectors = leaf)).asEngine()
+        val engine = KoblasEngine("threshold", KernelSet(vectors = leaf))
         for ((id, expected) in listOf("dot+63+uniform" to "portable", "dot+64+uniform" to leaf.id,
             "dot+64+uniform+stride=2" to "portable")) {
             calls = 0
@@ -177,15 +177,14 @@ class RunnerTest {
             ThreadEvidence.Confirmed to "1-thread-confirmed",
             ThreadEvidence.Unconfirmed to "1-thread-unconfirmed",
         )) {
-            val source = object : KernelProvider {
-                override val name = "vendor"
-                override val vendor = Vendor.OneMkl
-                override val libraryPath = "/mkl"
-                override val version = "mkl-version"
-                override val threadEvidence = evidence
-                override val implementations = setOf(EngineImplementation.Dot)
-            }
-            val engine = BuiltinEngine("selected", host = source).asEngine()
+            val source = fakeHost(
+                Vendor.OneMkl,
+                setOf(EngineImplementation.Dot),
+                libraryPath = "/mkl",
+                version = "mkl-version",
+                threadEvidence = evidence,
+            )
+            val engine = KoblasEngine("selected", host = source)
 
             val identity = engineIdentity("native-auto", engine)
 

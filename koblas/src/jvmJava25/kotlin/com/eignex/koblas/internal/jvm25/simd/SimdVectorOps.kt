@@ -2,7 +2,7 @@ package com.eignex.koblas.internal.jvm25.simd
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import jdk.incubator.vector.DoubleVector
 import jdk.incubator.vector.IntVector
 import jdk.incubator.vector.LongVector
@@ -308,7 +308,7 @@ internal object SimdVectorOps {
                 }
                 candidateBlocks++
                 if (candidateBlocks == 4 && index < end) {
-                    val remaining = index + ScalarEngine.iamax(v, index, end - index, 1)
+                    val remaining = index + ScalarKernels.iamax(v, index, end - index, 1)
                     return if (abs(v[remaining]) > bestAbs) remaining - vOff else winner
                 }
                 threshold = IntVector.broadcast(intSpecies, (bestAbs.toRawBits() ushr 32).toInt() - 1)
@@ -330,7 +330,7 @@ internal object SimdVectorOps {
 
     /** Unconditional magnitude reduction and ordered index search for short or frequently improving input. */
     private fun iamaxReduced(v: DoubleArray, vOff: Int, len: Int): Int {
-        if (LANE == 2) return ScalarEngine.iamax(v, vOff, len, 1)
+        if (LANE == 2) return ScalarKernels.iamax(v, vOff, len, 1)
         if (len == 0) return -1
         val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
         val bound = vOff + SPECIES.loopBound(len)

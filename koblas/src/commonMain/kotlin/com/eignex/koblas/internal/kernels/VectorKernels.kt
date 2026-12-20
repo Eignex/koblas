@@ -2,10 +2,22 @@
 
 package com.eignex.koblas.internal.kernels
 
-import com.eignex.koblas.*
+import com.eignex.koblas.internal.engine.EngineImplementation
 
 /** Dense vector arithmetic; capabilities select which optional operations may be called. */
-internal interface VectorKernels : KernelProvider {
+internal interface VectorKernels {
+    val name: String
+    val id: String get() = name
+    val implementations: Set<EngineImplementation> get() = emptySet()
+
+    /** Whether attribution can depend on the values processed by this contribution. */
+    fun dynamicAttribution(implementation: EngineImplementation): Boolean = false
+
+    /** Whether this contribution requires unit strides. */
+    fun requiresUnitStride(implementation: EngineImplementation): Boolean = false
+
+    /** Smallest run the contribution can execute. The engine checks it before calling the provider. */
+    fun minimumLength(implementation: EngineImplementation): Int = 0
 
     /** Returns `sum(a[aOff + i] * b[bOff + i])` over [len] entries, or zero for an empty run. */
     fun dot(

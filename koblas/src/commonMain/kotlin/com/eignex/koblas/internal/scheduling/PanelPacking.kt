@@ -1,0 +1,55 @@
+@file:Suppress("LongParameterList") // a packing call carries its source window, its extents and its group
+
+package com.eignex.koblas.internal.scheduling
+
+/**
+ * Copies the `rows` by `depth` window of `op(A)` starting at ([rowStart], [depthStart]) into left groups.
+ *
+ * [lda] is the stored leading dimension of the source, before [transpose] is considered, so an untransposed
+ * operand's rows are adjacent and a transposed one's are [lda] apart. [sourceOffset] is where the operand's
+ * own logical origin sits in [source]. A group the window does not fill is padded with positive zero.
+ *
+ * The columns of `op(B)` are the rows of `op(B)ᵀ`, so the same packer groups a right operand with its
+ * transpose flag inverted and its row and depth roles exchanged.
+ */
+internal fun packLeftPanel(
+    source: DoubleArray,
+    sourceOffset: Int,
+    lda: Int,
+    transpose: Boolean,
+    rowStart: Int,
+    depthStart: Int,
+    rows: Int,
+    depth: Int,
+    destination: DoubleArray,
+    destinationOffset: Int,
+    group: Int,
+) {
+    if (rows <= 0 || depth <= 0) return
+    var target = destinationOffset
+    var row = 0
+    while (row < rows) {
+        val present = if (group < rows - row) group else rows - row
+        var step = 0
+        while (step < depth) {
+            var lane = 0
+            if (transpose) {
+                val base = sourceOffset + depthStart + step + (rowStart + row) * lda
+                while (lane < present) {
+                    destination[target + lane] = source[base + lane * lda]
+                    lane++
+                }
+            } else {
+                val base = sourceOffset + rowStart + row + (depthStart + step) * lda
+                while (lane < present) {
+                    destination[target + lane] = source[base + lane]
+                    lane++
+                }
+            }
+            if (present < group) destination.fill(0.0, target + present, target + group)
+            target += group
+            step++
+        }
+        row += group
+    }
+}

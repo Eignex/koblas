@@ -1,9 +1,11 @@
 package com.eignex.koblas.internal.engine
 
 import com.eignex.koblas.*
-import com.eignex.koblas.EngineImplementation.*
-import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.dense.RecordingBlas
+import com.eignex.koblas.internal.engine.EngineImplementation.*
+import com.eignex.koblas.internal.host.HostBlas
+import com.eignex.koblas.internal.kernels.KernelSet
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import kotlin.test.*
 
 class EngineTuningTest {
@@ -19,11 +21,11 @@ class EngineTuningTest {
 
                         val engine = standardEngine(runtime, host = platform, owned = null) { requested ->
                             opened += requested
-                            provider(requested, setOf(Gemm)).takeIf { requested == candidates[available] }
+                            host(requested, setOf(Gemm)).takeIf { requested == candidates[available] }
                         }
 
                         assertEquals(candidates.take(available + 1), opened)
-                        assertEquals(listOf(candidates[available]), engine.providers.mapNotNull { it.vendor })
+                        assertEquals(candidates[available], engine.vendor)
                         assertEquals(candidates[available], engine.wholeCallFor(Gemm, 256, 256, 256)?.vendor)
                     }
                 }
@@ -34,9 +36,9 @@ class EngineTuningTest {
     @Test
     fun `missing libraries retain owned kernels`() {
         val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64)
-        val vectors = provider(Vendor.OpenBlas, setOf(Dot))
+        val vectors = host(Vendor.OpenBlas, setOf(Dot))
         val opened = mutableListOf<Vendor>()
-        val owned = BuiltinEngine("owned", KernelSet(vectors = vectors))
+        val owned = KoblasEngine("owned", KernelSet(vectors = vectors))
 
         val engine = standardEngine(EngineRuntime.Jvm, host = platform, owned = owned) {
             opened += it
@@ -44,7 +46,7 @@ class EngineTuningTest {
         }
 
         assertEquals(listOf(Vendor.OpenBlas, Vendor.OneMkl, Vendor.Aocl), opened)
-        assertSame(vectors, (engine as BuiltinEngine).vectorProvider(Dot, 256, true))
+        assertSame(vectors, engine.vectorProviderFor(Dot, 256, true))
         assertNull(engine.host)
     }
 
@@ -54,7 +56,7 @@ class EngineTuningTest {
 
         val engine = standardEngine(EngineRuntime.Jvm, host = platform) { error("Unexpected host lookup") }
 
-        assertSame(ScalarEngine, engine)
+        assertSame(KoblasEngine.scalar, engine)
     }
 
     @Test
@@ -63,24 +65,24 @@ class EngineTuningTest {
             error("Unexpected host lookup")
         }
 
-        assertSame(ScalarEngine, engine)
+        assertSame(KoblasEngine.scalar, engine)
     }
 
     @Test
     fun `owned selection keeps measured cutoffs without opening a host library`() {
         val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64, cpuClass = CpuClass.Avx2)
-        val vectors = provider(Vendor.OpenBlas, setOf(Dot, Axpy))
-        val owned = BuiltinEngine("simd", KernelSet(vectors = vectors))
+        val vectors = host(Vendor.OpenBlas, setOf(Dot, Axpy))
+        val owned = KoblasEngine("simd", KernelSet(vectors = vectors))
 
         val engine = standardEngine(EngineRuntime.Jvm, vendorLookup = false, host = platform, owned = owned) {
             error("Unexpected host lookup")
-        } as BuiltinEngine
+        }
 
         assertEquals("owned", engine.name)
         assertNull(engine.host)
-        assertSame(vectors, engine.vectorProvider(Dot, 256, true))
-        assertSame(ScalarEngine, engine.vectorProvider(Dot, 8, true))
-        assertSame(ScalarEngine, engine.vectorProvider(Axpy, 256, true))
+        assertSame(vectors, engine.vectorProviderFor(Dot, 256, true))
+        assertSame(ScalarKernels, engine.vectorProviderFor(Dot, 8, true))
+        assertSame(ScalarKernels, engine.vectorProviderFor(Axpy, 256, true))
     }
 
     @Test
@@ -89,7 +91,7 @@ class EngineTuningTest {
         val opened = mutableListOf<Vendor>()
         val engine = standardEngine(EngineRuntime.Native, host = platform, owned = null) { requested ->
             opened += requested
-            provider(requested, setOf(Dot))
+            host(requested, setOf(Dot))
         }
 
         val product = engine.wholeCallFor(Gemm, 256, 256, 256)
@@ -98,7 +100,7 @@ class EngineTuningTest {
 
         assertEquals(listOf(Vendor.OneMkl), opened)
         assertNull(product)
-        assertEquals(ScalarEngine.name, shortDot)
+        assertEquals(ScalarKernels.name, shortDot)
         assertEquals(Vendor.OneMkl.vendorName, longDot)
     }
 
@@ -120,16 +122,16 @@ class EngineTuningTest {
     fun `jvm scalar absolute sum uses the host only inside the measured window`() {
         for (cpu in listOf(CpuClass.Avx2, CpuClass.Avx512)) {
             val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64, cpuClass = cpu)
-            val host = provider(Vendor.OpenBlas, setOf(Asum, Iamax))
+            val host = host(Vendor.OpenBlas, setOf(Asum, Iamax))
             val engine = standardEngine(EngineRuntime.Jvm, host = platform, owned = null) { requested ->
                 host.takeIf { requested == Vendor.OpenBlas }
-            } as BuiltinEngine
+            }
 
             for (length in listOf(4095, 4096, 65536, 65537)) {
-                val expected = if (length in 4096..65536) host else ScalarEngine
+                val expected = if (length in 4096..65536) host else ScalarKernels
 
-                assertSame(expected, engine.vectorProvider(Asum, length, true))
-                assertSame(ScalarEngine, engine.vectorProvider(Asum, length, false))
+                assertSame(expected, engine.vectorProviderFor(Asum, length, true))
+                assertSame(ScalarKernels, engine.vectorProviderFor(Asum, length, false))
             }
         }
     }
@@ -137,24 +139,24 @@ class EngineTuningTest {
     @Test
     fun `jvm index maximum keeps its scalar fallback without SIMD`() {
         val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64)
-        val host = provider(Vendor.OpenBlas, setOf(Iamax))
-        val engine = standardEngine(EngineRuntime.Jvm, host = platform, owned = null) { host } as BuiltinEngine
+        val host = host(Vendor.OpenBlas, setOf(Iamax))
+        val engine = standardEngine(EngineRuntime.Jvm, host = platform, owned = null) { host }
 
         for (length in listOf(4096, 8192, 32768, 65536)) {
-            assertSame(ScalarEngine, engine.vectorProvider(Iamax, length, true))
+            assertSame(ScalarKernels, engine.vectorProviderFor(Iamax, length, true))
         }
     }
 
     @Test
     fun `jvm SIMD reductions keep their owned provider`() {
         val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64)
-        val host = provider(Vendor.OpenBlas, setOf(Asum, Iamax))
-        val vectors = provider(Vendor.OpenBlas, setOf(Asum, Iamax))
-        val owned = BuiltinEngine("owned", KernelSet(vectors = vectors))
-        val engine = standardEngine(EngineRuntime.Jvm, host = platform, owned = owned) { host } as BuiltinEngine
+        val host = host(Vendor.OpenBlas, setOf(Asum, Iamax))
+        val vectors = host(Vendor.OpenBlas, setOf(Asum, Iamax))
+        val owned = KoblasEngine("owned", KernelSet(vectors = vectors))
+        val engine = standardEngine(EngineRuntime.Jvm, host = platform, owned = owned) { host }
 
         for (operation in listOf(Asum, Iamax)) {
-            assertSame(vectors, engine.vectorProvider(operation, 16384, true))
+            assertSame(vectors, engine.vectorProviderFor(operation, 16384, true))
         }
     }
 
@@ -162,7 +164,7 @@ class EngineTuningTest {
     fun `jvm scalar matrix vector calls retain the portable schedule`() {
         val platform = HostPlatform(OperatingSystem.Linux, Architecture.X86_64)
         val operations = setOf(Gemv, GemvTransposed, Symv, Ger, Syr, Syr2, Trmv, TrmvTransposed, Trsv, TrsvTransposed)
-        val host = provider(Vendor.OpenBlas, operations)
+        val host = host(Vendor.OpenBlas, operations)
         val engine = standardEngine(EngineRuntime.Jvm, host = platform, owned = null) { host }
 
         for (operation in operations) {
@@ -172,20 +174,18 @@ class EngineTuningTest {
 
     @Test
     fun `explicit host selection does not apply automatic length bounds`() {
-        val host = provider(Vendor.OpenBlas, setOf(Asum, Iamax))
-        val engine = BuiltinEngine("explicit", host = host)
+        val host = host(Vendor.OpenBlas, setOf(Asum, Iamax))
+        val engine = KoblasEngine("explicit", host = host)
 
         for (operation in listOf(Asum, Iamax)) {
             for (length in listOf(1, 1048576)) {
-                assertSame(host, engine.vectorProvider(operation, length, true))
+                assertSame(host, engine.vectorProviderFor(operation, length, true))
             }
         }
     }
 
-    private fun provider(vendor: Vendor, operations: Set<EngineImplementation>): VectorKernels =
-        object : VectorKernels {
+    private fun host(vendor: Vendor, operations: Set<EngineImplementation>): HostBlas =
+        object : RecordingBlas(operations, vendor) {
             override val name = vendor.vendorName
-            override val vendor = vendor
-            override val implementations = operations
         }
 }

@@ -4,7 +4,7 @@ import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.jvm25.simd.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import kotlin.random.Random
 import kotlin.test.assertEquals
 
@@ -52,7 +52,7 @@ internal object SimdRuntimePathCheck {
         check(panels.implementationFor(PanelWork.MultiDot, lanes, 4) == panels.name) {
             "a panel of one whole lane block did not reach the vector body at $lanes lanes"
         }
-        check(panels.implementationFor(PanelWork.RankUpdate, lanes - 1, 4) == ScalarEngine.name) {
+        check(panels.implementationFor(PanelWork.RankUpdate, lanes - 1, 4) == ScalarKernels.name) {
             "a rank update shorter than a lane block reached the vector body at $lanes lanes"
         }
         check(panels.implementationFor(PanelWork.MultiDot, lanes - 1, 4) == panels.name) {
@@ -106,9 +106,9 @@ internal object SimdRuntimePathCheck {
             for (rhsStride in intArrayOf(1, 2)) {
                 val orderStride = sides * rhsStride + 2
                 val bodies = when {
-                    rhsStride != 1 || sides < lanes -> listOf(ScalarEngine.name)
+                    rhsStride != 1 || sides < lanes -> listOf(ScalarKernels.name)
                     sides % lanes == 0 -> listOf(kernels.name)
-                    else -> listOf(kernels.name, ScalarEngine.name)
+                    else -> listOf(kernels.name, ScalarKernels.name)
                 }
                 assertEquals(
                     bodies,
@@ -128,7 +128,7 @@ internal object SimdRuntimePathCheck {
                             for (solve in booleanArrayOf(false, true)) {
                                 val expected = initial.copyOf()
                                 val actual = initial.copyOf()
-                                for ((backend, x) in listOf(ScalarEngine to expected, kernels to actual)) {
+                                for ((backend, x) in listOf(ScalarKernels to expected, kernels to actual)) {
                                     if (solve) {
                                         backend.diagonalSolve(
                                             triangle.values, n, start, order, transposed, lower, unitDiag,
@@ -180,14 +180,14 @@ internal object SimdRuntimePathCheck {
                             val paired = DoubleArray(2 * order) { if (it % 2 == 0) values[it / 2] else 0.0 }
                             val actual = values.copyOf()
                             if (solve) {
-                                ScalarEngine.diagonalSolve(
+                                ScalarKernels.diagonalSolve(
                                     triangle.values, n, start, order, transposed, lower, unitDiag, paired, 0, 2, 1, 2,
                                 )
                                 kernels.diagonalSolve(
                                     triangle.values, n, start, order, transposed, lower, unitDiag, actual, 0, 1, 1, 1,
                                 )
                             } else {
-                                ScalarEngine.diagonalMultiply(
+                                ScalarKernels.diagonalMultiply(
                                     triangle.values, n, start, order, transposed, lower, unitDiag, paired, 0, 2, 1, 2,
                                 )
                                 kernels.diagonalMultiply(

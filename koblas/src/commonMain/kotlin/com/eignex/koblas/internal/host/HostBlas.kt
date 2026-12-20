@@ -2,35 +2,38 @@
 
 package com.eignex.koblas.internal.host
 
-import com.eignex.koblas.*
-import com.eignex.koblas.EngineImplementation
+import com.eignex.koblas.Vendor
+import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.kernels.VectorKernels
-import com.eignex.koblas.internal.operations.*
-import com.eignex.koblas.internal.storage.dense.*
 
 /**
- * A host library's Level 2 and 3 routines, checked and staged as every implementation is before its CBLAS call.
+ * A host library's Level 1–3 routines, checked and staged before its CBLAS call.
  *
  * A binding supplies the calls themselves, which receive operands already validated and free of overlap with
  * their destination. A routine the library does not export fails before any operand is touched.
  */
 internal interface HostBlas : VectorKernels {
+    val vendor: Vendor
+    val libraryPath: String get() = ""
+    val version: String get() = ""
+    val threadEvidence: ThreadEvidence get() = ThreadEvidence.Unconfirmed
+    override val name: String get() = vendor.vendorName.lowercase()
+    override val id: String get() = vendor.vendorName.lowercase()
+
     fun cblasGemv(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        transposeA: Boolean,
+        rows: Int,
+        columns: Int,
+        lda: Int,
+        transpose: Boolean,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         beta: Double,
         y: DoubleArray,
         yOffset: Int,
-        ySize: Int,
         yStride: Int,
     )
 
@@ -38,18 +41,15 @@ internal interface HostBlas : VectorKernels {
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         beta: Double,
         y: DoubleArray,
         yOffset: Int,
-        ySize: Int,
         yStride: Int,
     )
 
@@ -57,49 +57,42 @@ internal interface HostBlas : VectorKernels {
         alpha: Double,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         y: DoubleArray,
         yOffset: Int,
-        ySize: Int,
         yStride: Int,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        rows: Int,
+        columns: Int,
+        lda: Int,
     )
 
     fun cblasSyr(
         alpha: Double,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
     )
 
     fun cblasSyr2(
         alpha: Double,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
         y: DoubleArray,
         yOffset: Int,
-        ySize: Int,
         yStride: Int,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
     )
 
     /** `cblas_dtrsv` or `cblas_dtrmv`, as [operation] names, which share one signature. */
@@ -107,14 +100,13 @@ internal interface HostBlas : VectorKernels {
         operation: EngineImplementation,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
-        transposeA: Boolean,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
+        unitDiag: Boolean,
+        transpose: Boolean,
         x: DoubleArray,
         xOffset: Int,
-        xSize: Int,
         xStride: Int,
     )
 
@@ -122,66 +114,55 @@ internal interface HostBlas : VectorKernels {
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         transposeA: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeB: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
+        m: Int,
+        n: Int,
+        k: Int,
+        ldc: Int,
     )
 
     fun cblasGemmt(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         transposeA: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeB: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-        structure: MatrixStructure,
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
     )
 
     fun cblasSymm(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        lda: Int,
+        lower: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
+        m: Int,
+        n: Int,
+        ldc: Int,
         rightSide: Boolean,
     )
 
@@ -189,39 +170,33 @@ internal interface HostBlas : VectorKernels {
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         transposeA: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-        structure: MatrixStructure,
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
     )
 
     fun cblasSyr2k(
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
+        lda: Int,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        ldb: Int,
         transposeA: Boolean,
         beta: Double,
         c: DoubleArray,
         cOffset: Int,
-        cRows: Int,
-        cColumns: Int,
-        cLeadingDimension: Int,
-        structure: MatrixStructure,
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
     )
 
     /** `cblas_dtrsm` or `cblas_dtrmm`, as [operation] names, which share one signature. */
@@ -230,16 +205,15 @@ internal interface HostBlas : VectorKernels {
         alpha: Double,
         a: DoubleArray,
         aOffset: Int,
-        aRows: Int,
-        aColumns: Int,
-        aLeadingDimension: Int,
-        structure: MatrixStructure,
+        lda: Int,
+        lower: Boolean,
+        unitDiag: Boolean,
         transposeA: Boolean,
         b: DoubleArray,
         bOffset: Int,
-        bRows: Int,
-        bColumns: Int,
-        bLeadingDimension: Int,
+        m: Int,
+        n: Int,
+        ldb: Int,
         rightSide: Boolean,
     )
 }

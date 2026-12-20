@@ -1,18 +1,18 @@
 package com.eignex.koblas.internal.jvm
 
-import com.eignex.koblas.*
-import com.eignex.koblas.internal.engine.*
-import com.eignex.koblas.internal.kernels.KernelProvider
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.KoblasEngine
+import com.eignex.koblas.Vendor
+import com.eignex.koblas.internal.engine.scalarEngine
+import com.eignex.koblas.internal.host.HostBlas
 
 /** Portable entry points replaced by the multi-release JAR on desktop JDK 25 or later. */
 internal object JvmBackend {
-    val simd: BuiltinEngine? get() = null
+    val simd: KoblasEngine? get() = null
 
-    val default: KernelProvider get() = ScalarEngine
+    val default: KoblasEngine get() = scalarEngine
 
-    val owned: KernelProvider get() = ScalarEngine
+    val owned: KoblasEngine get() = scalarEngine
 
     @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant") // Matches the desktop selection entry point.
-    fun open(vendor: Vendor): KernelProvider? = null
+    fun open(vendor: Vendor): HostBlas? = null
 }

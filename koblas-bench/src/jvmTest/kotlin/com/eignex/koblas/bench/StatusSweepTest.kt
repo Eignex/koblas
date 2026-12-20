@@ -2,7 +2,7 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.internal.kernels.PACKED_PRODUCT_MINIMUM_WORK
-import com.eignex.koblas.internal.scheduling.dense.*
+import com.eignex.koblas.internal.scheduling.*
 import com.eignex.lab.bench.BenchRequest
 import java.lang.reflect.Modifier
 import java.security.MessageDigest
@@ -19,7 +19,10 @@ class StatusSweepTest {
     @Test fun `core sweep retains routine families within a bounded inventory`() {
         val routines = KoblasEngine::class.java.declaredMethods
             .filter {
-                !Modifier.isStatic(it.modifiers) && !it.name.startsWith("get") && '$' !in it.name
+                Modifier.isPublic(it.modifiers) &&
+                    !Modifier.isStatic(it.modifiers) &&
+                    !it.name.startsWith("get") &&
+                    '$' !in it.name
             }.map { it.name }.toSet()
         val cases = workloads()
         val names = mapOf("scale" to "scal")

@@ -3,7 +3,6 @@
 package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
-import com.eignex.koblas.internal.engine.implementationFor
 import com.eignex.koblas.internal.kernels.*
 import kotlin.random.Random
 import kotlin.test.assertEquals
@@ -240,17 +239,6 @@ internal fun assertExecutionGroupIsUsable(kernels: PanelKernels) {
                 val group = kernels.executionGroup(work, 512, columns, contiguous)
                 assertTrue(group >= 1, "$work recommended $group columns at $columns")
                 assertTrue(columns == 0 || group <= columns, "$work recommended $group of $columns columns")
-            }
-            // A backend that recommends a copy must name a different body for the copied layout, or a route
-            // would report the body the copy was not made for. The converse is not required.
-            for (rows in intArrayOf(1, 2, 4, 8, 16, 512)) {
-                val prefers = kernels.prefersContiguous(work, rows, maxOf(columns, 1))
-                val differs = kernels.implementationFor(work, rows, maxOf(columns, 1), contiguous = true) !=
-                    kernels.implementationFor(work, rows, maxOf(columns, 1), contiguous = false)
-                assertTrue(
-                    !prefers || differs,
-                    "$work at $rows by $columns recommends a copy to the same body",
-                )
             }
         }
     }

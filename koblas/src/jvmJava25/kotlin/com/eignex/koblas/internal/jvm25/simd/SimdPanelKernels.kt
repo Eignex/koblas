@@ -2,21 +2,16 @@
 
 package com.eignex.koblas.internal.jvm25.simd
 
-import com.eignex.koblas.*
-import com.eignex.koblas.internal.engine.implementationFor
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 
 /**
- * Vector API panels with [ScalarEngine] fallbacks. Lanes run down rows independently of column grouping;
+ * Vector API panels with [ScalarKernels] fallbacks. Lanes run down rows independently of column grouping;
  * reductions may reorder additions. Short multi-dots and updates switch axes or use scalar bodies, while
  * resident updates retain destination vectors across columns. [implementationFor] reports the actual body.
- * [KoblasEngine] checks module availability before species initialization.
  */
 internal object SimdPanelKernels : PanelKernels {
     override val id: String = "jvm-simd"
-
-    override val implementations = setOf(EngineImplementation.Panels)
 
     private val SPECIES = SIMD_SPECIES
 
@@ -53,18 +48,11 @@ internal object SimdPanelKernels : PanelKernels {
         return if (columns <= 0) 1 else minOf(preferred, columns)
     }
 
-    /**
-     * Pack from two lane blocks of adjacent rows. At one block, copying the panel costs a data pass for
-     * one vector operation per column and did not pay for itself on the measured host.
-     */
-    override fun prefersContiguous(work: PanelWork, rows: Int, columns: Int): Boolean =
-        rows >= COPY_WORTH_BLOCKS * LANE && !vectorizes(rows, contiguous = false)
-
     override fun implementationFor(work: PanelWork, rows: Int, columns: Int, contiguous: Boolean): String =
         if (vectorizes(rows, contiguous) || (contiguous && reachesShortBody(work, rows))) {
             name
         } else {
-            ScalarEngine.implementationFor(work, rows, columns, contiguous)
+            ScalarKernels.implementationFor(work, rows, columns, contiguous)
         }
 
     override fun multiDot(
@@ -87,7 +75,9 @@ internal object SimdPanelKernels : PanelKernels {
             return
         }
         if (!vectorizes(rows, xStride == 1)) {
-            ScalarEngine.multiDot(alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns, beta, y, yOffset, yStride)
+            ScalarKernels.multiDot(
+                alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns, beta, y, yOffset, yStride,
+            )
             return
         }
         var c = 0
@@ -133,7 +123,7 @@ internal object SimdPanelKernels : PanelKernels {
             return
         }
         if (!vectorizes(rows, yStride == 1)) {
-            ScalarEngine.columnUpdate(alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns, y, yOffset, yStride)
+            ScalarKernels.columnUpdate(alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns, y, yOffset, yStride)
             return
         }
         var c = 0
@@ -203,7 +193,7 @@ internal object SimdPanelKernels : PanelKernels {
     ) {
         if (rows <= 0 || columns <= 0) return
         if (!vectorizes(rows, contiguous = xStride == 1 && yStride == 1 && coefficientStride == 1 && sumStride == 1)) {
-            ScalarEngine.coupledUpdateDot(
+            ScalarKernels.coupledUpdateDot(
                 alpha, a, aOffset, lda, x, xOffset, rows, columns, y, yOffset,
                 coefficients, coefficientOffset, sums, sumOffset, xStride, yStride, coefficientStride, sumStride,
             )
@@ -249,7 +239,7 @@ internal object SimdPanelKernels : PanelKernels {
     ) {
         if (rows <= 0 || columns <= 0) return
         if (!vectorizes(rows, xStride == 1)) {
-            ScalarEngine.rankUpdate(
+            ScalarKernels.rankUpdate(
                 alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns,
                 coefficients, coefficientOffset, coefficientStride,
             )
@@ -317,7 +307,7 @@ internal object SimdPanelKernels : PanelKernels {
     ) {
         if (rows <= 0 || columns <= 0) return
         if (!vectorizes(rows, xStride == 1 && yStride == 1)) {
-            ScalarEngine.rankTwoUpdate(
+            ScalarKernels.rankTwoUpdate(
                 alpha, a, aOffset, lda, x, xOffset, xStride, y, yOffset, yStride, rows, columns,
                 u, uOffset, uStride, v, vOffset, vStride,
             )
@@ -360,11 +350,6 @@ internal object SimdPanelKernels : PanelKernels {
 
     /** Lane blocks a panel needs before its vector body can run, which is one whole vector. */
     private const val MINIMUM_BLOCKS = 1
-
-    /**
-     * Packing threshold in lane blocks, above [MINIMUM_BLOCKS] because a copy must pay for its data pass.
-     */
-    private const val COPY_WORTH_BLOCKS = 2
 
     /** Columns one pass of a multi-dot reduces against the shared vector. */
     private const val MULTI_DOT_GROUP = 8

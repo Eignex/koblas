@@ -1,7 +1,7 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.EngineImplementation
-import com.eignex.koblas.EngineImplementation.*
+import com.eignex.koblas.internal.engine.EngineImplementation
+import com.eignex.koblas.internal.engine.EngineImplementation.*
 
 /** Case syntax and arithmetic identity share one specification; shapes remain routine-specific. */
 internal class OperationSpec(

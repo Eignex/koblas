@@ -28,26 +28,25 @@ class DenseMatrixOperationsTest {
     }
 
     @Test
-    fun `custom symmetric rank overrides receive original arrays and defaults`() {
+    fun `symmetric rank host calls receive original arrays and defaults`() {
         val parent = paddedRegion(7, 7)
         val panel = parent.view(3, 1, 4, 2)
         val trailing = parent.view(3, 3, 4, 4)
         var calls = 0
-        val engine: KoblasEngine = object : KoblasEngine {
-            override val name: String = "custom"
-            override fun syrk(
-                n: Int,
-                k: Int,
+        val host = object : RecordingBlas() {
+            override fun cblasSyrk(
                 alpha: Double,
                 a: DoubleArray,
-                transpose: Boolean,
-                beta: Double,
-                c: DoubleArray,
-                lower: Boolean,
                 aOffset: Int,
                 lda: Int,
+                transposeA: Boolean,
+                beta: Double,
+                c: DoubleArray,
                 cOffset: Int,
+                n: Int,
+                k: Int,
                 ldc: Int,
+                lower: Boolean,
             ) {
                 assertSame(panel.values, a)
                 assertSame(trailing.values, c)
@@ -59,11 +58,12 @@ class DenseMatrixOperationsTest {
                 assertEquals(2, k)
                 assertEquals(-1.0, alpha)
                 assertEquals(1.0, beta)
-                assertFalse(transpose)
+                assertFalse(transposeA)
                 assertTrue(lower)
                 calls++
             }
         }
+        val engine = engineWithHost(engineWithKernels(), host)
 
         engine.syrk(-1.0, panel, false, 1.0, trailing)
 

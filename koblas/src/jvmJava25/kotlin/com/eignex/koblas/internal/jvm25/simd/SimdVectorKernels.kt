@@ -1,11 +1,10 @@
 package com.eignex.koblas.internal.jvm25.simd
 
-import com.eignex.koblas.*
-import com.eignex.koblas.EngineImplementation.*
-import com.eignex.koblas.internal.engine.KernelSet
+import com.eignex.koblas.internal.engine.EngineImplementation
+import com.eignex.koblas.internal.engine.EngineImplementation.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.VectorKernels
-import com.eignex.koblas.internal.kernels.scalar.dense.*
+import com.eignex.koblas.internal.kernels.scalar.MIN_NORMAL
+import com.eignex.koblas.internal.kernels.scalar.rescaledEuclideanNorm
 import kotlin.math.sqrt
 
 /**

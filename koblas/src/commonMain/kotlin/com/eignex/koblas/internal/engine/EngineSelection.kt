@@ -1,8 +1,9 @@
 package com.eignex.koblas.internal.engine
 
-import com.eignex.koblas.*
-import com.eignex.koblas.internal.kernels.KernelProvider
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.KoblasEngine
+import com.eignex.koblas.Vendor
+import com.eignex.koblas.internal.host.HostBlas
+import com.eignex.koblas.internal.kernels.ScalarKernelSet
 
 /**
  * Explicit names select only the requested source, with portable coverage for missing vendor operations.
@@ -10,18 +11,18 @@ import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
  */
 internal fun engineFromSetting(
     setting: String?,
-    automatic: () -> KernelProvider = ::platformEngine,
-    owned: () -> KernelProvider = ::ownedEngine,
-    simd: () -> BuiltinEngine? = { simdEngine },
-    openVendor: (Vendor) -> KernelProvider? = ::vendorEngine,
-): KernelProvider {
+    automatic: () -> KoblasEngine = ::platformEngine,
+    owned: () -> KoblasEngine = ::ownedEngine,
+    simd: () -> KoblasEngine? = { simdEngine },
+    openHost: (Vendor) -> HostBlas? = ::openVendor,
+): KoblasEngine {
     val name = setting?.trim()?.lowercase() ?: "owned"
     return when (name) {
         "owned" -> owned()
 
         "auto" -> automatic()
 
-        "scalar" -> ScalarEngine
+        "scalar" -> scalarEngine
 
         "simd" -> checkNotNull(simd()) { "Koblas engine 'simd' is unavailable; enable the JVM Vector API module" }
 
@@ -31,7 +32,7 @@ internal fun engineFromSetting(
                     Vendor.entries.joinToString { it.vendorName.lowercase() }
             }
             checkNotNull(
-                configuredVendorEngine(vendor, openVendor),
+                configuredVendorEngine(vendor, openHost),
             ) { "Koblas engine '$name' is unavailable on this platform" }
         }
     }
@@ -40,8 +41,14 @@ internal fun engineFromSetting(
 /** Named selection keeps exactly one host, with portable coverage for operations it does not export. */
 internal fun configuredVendorEngine(
     vendor: Vendor,
-    openVendor: (Vendor) -> KernelProvider? = ::vendorEngine,
-): KernelProvider? = openVendor(vendor)?.let { BuiltinEngine(vendor.vendorName.lowercase(), host = it) }
+    openHost: (Vendor) -> HostBlas? = ::openVendor,
+): KoblasEngine? = openHost(vendor)?.let { KoblasEngine(vendor.vendorName.lowercase(), ScalarKernelSet, host = it) }
+
+/** Exact vendor engine without portable fallback for unexported routines. */
+internal fun exactVendorEngine(
+    vendor: Vendor,
+    openHost: (Vendor) -> HostBlas? = ::openVendor,
+): KoblasEngine? = openHost(vendor)?.let { KoblasEngine(it.name, roles = null, host = it, id = it.id) }
 
 /**
  * Owned kernels under the platform's measured cutoffs. With [vendorLookup], compatible libraries are tried in
@@ -51,15 +58,15 @@ internal fun standardEngine(
     runtime: EngineRuntime,
     vendorLookup: Boolean = true,
     host: HostPlatform = hostPlatform(),
-    owned: BuiltinEngine? = simdEngine,
-    openVendor: (Vendor) -> KernelProvider? = ::vendorEngine,
-): KernelProvider {
-    if (host.architecture == Architecture.Other) return ScalarEngine
-    val selected = if (vendorLookup) vendorOrder(runtime, host).firstNotNullOfOrNull(openVendor) else null
-    if (selected == null && owned == null) return ScalarEngine
-    return BuiltinEngine(
+    owned: KoblasEngine? = simdEngine,
+    openHost: (Vendor) -> HostBlas? = ::openVendor,
+): KoblasEngine {
+    if (host.architecture == Architecture.Other) return scalarEngine
+    val selected = if (vendorLookup) vendorOrder(runtime, host).firstNotNullOfOrNull(openHost) else null
+    if (selected == null && owned == null) return scalarEngine
+    return KoblasEngine(
         if (vendorLookup) "auto-${selected?.id ?: "owned"}" else "owned",
-        owned?.roles ?: KernelSet(),
+        owned?.roles ?: ScalarKernelSet,
         selected,
         EngineTuning(runtime, host, selected?.vendor, ownedSimd = owned != null),
     )
@@ -99,10 +106,11 @@ internal fun String.isWindowsAbsolutePath(): Boolean =
  */
 internal const val USER_HOME: String = "{home}"
 
-internal expect fun platformEngine(): KernelProvider
-internal expect fun ownedEngine(): KernelProvider
+internal expect fun platformEngine(): KoblasEngine
+internal expect fun ownedEngine(): KoblasEngine
 internal expect fun platformEngineSetting(): String?
-internal expect fun simdBackend(): BuiltinEngine?
-internal expect fun vendorEngine(vendor: Vendor): KernelProvider?
+internal expect fun simdBackend(): KoblasEngine?
+internal expect fun openVendor(vendor: Vendor): HostBlas?
 
-internal val simdEngine: BuiltinEngine? by lazy { simdBackend() }
+internal val scalarEngine: KoblasEngine = KoblasEngine("scalar", ScalarKernelSet, id = "portable")
+internal val simdEngine: KoblasEngine? by lazy { simdBackend() }

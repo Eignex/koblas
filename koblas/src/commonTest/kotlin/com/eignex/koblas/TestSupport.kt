@@ -1,6 +1,5 @@
 package com.eignex.koblas
 
-import com.eignex.koblas.internal.engine.panelProvider
 import com.eignex.koblas.internal.kernels.PanelWork
 import kotlin.math.abs
 import kotlin.random.Random

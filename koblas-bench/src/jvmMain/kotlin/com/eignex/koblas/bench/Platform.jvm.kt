@@ -1,9 +1,7 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.*
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.internal.engine.*
-import com.eignex.koblas.internal.kernels.kernels
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -34,16 +32,16 @@ internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
         }
         else -> automaticVendorFromMode(mode)?.let { vendor ->
             check(KoblasEngine.simd == null) { "$mode must launch without jdk.incubator.vector" }
-            val host = requireNotNull(KoblasEngine.exactVendor(vendor)) {
+            val host = requireNotNull(openVendor(vendor)) {
                 "Requested ${vendor.vendorName} is unavailable"
             }
             val selected =
                 standardEngine(EngineRuntime.Jvm,
                     vendorLookup = KoblasEngine::class.java.module.isNativeAccessEnabled, owned = null) { candidate ->
-                    host.kernels.takeIf { candidate == vendor }
+                    host.takeIf { candidate == vendor }
                 }
-            check(selected.providers.any { it.vendor == vendor }) { "Requested vendor is incompatible with this host" }
-            selected.asEngine()
+            check(selected.vendor == vendor) { "Requested vendor is incompatible with this host" }
+            selected
         } ?: error("unknown JVM mode $mode")
     }
     return engine to engineIdentity(mode, engine)

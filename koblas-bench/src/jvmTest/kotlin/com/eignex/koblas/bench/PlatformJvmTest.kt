@@ -44,7 +44,7 @@ class PlatformJvmTest {
         val (automatic, automaticIdentity) = resolveEngine("jvm-auto")
 
         assertTrue(ownedIdentity.startsWith("jvm-owned/owned/"), ownedIdentity)
-        assertTrue(owned.providers.none { it.vendor != null }, "the owned arm loaded a host library")
+        assertTrue(owned.vendor == null, "the owned arm loaded a host library")
         assertTrue(automaticIdentity.startsWith("jvm-auto/${automatic.name}/"), automaticIdentity)
         assertTrue(automatic.name.startsWith("auto-"), automatic.name)
     }
@@ -56,7 +56,7 @@ class PlatformJvmTest {
             assertFailsWith<IllegalStateException> { resolveEngine("jvm-auto-openblas-no-simd") }
         } else {
             val (engine, identity) = resolveEngine("jvm-auto-no-simd")
-            assertTrue(engine.providers.none { it.id == "jvm-simd" }, identity)
+            assertTrue(engine.roles?.vectors?.id != "jvm-simd", identity)
             assertTrue(identity.startsWith("jvm-auto-no-simd/"), identity)
         }
     }

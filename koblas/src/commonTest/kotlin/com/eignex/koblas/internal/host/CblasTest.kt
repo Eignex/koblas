@@ -3,7 +3,7 @@ package com.eignex.koblas.internal.host
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import com.eignex.koblas.internal.operations.*
 import kotlin.math.abs
 import kotlin.random.Random
@@ -29,7 +29,7 @@ class CblasTest {
         for (stride in STRIDES) {
             val values = doubleArrayOf(Double.NaN, -3.25, Double.NaN)
             val vector = DenseVector.wrap(values, 1, 1, stride)
-            val expected = scalar.kernels.vectorKernels.nrm2(values, 1, 1, stride)
+            val expected = scalar.vectors.nrm2(values, 1, 1, stride)
 
             val actual = vendor.nrm2(vector)
 
@@ -43,7 +43,7 @@ class CblasTest {
         for (stride in STRIDES) {
             val values = doubleArrayOf(Double.NaN, -3.25, Double.NaN)
             val vector = DenseVector.wrap(values, 1, 1, stride)
-            val expected = scalar.kernels.vectorKernels.asum(values, 1, 1, stride)
+            val expected = scalar.vectors.asum(values, 1, 1, stride)
 
             val actual = vendor.asum(vector)
 
@@ -58,9 +58,9 @@ class CblasTest {
             val values = doubleArrayOf(Double.NaN, -3.25, Double.NaN)
             val expected = values.copyOf()
             val vector = DenseVector.wrap(values, 1, 1, stride)
-            scalar.kernels.vectorKernels.scale(expected, 1, -0.75, 1, stride)
+            scalar.vectors.scale(expected, 1, -0.75, 1, stride)
 
-            vendor.kernels.vectorKernels.scale(vector.values, vector.offset, -0.75, vector.size, vector.stride)
+            vendor.vectors.scale(vector.values, vector.offset, -0.75, vector.size, vector.stride)
 
             assertScalAgreesWithReference(expected, values, "${vendor.vendor}, stride=$stride")
         }
@@ -70,7 +70,7 @@ class CblasTest {
     fun `dot agrees with the scalar oracle under independent strides`() {
         val vendor = vendor ?: return skipped()
         forEachStridePair { x, y ->
-            val expected = scalar.kernels.vectorKernels.dot(
+            val expected = scalar.vectors.dot(
                 x.values, x.offset, y.values, y.offset, x.size, x.stride, y.stride,
             )
 
@@ -84,7 +84,7 @@ class CblasTest {
     fun `norm agrees with the scalar oracle under positive and negative strides`() {
         val vendor = vendor ?: return skipped()
         forEachStride { x ->
-            val expected = scalar.kernels.vectorKernels.nrm2(x.values, x.offset, x.size, x.stride)
+            val expected = scalar.vectors.nrm2(x.values, x.offset, x.size, x.stride)
 
             val actual = vendor.nrm2(x)
 
@@ -96,7 +96,7 @@ class CblasTest {
     fun `absolute sum agrees with the scalar oracle under positive and negative strides`() {
         val vendor = vendor ?: return skipped()
         forEachStride { x ->
-            val expected = scalar.kernels.vectorKernels.asum(x.values, x.offset, x.size, x.stride)
+            val expected = scalar.vectors.asum(x.values, x.offset, x.size, x.stride)
 
             val actual = vendor.asum(x)
 
@@ -108,9 +108,9 @@ class CblasTest {
     fun `maximum index selects a largest magnitude under positive and negative strides`() {
         val vendor = vendor ?: return skipped()
         forEachStride { x ->
-            val expected = scalar.kernels.vectorKernels.iamax(x.values, x.offset, x.size, x.stride)
+            val expected = scalar.vectors.iamax(x.values, x.offset, x.size, x.stride)
 
-            val actual = vendor.kernels.vectorKernels.iamax(x.values, x.offset, x.size, x.stride)
+            val actual = vendor.vectors.iamax(x.values, x.offset, x.size, x.stride)
 
             assertIamaxHonoursItsContract(expected, actual, x, context(vendor, "iamax", x))
         }
@@ -129,12 +129,12 @@ class CblasTest {
                 forward.size,
                 -stride,
             )
-            val expected = scalar.kernels.vectorKernels.iamax(forward.values, forward.offset, forward.size, stride)
+            val expected = scalar.vectors.iamax(forward.values, forward.offset, forward.size, stride)
 
-            val actualForward = vendor.kernels.vectorKernels.iamax(
+            val actualForward = vendor.vectors.iamax(
                 forward.values, forward.offset, forward.size, forward.stride,
             )
-            val actualBackward = vendor.kernels.vectorKernels.iamax(
+            val actualBackward = vendor.vectors.iamax(
                 backward.values, backward.offset, backward.size, backward.stride,
             )
 
@@ -149,9 +149,9 @@ class CblasTest {
         val vendor = vendor ?: return skipped()
         forEachStride { x ->
             val expected = x.values.copyOf()
-            scalar.kernels.vectorKernels.scale(expected, x.offset, -0.75, x.size, x.stride)
+            scalar.vectors.scale(expected, x.offset, -0.75, x.size, x.stride)
 
-            vendor.kernels.vectorKernels.scale(x.values, x.offset, -0.75, x.size, x.stride)
+            vendor.vectors.scale(x.values, x.offset, -0.75, x.size, x.stride)
 
             assertAgreesWithReference(expected, x.values, context(vendor, "scal", x))
         }
@@ -163,7 +163,7 @@ class CblasTest {
         forEachStridePair { x, y ->
             val originalX = x.values.copyOf()
             val expectedY = y.values.copyOf()
-            scalar.kernels.vectorKernels.axpy(expectedY, y.offset, 0.5, x.values, x.offset, x.size, y.stride, x.stride)
+            scalar.vectors.axpy(expectedY, y.offset, 0.5, x.values, x.offset, x.size, y.stride, x.stride)
 
             vendor.axpy(0.5, x, y)
 
@@ -193,9 +193,9 @@ class CblasTest {
         forEachStridePair { x, y ->
             val expectedX = x.values.copyOf()
             val expectedY = y.values.copyOf()
-            scalar.kernels.vectorKernels.swap(expectedX, x.offset, expectedY, y.offset, x.size, x.stride, y.stride)
+            scalar.vectors.swap(expectedX, x.offset, expectedY, y.offset, x.size, x.stride, y.stride)
 
-            vendor.kernels.vectorKernels.swap(x.values, x.offset, y.values, y.offset, x.size, x.stride, y.stride)
+            vendor.vectors.swap(x.values, x.offset, y.values, y.offset, x.size, x.stride, y.stride)
 
             assertAgreesWithReference(expectedX, x.values, context(vendor, "swap first", x, y))
             assertAgreesWithReference(expectedY, y.values, context(vendor, "swap second", x, y))
@@ -210,13 +210,13 @@ class CblasTest {
             val expectedY = y.values.copyOf()
             val packedX = x.toDoubleArray()
             val packedY = y.toDoubleArray()
-            scalar.kernels.vectorKernels.rot(packedX, 0, packedY, 0, x.size, 0.6, 0.8)
+            scalar.vectors.rot(packedX, 0, packedY, 0, x.size, 0.6, 0.8)
             for (i in 0 until x.size) {
                 expectedX[x.offset + i * x.stride] = packedX[i]
                 expectedY[y.offset + i * y.stride] = packedY[i]
             }
 
-            vendor.kernels.vectorKernels.rot(
+            vendor.vectors.rot(
                 x.values, x.offset, y.values, y.offset, x.size, 0.6, 0.8, x.stride, y.stride,
             )
 
@@ -448,7 +448,9 @@ class CblasTest {
             println("SKIPPED: no CBLAS library installed; $what was not verified on this host")
             return
         }
-        for (host in hosts) block(engineWithHost(engineWithKernels(ScalarEngine, ScalarEngine), host))
+        for (host in hosts) {
+            block(engineWithHost(engineWithKernels(ScalarKernels, ScalarKernels), requireNotNull(host.host)))
+        }
     }
 
     private fun forEachStride(body: (DenseVector) -> Unit) {

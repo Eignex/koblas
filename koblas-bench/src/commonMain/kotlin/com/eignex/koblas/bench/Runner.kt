@@ -2,6 +2,8 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.*
+import com.eignex.koblas.internal.host.ThreadEvidence
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 import kotlin.math.max
 import kotlin.time.TimeSource
 
@@ -250,11 +252,22 @@ private val ThreadEvidence.label: String
 
 /** The same engine and host evidence on either runtime. */
 internal fun engineIdentity(mode: String, engine: KoblasEngine): String {
-    val host = engine.providers.filter { it.vendor != null }.joinToString("") {
-        "/${it.vendor!!.vendorName}/${it.libraryPath}/${it.version}/threads=${it.threadEvidence.label}"
+    val host = engine.host?.let {
+        "/${it.vendor.vendorName}/${it.libraryPath}/${it.version}/threads=${it.threadEvidence.label}"
+    } ?: ""
+    val byId = linkedMapOf<String, MutableSet<EngineImplementation>>()
+    fun add(id: String, operations: Iterable<EngineImplementation>) {
+        byId.getOrPut(id) { linkedSetOf() }.addAll(operations)
     }
-    val owned = engine.providers.groupBy { it.id }.entries.joinToString("") { (id, providers) ->
-        val operations = providers.flatMapTo(mutableSetOf()) { it.implementations }
+    engine.host?.let { add(it.id, it.implementations) }
+    engine.roles?.let { roles ->
+        add(roles.vectors.id, roles.vectors.implementations)
+        add(roles.panels.id, listOf(EngineImplementation.Panels))
+        add(roles.products.id, listOf(EngineImplementation.Products))
+        add(roles.triangular.id, listOf(EngineImplementation.Triangular))
+        add(ScalarKernels.id, ScalarKernels.implementations)
+    }
+    val owned = byId.entries.joinToString("") { (id, operations) ->
         "/caps[$id:${operations.joinToString(",") { it.name }}]"
     }
     return "$mode/${engine.name}$host$owned"

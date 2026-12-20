@@ -4,7 +4,6 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.*
-import com.eignex.koblas.internal.engine.providerFor
 import kotlinx.cinterop.memScoped
 import platform.posix.EOF
 import platform.posix.fclose

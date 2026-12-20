@@ -2,7 +2,6 @@
 
 package com.eignex.koblas.dense
 
-import com.eignex.koblas.EngineImplementation
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.koblas
 
@@ -19,8 +18,6 @@ internal class DiagonalCall(
 
 /** A substitution backend that records every diagonal block it is handed and delegates the arithmetic. */
 internal class RecordingTriangles(private val delegate: TriangularKernels) : TriangularKernels {
-    override val implementations = setOf(EngineImplementation.Triangular)
-
     override fun rightHandSideGroup(order: Int, sides: Int): Int = delegate.rightHandSideGroup(order, sides)
 
     override fun gathersRightHandSides(rhsStride: Int, order: Int, sides: Int): Boolean =

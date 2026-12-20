@@ -1,30 +1,18 @@
 package com.eignex.koblas
 
-import com.eignex.koblas.internal.engine.*
+import com.eignex.koblas.internal.host.HostBlas
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.kernels.scalar.ScalarEngine
+import com.eignex.koblas.internal.kernels.scalar.ScalarKernels
 
 internal fun engineWithKernels(
-    vectors: VectorKernels = ScalarEngine,
-    panels: PanelKernels = ScalarEngine,
-    products: PackedProductKernels = ScalarEngine,
-    triangles: TriangularKernels = ScalarEngine,
-): KoblasEngine = BuiltinEngine(
-    "test",
-    KernelSet(
-        (vectors as? BuiltinEngine)?.roles?.vectors ?: vectors,
-        panels,
-        products,
-        triangles,
-    ),
-).asEngine()
+    vectors: VectorKernels = ScalarKernels,
+    panels: PanelKernels = ScalarKernels,
+    products: PackedProductKernels = ScalarKernels,
+    triangles: TriangularKernels = ScalarKernels,
+): KoblasEngine = KoblasEngine("test", KernelSet(vectors, panels, products, triangles))
 
-internal fun engineWithHost(portable: KoblasEngine, host: KernelProvider, eligible: Boolean = true): KoblasEngine =
-    BuiltinEngine(
-        "host-test",
-        (portable.kernels as? BuiltinEngine)?.roles ?: KernelSet(),
-        host.takeIf { eligible },
-    ).asEngine()
+internal fun engineWithHost(portable: KoblasEngine, host: HostBlas, eligible: Boolean = true): KoblasEngine =
+    KoblasEngine("host-test", portable.roles ?: ScalarKernelSet, host.takeIf { eligible })
 
-internal fun engineWithHost(portable: KoblasEngine, host: KoblasEngine, eligible: Boolean = true): KoblasEngine =
-    engineWithHost(portable, host.kernels, eligible)
+internal fun exactHostEngine(host: HostBlas): KoblasEngine =
+    KoblasEngine(host.name, roles = null, host = host, id = host.id)

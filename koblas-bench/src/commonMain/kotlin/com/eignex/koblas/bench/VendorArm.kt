@@ -1,7 +1,7 @@
 package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
-import com.eignex.koblas.internal.kernels.*
+import com.eignex.koblas.internal.engine.EngineImplementation
 
 /**
  * The work for one benchmark case on one arm, or the reason there is none to time.

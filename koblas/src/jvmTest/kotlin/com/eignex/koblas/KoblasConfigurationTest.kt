@@ -1,35 +1,26 @@
 package com.eignex.koblas
 
 import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Proxy
 import java.net.URLClassLoader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class KoblasConfigurationTest {
     @Test
-    fun `programmatic override replaces the default engine`() = isolated("scalar") { loader ->
+    fun `programmatic override replaces the default engine`() = isolated("owned") { loader ->
         val facade = loader.loadClass("com.eignex.koblas.Koblas")
-        val calls = mutableListOf<String>()
         val scalar = KoblasEngine.scalar
-        val supplied = Proxy.newProxyInstance(loader, arrayOf(KoblasEngine::class.java)) { _, method, args ->
-            calls += method.name
-            method.invoke(scalar, *args.orEmpty())
-        } as KoblasEngine
-        assertFalse(supplied is com.eignex.koblas.internal.kernels.KernelProvider)
-        facade.getMethod("setDefault", KoblasEngine::class.java).invoke(null, supplied)
+        facade.getMethod("setDefault", KoblasEngine::class.java).invoke(null, scalar)
 
         val current = defaultEngine(loader)
-        assertSame(supplied, current)
+        assertSame(scalar, current)
         val v = doubleArrayOf(1.0, -2.0, 3.0)
         assertEquals(2.0, current.sum(3, v))
         assertEquals(14.0, current.dot(3, v, v))
-        assertEquals(listOf("sum", "dot"), calls)
     }
 
     @Test
@@ -94,7 +85,7 @@ class KoblasConfigurationTest {
 
     private fun assertEquivalent(selected: KoblasEngine, configured: KoblasEngine) {
         assertEquals(selected.name, configured.name)
-        assertEquals(selected.providers.map { it.id }, configured.providers.map { it.id })
+        assertEquals(selected.vendor, configured.vendor)
         val vector = doubleArrayOf(1.0, -2.0, 3.0)
         assertEquals(KoblasEngine.scalar.sum(3, vector), selected.sum(3, vector))
         assertEquals(selected.sum(3, vector), configured.sum(3, vector))

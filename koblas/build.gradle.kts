@@ -277,10 +277,9 @@ tasks.named("check") {
     dependsOn(profiles.filter { it.standardCheck && (!noSimd || !it.requiresSimd) }.map { tasks.named(it.name) })
 }
 
-// Kotlin emits a `$DefaultImpls` holder for every interface with a body, and a bridge for every method with
-// a default argument. Neither is reachable from Kotlin call sites, so both count as permanently uncovered and
-// make the report read as though tested code were not: `Blas.syr` shows its real body at 98% next to a bridge
-// at 0%. Dropping the holders leaves the report describing code a test can actually reach.
+// Kotlin emits a `$DefaultImpls` holder for every interface with a default method body. Those synthetic
+// holders are unreachable from Kotlin call sites and would otherwise show up as uncovered in coverage
+// reports, so exclude them to report only reachable code.
 kover {
     currentProject {
         sources {
