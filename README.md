@@ -15,7 +15,7 @@
 [![codecov](https://codecov.io/gh/eignex/koblas/branch/main/graph/badge.svg)](https://codecov.io/gh/eignex/koblas)
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
-Koblas implements [dense double-precision BLAS Levels 1–3](koblas/module.md) for Kotlin Multiplatform
+Koblas implements dense double-precision BLAS Levels 1–3 for Kotlin Multiplatform
 directly on `DoubleArray` windows. Every routine works without a native library.
 Matrix containers, factorizations and solvers belong to consumers.
 

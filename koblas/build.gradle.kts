@@ -63,7 +63,6 @@ kotlin {
     }
 }
 
-// Module and package overviews share one Dokka include.
 dokka {
     dokkaSourceSets.configureEach {
         sourceLink {
@@ -73,9 +72,6 @@ dokka {
             remoteUrl("https://github.com/Eignex/${rootProject.name}/blob/main/$prefix")
             remoteLineSuffix.set("#L")
         }
-    }
-    dokkaSourceSets.named("commonMain") {
-        includes.from("module.md")
     }
 }
 
