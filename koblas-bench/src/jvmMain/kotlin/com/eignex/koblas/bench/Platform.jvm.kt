@@ -14,24 +14,25 @@ internal actual fun writeTextFile(path: String, text: String) {
 }
 
 internal actual fun resolveEngine(mode: String): Pair<KoblasEngine, String> {
+    val vectorModule = ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent
     val engine = when (mode) {
         "jvm-scalar" -> KoblasEngine.scalar
         "jvm-simd" -> requireNotNull(KoblasEngine.simd) {
-            "requested jvm-simd engine is unavailable; launch with jdk.incubator.vector"
+            "requested jvm-simd engine is unavailable; launch with jdk.incubator.vector and C2 compilation"
         }
         // Selections rather than exact arms: their kernels follow this platform's measured cutoffs, and the
         // engine name in each row says which provider ran. Each arm names its selection, so it keeps measuring
         // the same policy when the shared default changes.
         "jvm-owned", "jvm-auto" -> {
-            checkNotNull(KoblasEngine.simd) { "$mode must launch with jdk.incubator.vector" }
+            check(vectorModule) { "$mode must launch with jdk.incubator.vector" }
             KoblasEngine.select(mode.removePrefix("jvm-"))
         }
         "jvm-auto-no-simd" -> {
-            check(KoblasEngine.simd == null) { "$mode must launch without jdk.incubator.vector" }
+            check(!vectorModule) { "$mode must launch without jdk.incubator.vector" }
             KoblasEngine.select("auto")
         }
         else -> automaticVendorFromMode(mode)?.let { vendor ->
-            check(KoblasEngine.simd == null) { "$mode must launch without jdk.incubator.vector" }
+            check(!vectorModule) { "$mode must launch without jdk.incubator.vector" }
             val host = requireNotNull(openVendor(vendor)) {
                 "Requested ${vendor.vendorName} is unavailable"
             }

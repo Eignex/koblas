@@ -26,7 +26,7 @@ environment (JVM property takes precedence). Java applications can call `Koblas.
 | `owned` | Owned SIMD and scalar kernels under platform tuning, with no host library lookup. Default. |
 | `auto` | Platform tuning with the first available compatible vendor above internal cutoffs. |
 | `scalar` | Portable Kotlin, without SIMD or host library lookup. |
-| `simd` | Owned JVM Vector API kernels with portable fallbacks (JDK 25+ with Vector API module). |
+| `simd` | Owned JVM Vector API kernels with portable fallbacks (JDK 25+ with Vector API module and C2 compilation). |
 | `accelerate`, `onemkl`, `openblas`, `aocl`, `armpl` | The named vendor for every exported operation, with portable fallback for missing exports. |
 
 Names ignore case and surrounding whitespace; unknown or unavailable selections fail when resolved. The initial
@@ -43,8 +43,10 @@ On desktop JDK 25+, enable SIMD and optional native calls with:
 --enable-native-access=ALL-UNNAMED
 ```
 
-On the module path, use `--enable-native-access=com.eignex.koblas`. The default `owned` engine needs only the
-Vector API module; native access is needed for `auto` and named vendors.
+On the module path, use `--enable-native-access=com.eignex.koblas`. The default `owned` engine needs the
+Vector API module and C2 compilation for SIMD; native access is needed for `auto` and named vendors.
+If HotSpot runs without C2 (for example with `-Xint` or `-XX:TieredStopAtLevel=1`), owned kernels are scalar
+and explicit SIMD selection is unavailable.
 
 Host libraries must be compatible LP64 builds (32-bit BLAS indices) discoverable by the system loader. Windows
 DLLs and their dependencies need an absolute directory on `PATH`; Linux oneMKL is also searched under

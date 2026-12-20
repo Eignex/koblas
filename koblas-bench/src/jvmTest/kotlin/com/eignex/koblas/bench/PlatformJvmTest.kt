@@ -35,7 +35,7 @@ class PlatformJvmTest {
      */
     @Test
     fun `owned and automatic modes resolve their named selections`() {
-        if (KoblasEngine.simd == null) {
+        if (ModuleLayer.boot().findModule("jdk.incubator.vector").isEmpty) {
             for (mode in listOf("jvm-owned", "jvm-auto")) assertFailsWith<IllegalStateException> { resolveEngine(mode) }
             return
         }
@@ -43,15 +43,18 @@ class PlatformJvmTest {
         val (owned, ownedIdentity) = resolveEngine("jvm-owned")
         val (automatic, automaticIdentity) = resolveEngine("jvm-auto")
 
-        assertTrue(ownedIdentity.startsWith("jvm-owned/owned/"), ownedIdentity)
+        val simd = KoblasEngine.simd
+        val expectedOwned = if (simd == null) "scalar" else "owned"
+        assertTrue(ownedIdentity.startsWith("jvm-owned/$expectedOwned/"), ownedIdentity)
         assertTrue(owned.vendor == null, "the owned arm loaded a host library")
+        if (simd == null) assertTrue(owned === KoblasEngine.scalar)
         assertTrue(automaticIdentity.startsWith("jvm-auto/${automatic.name}/"), automaticIdentity)
-        assertTrue(automatic.name.startsWith("auto-"), automatic.name)
+        assertTrue(automatic.name.startsWith("auto-") || simd == null && automatic === KoblasEngine.scalar, automatic.name)
     }
 
     @Test
     fun `automatic selection without SIMD requires the module to be absent`() {
-        if (KoblasEngine.simd != null) {
+        if (ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent) {
             assertFailsWith<IllegalStateException> { resolveEngine("jvm-auto-no-simd") }
             assertFailsWith<IllegalStateException> { resolveEngine("jvm-auto-openblas-no-simd") }
         } else {
