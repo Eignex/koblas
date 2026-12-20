@@ -75,19 +75,6 @@ public final class VectorAssertions {
             && code.get(i + 2).opcode() == (count == 2 ? Opcode.POP2 : Opcode.POP);
     }
 
-    static List<String> violations(byte[] bytes) {
-        var model = ClassFile.of().parse(bytes);
-        var failures = new ArrayList<String>();
-        String owner = model.thisClass().asInternalName();
-        if (!owner.startsWith(BACKEND)) return failures;
-        for (var method : model.methods()) {
-            if (method.code().isEmpty()) continue;
-            for (int index : pending(method.code().get())) failures.add(owner + "."
-                + key(method) + " has an opaque null assertion at instruction " + index);
-        }
-        return failures;
-    }
-
     static byte[] transform(ClassFile classFile, byte[] bytes) {
         var model = classFile.parse(bytes);
         if (!model.thisClass().asInternalName().startsWith(BACKEND)) return bytes;

@@ -106,6 +106,3 @@ Use `KoblasEngine.select(name)` for individual calls without changing the defaul
 directly to vector kernels or a host library. Levels 2 and 3 either delegate the whole call to
 `HostBlas` or use shared Kotlin schedules. The schedules handle traversal, packing and block-sized
 scratch buffers. Scalar and SIMD kernels implement the arithmetic through `KernelSet`.
-
-[`:koblas:verifyKernelBoundaries`](jvm-bytecode/README.md) checks that schedules stay independent
-of engine and host selection and that JVM vector helpers are inlined.

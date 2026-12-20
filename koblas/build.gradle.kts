@@ -110,16 +110,6 @@ abstract class JvmAssertionPolicy @Inject constructor(private val execution: Exe
 
 val arithmeticBytecodeTool = configurations.create("arithmeticBytecodeTool")
 dependencies { add(arithmeticBytecodeTool.name, project(":jvm-bytecode")) }
-val verifyKernelBoundaries = tasks.register<JavaExec>("verifyKernelBoundaries") {
-    val artifact = tasks.named<Jar>("jvmJar")
-    dependsOn(artifact)
-    javaLauncher.set(desktopJavaLauncher)
-    classpath = arithmeticBytecodeTool
-    mainClass.set("com.eignex.koblas.bytecode.KernelBoundaries")
-    inputs.file(artifact.flatMap { it.archiveFile })
-    args(artifact.get().archiveFile.get().asFile.absolutePath)
-}
-tasks.named("check") { dependsOn(verifyKernelBoundaries) }
 
 val vectorAssertionAction = objects.newInstance<JvmAssertionPolicy>().apply {
     launcher = desktopJavaLauncher

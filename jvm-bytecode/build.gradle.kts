@@ -10,9 +10,4 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }
 
-tasks.test {
-    useJUnitPlatform()
-    jvmArgs("--add-modules=jdk.incubator.vector")
-}
-
-tasks.compileTestJava { options.compilerArgs.add("--add-modules=jdk.incubator.vector") }
+tasks.test { useJUnitPlatform() }
