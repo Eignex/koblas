@@ -16,12 +16,12 @@
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
 Koblas implements dense double-precision BLAS Levels 1–3 for Kotlin Multiplatform
-directly on `DoubleArray` windows. Every routine works without a native library.
+directly on DoubleArray windows. Every routine works without a native library.
 Matrix containers, factorizations and solvers belong to consumers.
 
 ## Setup
 
-Add the dependency to your JVM or `commonMain` source set:
+Add the dependency to your JVM or commonMain source set.
 
 ```kotlin
 implementation("com.eignex:koblas:<version>")
@@ -32,9 +32,9 @@ See [engine selection](#engine-selection) to enable JVM SIMD or a host BLAS libr
 
 ## Usage
 
-Matrices are column-major: `A(i, j)` sits at `offset + i + j * lda`. Vectors address entry `i` at
-`offset + i * stride` with positive or negative strides. Every routine accepts optional offsets, strides and
-leading dimensions so submatrices and strided slices work without copying:
+Matrices use column-major storage. A(i, j) sits at `offset + i + j * lda`.
+Vector entry i sits at `offset + i * stride`. Strides can be positive or negative.
+Offsets, strides and leading dimensions let you work on slices without copying.
 
 ```kotlin
 import com.eignex.koblas.koblas
@@ -60,16 +60,18 @@ koblas.gemm(
 )
 ```
 
-With `beta == 0.0`, routines overwrite the destination window without reading its prior contents; transpose flags
-operate without copying. Every call validates window bounds before writing (throwing `DimensionMismatch` when
-out of range) and stages overlapping inputs and destinations when needed. Concurrent calls need separate mutable
-destinations. Operations follow standard BLAS numerical contracts without promising bit-for-bit agreement across
-engines or scanning for singularity.
+When beta is zero, routines overwrite the destination without reading its previous values.
+Transpose flags work without copying. Invalid windows throw DimensionMismatch before any writes.
+
+Koblas handles overlapping inputs and outputs for copies, AXPY and matrix operations.
+For rotations and swaps, copy partially overlapping inputs first. Concurrent calls need separate destinations.
+
+Koblas follows BLAS conventions. Results can vary across engines, and routines do not check for singularity.
 
 ## Java
 
-From Java, call `Koblas.getDefault()` (or an explicit engine such as `KoblasEngine.getScalar()`) and pass all
-parameters including offsets, strides and leading dimensions:
+Use Koblas.getDefault() or an explicit engine such as KoblasEngine.getScalar().
+Java callers must pass all parameters, including offsets, strides and leading dimensions.
 
 ```java
 import com.eignex.koblas.Koblas;
@@ -82,27 +84,20 @@ Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y, false, 0, 2, 0, 1, 0, 1);
 
 ## Engine selection
 
-The default engine (`owned`) chooses between portable Kotlin and SIMD without loading a native library.
-On desktop JDK 25+ with C2, enable SIMD with `--add-modules=jdk.incubator.vector`.
-
+The default engine (owned) uses portable Kotlin or SIMD without loading a native library.
 Android (Java 17 bytecode) and iOS use portable Kotlin with no native setup.
 
-To switch engines, set `KOBLAS_ENGINE` or pass `-Dkoblas.engine=<name>` on the JVM.
-The JVM property takes precedence. Choose `scalar` for portable Kotlin or `simd` to require SIMD support.
+On desktop JDK 25+ with C2, enable SIMD with `--add-modules=jdk.incubator.vector`.
 
-Use `auto` to let Koblas pick an installed BLAS library for large workloads.
-You can also name a library directly (accelerate, onemkl, openblas, aocl or armpl).
+Set KOBLAS_ENGINE to scalar, simd, auto or a vendor name (accelerate, onemkl, openblas, aocl or armpl).
+The JVM flag `-Dkoblas.engine=<name>` takes precedence. For individual calls, use KoblasEngine.select(name).
 
-Native libraries must use LP64 (32-bit BLAS indices) and be on the system library path.
-On JDK 25+, enable native access with
+Auto uses an installed LP64 BLAS library for large workloads when available.
+For native calls on JDK 25+, pass
 `--enable-native-access=ALL-UNNAMED` on the classpath or `--enable-native-access=com.eignex.koblas` on the module path.
-
-To set the default in Kotlin, assign `koblas = KoblasEngine.scalar` before any calls or concurrent work.
-Use `KoblasEngine.select(name)` for individual calls without changing the default.
 
 ## Architecture
 
-`KoblasEngine` validates windows and stages overlapping inputs before dispatch. Level 1 calls go
-directly to vector kernels or a host library. Levels 2 and 3 either delegate the whole call to
-`HostBlas` or use shared Kotlin schedules. The schedules handle traversal, packing and block-sized
-scratch buffers. Scalar and SIMD kernels implement the arithmetic through `KernelSet`.
+Koblas validates array windows before dispatching each call. A native library can handle the whole
+operation. Otherwise, Level 1 uses vector kernels and Levels 2 and 3 share Kotlin code for traversing
+and packing matrix blocks. Scalar and SIMD kernels perform the arithmetic.
