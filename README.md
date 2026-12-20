@@ -15,9 +15,9 @@
 [![codecov](https://codecov.io/gh/eignex/koblas/branch/main/graph/badge.svg)](https://codecov.io/gh/eignex/koblas)
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
-Dense double-precision BLAS Levels 1–3 for Kotlin Multiplatform, operating directly on `DoubleArray` windows.
-Every routine works without a native library; JVM SIMD and optional host libraries are configured through
-[KoblasEngine](BACKENDS.md). Matrix containers, factorizations and solvers belong to consumers.
+Koblas implements [dense double-precision BLAS Levels 1–3](koblas/module.md) for Kotlin Multiplatform
+directly on `DoubleArray` windows. Every routine works without a native library.
+Matrix containers, factorizations and solvers belong to consumers.
 
 ## Setup
 
@@ -28,7 +28,7 @@ implementation("com.eignex:koblas:<version>")
 ```
 
 Supported: JDK 17+, Android API 24+, Linux x64/arm64, Windows x64, macOS arm64, and iOS arm64 devices and simulators.
-On desktop JDK 25+ with C2 compilation, enable SIMD with `--add-modules=jdk.incubator.vector`.
+See [engine selection](#engine-selection) to enable JVM SIMD or a host BLAS library.
 
 ## Usage
 
@@ -84,16 +84,41 @@ Android uses the same dependency with Java 17 bytecode support and minimum API l
 implementation with no NDK setup. iOS uses the `commonMain` dependency with `iosArm64()` and `iosSimulatorArm64()`
 targets and needs no external numerical library.
 
+## Engine selection
+
+The shared `koblas` engine defaults to `owned`. Set `KOBLAS_ENGINE` or use the JVM property
+`-Dkoblas.engine=<name>`, which takes precedence.
+
+| Name | Behavior |
+| --- | --- |
+| `owned` | Chooses between scalar and SIMD kernels by workload size without looking up host libraries. |
+| `scalar` | Uses portable Kotlin for every call. |
+| `simd` | Requires JVM SIMD support. Falls back to scalar kernels for unsupported operations. |
+| `auto` | Uses the first compatible host library above measured size thresholds and `owned` otherwise. |
+| `accelerate`, `onemkl`, `openblas`, `aocl`, `armpl` | Uses the named library for every routine it exports and portable Kotlin for the rest. |
+
+For SIMD, use desktop JDK 25+ with C2 compilation and `--add-modules=jdk.incubator.vector`.
+For host acceleration, install an LP64 library (32-bit BLAS indices) on the system library path.
+On JDK 25+, also pass `--enable-native-access=ALL-UNNAMED` on the classpath or
+`--enable-native-access=com.eignex.koblas` on the module path.
+
+Unknown or unavailable settings fail during initialization, before any assignment. To set the default in
+code, assign `koblas = KoblasEngine.scalar` before library calls or concurrent work begin. To choose an
+engine for individual calls, use `KoblasEngine.select(name)` without changing the default.
+
 ## Quick local timings
 
 Run `./gradlew :koblas:microbench --args="dot 4096 owned"` to time the packaged JVM library.
-Choose `dot`, `sum`, `asum` or `nrm2`, a vector length and an [engine](BACKENDS.md).
+Choose `dot`, `sum`, `asum` or `nrm2`, a vector length and an [engine](#engine-selection).
 This development check prints a median after warmup. Use [paired lab runs](koblas-bench/README.md)
 to compare revisions or architectures.
 
-## Guides
+## Architecture
 
-- [Engines and native libraries](BACKENDS.md): startup selection, acceleration flags and explicit engines.
-- [Architecture](ARCHITECTURE.md): package layout, scheduling, kernels and bytecode boundaries.
-- [API overview](koblas/module.md): dense Levels 1–3 BLAS operations.
-- [Benchmarks](koblas-bench/README.md) for paired JVM and Native runs on selected hardware.
+`KoblasEngine` validates windows and stages overlapping inputs before dispatch. Level 1 calls go
+directly to vector kernels or a host library. Levels 2 and 3 either delegate the whole call to
+`HostBlas` or use shared Kotlin schedules. The schedules handle traversal, packing and block-sized
+scratch buffers. Scalar and SIMD kernels implement the arithmetic through `KernelSet`.
+
+[`:koblas:verifyKernelBoundaries`](jvm-bytecode/README.md) checks that schedules stay independent
+of engine and host selection and that JVM vector helpers are inlined.
