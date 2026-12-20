@@ -88,7 +88,8 @@ The default engine (owned) uses portable Kotlin or SIMD without loading a native
 Android (Java 17 bytecode) and iOS use portable Kotlin with no native setup.
 
 On desktop JDK 25+, enable the Vector API with `--add-modules=jdk.incubator.vector`.
-The JVM decides which vector operations run as hardware SIMD instructions.
+HotSpot normally enables C2, its optimizing compiler, which can turn vector operations into SIMD instructions.
+With C2 disabled, the Vector API still works but can allocate more memory and run slower than scalar Kotlin.
 
 Set KOBLAS_ENGINE to scalar, simd, auto or a vendor name (accelerate, onemkl, openblas, aocl or armpl).
 The JVM flag `-Dkoblas.engine=<name>` takes precedence. For individual calls, use KoblasEngine.select(name).
