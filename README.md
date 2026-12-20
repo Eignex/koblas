@@ -33,11 +33,6 @@ See [engine selection](#engine-selection) to enable JVM SIMD or a host BLAS libr
 ## Usage
 
 Koblas follows BLAS conventions for column-major matrices, strided vectors and in-place updates.
-The leading dimension (lda) is the stride from one column to the next, measured in elements.
-Matrix entry A(i, j) sits at `offset + i + j * lda` and vector entry i at `offset + i * stride`.
-
-The vector offset always points to the first element visited. To read a vector backwards,
-start at its last element and use a negative stride.
 
 ```kotlin
 import com.eignex.koblas.koblas
@@ -62,14 +57,6 @@ koblas.gemm(
     cOffset = 1 + 2 * 5, ldc = 5,
 )
 ```
-
-When beta is zero, routines overwrite the destination without reading its previous values.
-Transpose flags work without copying. Invalid windows throw DimensionMismatch before any writes.
-
-Koblas handles overlapping inputs and outputs for copies, AXPY and matrix operations.
-For rotations and swaps, copy partially overlapping inputs first. Concurrent calls need separate destinations.
-
-Results can vary across engines, and routines do not check for singularity.
 
 ## Java
 
