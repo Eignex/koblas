@@ -2,8 +2,10 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.*
+import com.eignex.koblas.internal.engine.EngineImplementation.*
 import com.eignex.koblas.internal.host.ThreadEvidence
-import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
+import com.eignex.koblas.internal.kernels.KernelSet
+import com.eignex.koblas.internal.kernels.ScalarKernelSet
 import kotlin.math.max
 import kotlin.time.TimeSource
 import kotlinx.serialization.json.*
@@ -60,7 +62,6 @@ public fun main(args: Array<String>) {
 internal inline fun measure(settings: Settings, harness: String, sample: (CaseWork) -> List<Double>) {
     val (engine, implementation) = benchmarkEngine(settings.mode)
     val arm = benchmarkArm(settings.case, engine, vendorFromMode(settings.mode) != null)
-    val work = arm.work
     val platform = hostPlatform()
     val result = buildJsonObject {
         put("case", settings.case.id)
@@ -77,16 +78,17 @@ internal inline fun measure(settings: Settings, harness: String, sample: (CaseWo
         cpuModel()?.let { put("cpu", it) }
         platform.cpuClass?.let { put("cpuClass", it.toString()) }
         sveVectorBits()?.let { put("sveBits", it) }
-        if (work == null) {
-            put("unsupported", checkNotNull(arm.reason))
-        } else {
-            put("provider", checkNotNull(work.provider))
-            put("kernel", checkNotNull(work.kernel))
-            put("timing", work.timingMode)
-            val samples = sample(work)
-            require(samples.size.toLong() == settings.samples.toLong() * settings.forks)
-            require(samples.all { it.isFinite() && it > 0 })
-            putJsonArray("samplesNs") { samples.forEach { add(it) } }
+        when (arm) {
+            is ArmChoice.Declined -> put("unsupported", arm.reason)
+            is ArmChoice.Accepted -> {
+                put("provider", arm.provider)
+                put("kernel", arm.kernel)
+                put("timing", arm.work.timingMode)
+                val samples = sample(arm.work)
+                require(samples.size.toLong() == settings.samples.toLong() * settings.forks)
+                require(samples.all { it.isFinite() && it > 0 })
+                putJsonArray("samplesNs") { samples.forEach { add(it) } }
+            }
         }
     }
     println("resolved implementation=$implementation runtime=${runtimeIdentity()} harness=$harness/$BENCHMARK_CALLBACK_ABI")
@@ -139,38 +141,29 @@ private fun adjustedOperations(operations: Int, elapsed: Long, targetNanos: Long
 /** Shape passed to the dispatcher for provider attribution outside timing. */
 internal fun BenchCase.routingKey(): RoutingKey? {
     val selected = implementation ?: return null
-    val transposedGemv = selected == EngineImplementation.GemvTransposed
-    val vector = spec.level == 1
-    val rows = dimension(if (transposedGemv) 1 else 0)
-    val columns = when {
-        vector -> 1
-        operation in setOf("gemmt", "syrk", "syr2k") || dimensions.size == 1 -> rows
-        else -> dimension(if (transposedGemv) 0 else 1)
+    val rows = dimension(0)
+    if (selected.vector) return RoutingKey(selected, rows, 1, contiguous = stride == 1)
+    val columns = dimensions.getOrNull(1) ?: rows
+    return when (selected) {
+        GemvTransposed -> RoutingKey(selected, columns, rows)
+        Gemm -> RoutingKey(selected, rows, columns, dimension(2), borrowed = options["layout"] == "borrowed")
+        Gemmt, Syrk, Syr2k -> RoutingKey(selected, rows, rows, depth = columns)
+        Symm, Trmm, Trsm -> RoutingKey(selected, rows, columns, depth = if (options["side"] == "R") columns else rows)
+        else -> RoutingKey(selected, rows, columns)
     }
-    val depth = when (selected) {
-        EngineImplementation.Gemm -> dimension(2)
-        EngineImplementation.Gemmt, EngineImplementation.Syrk, EngineImplementation.Syr2k -> dimension(1)
-        EngineImplementation.Symm, EngineImplementation.Trmm, EngineImplementation.Trsm ->
-            if (option("side", "L") == "R") columns else rows
-        else -> 1
-    }
-    return RoutingKey(selected, rows, columns, depth, option("layout", "owned") == "borrowed", spec.level,
-        stride == 1)
 }
 
 internal data class RoutingKey(
     val operation: EngineImplementation,
     val rows: Int,
     val columns: Int,
-    val depth: Int,
-    val borrowed: Boolean,
-    val level: Int,
-    val contiguous: Boolean,
+    val depth: Int = 1,
+    val borrowed: Boolean = false,
+    val contiguous: Boolean = true,
 ) {
-    override fun toString(): String = "$operation:$rows:$columns:$depth:$borrowed:$level:$contiguous"
+    fun provider(engine: KoblasEngine): String =
+        engine.providerFor(operation, rows, columns, depth, contiguous, borrowed)
 }
-
-internal expect fun RoutingKey.provider(engine: KoblasEngine): String
 
 private const val MAX_OPERATIONS = 1_000_000
 
@@ -182,20 +175,22 @@ internal fun engineIdentity(mode: String, engine: KoblasEngine): String {
     val host = engine.host?.let {
         "/${it.vendor.vendorName}/${it.libraryPath}/${it.version}/threads=${it.threadEvidence.label}"
     } ?: ""
-    val byId = linkedMapOf<String, MutableSet<EngineImplementation>>()
-    fun add(id: String, operations: Iterable<EngineImplementation>) {
-        byId.getOrPut(id) { linkedSetOf() }.addAll(operations)
+    val byId = linkedMapOf<String, MutableSet<String>>()
+    fun capabilities(id: String) = byId.getOrPut(id) { linkedSetOf() }
+    fun record(kernels: KernelSet) {
+        kernels.vectors.implementations.mapTo(capabilities(kernels.vectors.id)) { it.name }
+        capabilities(kernels.panels.id).add("Panels")
+        capabilities(kernels.products.id).add("Products")
+        capabilities(kernels.triangular.id).add("Triangular")
     }
-    engine.host?.let { add(it.id, it.implementations) }
+    engine.host?.let { it.implementations.mapTo(capabilities(it.id)) { operation -> operation.name } }
     engine.roles?.let { roles ->
-        add(roles.vectors.id, roles.vectors.implementations)
-        add(roles.panels.id, listOf(EngineImplementation.Panels))
-        add(roles.products.id, listOf(EngineImplementation.Products))
-        add(roles.triangular.id, listOf(EngineImplementation.Triangular))
-        add(ScalarVectorKernels.id, EngineImplementation.entries)
+        record(roles)
+        if (roles !== ScalarKernelSet) record(ScalarKernelSet)
+        EngineImplementation.entries.mapTo(capabilities(ScalarKernelSet.vectors.id)) { it.name }
     }
     val owned = byId.entries.joinToString("") { (id, operations) ->
-        "/caps[$id:${operations.joinToString(",") { it.name }}]"
+        "/caps[$id:${operations.joinToString(",")}]"
     }
     return "$mode/${engine.name}$host$owned"
 }

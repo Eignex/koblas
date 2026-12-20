@@ -6,7 +6,6 @@ import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrow
-import com.eignex.koblas.internal.storage.borrowOptional
 import com.eignex.koblas.internal.storage.selectedRowEnd
 import com.eignex.koblas.internal.storage.selectedRowStart
 
@@ -115,12 +114,12 @@ private fun blockedProduct(
     val blockRows = productBlockRows(kernels, m)
     val blockColumns = productBlockColumns(kernels, n)
     val blockDepth = productBlockDepth(k)
-    val leftSize = scratchCapacity(blockRows * blockDepth)
-    val rightSize = scratchCapacity(blockColumns * blockDepth)
+    val leftSize = arrays.scratchCapacity(blockRows * blockDepth)
+    val rightSize = arrays.scratchCapacity(blockColumns * blockDepth)
     val edgeSize = if (selected == OutputTriangle.Full) 0 else kernels.tileRows * kernels.tileColumns
     arrays.borrow(leftSize) { left ->
         arrays.borrow(rightSize) { right ->
-            arrays.borrowOptional(edgeSize) { edge ->
+            arrays.borrow(edgeSize) { edge ->
                 blockedProductCore(
                     kernels, alpha, a, aOffset, lda, transposeA, left,
                     b, bOffset, ldb, transposeB, right,
@@ -333,7 +332,7 @@ private fun directProduct(
     }
     val chunk = minOf(m, PRODUCT_BLOCK_ROWS)
     val group = panels.executionGroup(PanelWork.ColumnUpdate, chunk, k)
-    arrays.borrow(scratchCapacity(chunk)) { accumulated ->
+    arrays.borrow(arrays.scratchCapacity(chunk)) { accumulated ->
         forEachProductColumn(m, n, selected) { column, first, rows ->
             val coefficients = bOffset + column * columnStride
             forEachPanel(rows, chunk) { offset, height ->
@@ -376,7 +375,7 @@ private fun reducedProduct(
     val gathers = coefficientStride != 1 && m >= DIRECT_GATHER_MINIMUM_ROWS &&
         panels.implementationFor(PanelWork.MultiDot, k, group, contiguous = true) !=
         panels.implementationFor(PanelWork.MultiDot, k, group, contiguous = false)
-    arrays.borrowOptional(if (gathers) scratchCapacity(k) else 0) { gathered ->
+    arrays.borrow(if (gathers) arrays.scratchCapacity(k) else 0) { gathered ->
         val values = if (gathers) gathered else b
         val stride = if (gathers) 1 else coefficientStride
         forEachProductColumn(m, n, selected) { column, first, rows ->
@@ -428,8 +427,9 @@ private fun writeScaledColumn(
     }
 }
 
-internal fun scratchCapacity(size: Int): Int {
-    if (size <= 1 || size > LARGEST_ROUNDED_SCRATCH) return size
+/** Round only reusable panels so shrinking windows can share storage across successive products. */
+internal fun BufferPool?.scratchCapacity(size: Int): Int {
+    if (this == null || size <= 1 || size > LARGEST_ROUNDED_SCRATCH) return size
     return (size - 1).takeHighestOneBit() shl 1
 }
 

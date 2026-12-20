@@ -2,6 +2,7 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.*
+import com.eignex.koblas.internal.engine.EngineImplementation.*
 import com.eignex.koblas.internal.host.ThreadEvidence
 import com.eignex.koblas.internal.kernels.*
 import kotlin.test.Test
@@ -28,9 +29,9 @@ class RunnerTest {
         for ((id, expected) in listOf("dot+63+uniform" to "portable", "dot+64+uniform" to leaf.id,
             "dot+64+uniform+stride=01" to leaf.id, "dot+64+uniform+stride=2" to "portable")) {
             calls = 0
-            val work = engineArm(Cases.parse(id).single(), engine).work
-            work.run()
-            assertEquals(expected, work.provider)
+            val arm = engineArm(Cases.parse(id).single(), engine)
+            arm.work.run()
+            assertEquals(expected, arm.provider)
             assertEquals(expected == leaf.id, calls > 0)
         }
     }
@@ -46,15 +47,15 @@ class RunnerTest {
     @Test
     fun `routing dimensions follow the measured engine call`() {
         for ((id, key) in listOf(
-            "copy+32+uniform+stride=-2" to "Copy:32:1:1:false:1:false",
-            "scal+32+uniform" to "Scale:32:1:1:false:1:true",
-            "gemv+16x32+uniform" to "Gemv:16:32:1:false:2:true",
-            "gemv+16x32+uniform+transA=T" to "GemvTransposed:32:16:1:false:2:true",
-            "trsm+16x32+triangular+side=R+uplo=L+transA=N+diag=N" to "Trsm:16:32:32:false:3:true",
-            "syrk+16x32+uniform+uplo=L+transA=T" to "Syrk:16:16:32:false:3:true",
-            "gemm+16x32x64+uniform+layout=borrowed" to "Gemm:16:32:64:true:3:true",
+            "copy+32+uniform+stride=-2" to RoutingKey(Copy, 32, 1, contiguous = false),
+            "scal+32+uniform" to RoutingKey(Scale, 32, 1),
+            "gemv+16x32+uniform" to RoutingKey(Gemv, 16, 32),
+            "gemv+16x32+uniform+transA=T" to RoutingKey(GemvTransposed, 32, 16),
+            "trsm+16x32+triangular+side=R+uplo=L+transA=N+diag=N" to RoutingKey(Trsm, 16, 32, depth = 32),
+            "syrk+16x32+uniform+uplo=L+transA=T" to RoutingKey(Syrk, 16, 16, depth = 32),
+            "gemm+16x32x64+uniform+layout=borrowed" to RoutingKey(Gemm, 16, 32, depth = 64, borrowed = true),
         )) {
-            assertEquals(key, Cases.parse(id).single().routingKey().toString())
+            assertEquals(key, Cases.parse(id).single().routingKey(), id)
         }
     }
 
@@ -80,6 +81,7 @@ class RunnerTest {
             assertEquals(1, Regex("/caps\\[onemkl:").findAll(identity).count())
             assertTrue(identity.contains("/caps[onemkl:Dot]"), identity)
             assertTrue(identity.contains("/caps[portable:"), identity)
+            assertTrue("Panels,Products,Triangular" in identity, identity)
         }
     }
 }

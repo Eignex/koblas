@@ -5,7 +5,7 @@ package com.eignex.koblas.internal.scheduling
 import com.eignex.koblas.internal.kernels.KernelSet
 import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
-import com.eignex.koblas.internal.storage.borrowOptional
+import com.eignex.koblas.internal.storage.borrow
 
 /*
  * Symmetric products use shared product scheduling over diagonal blocks and stored off-diagonal strips.
@@ -39,7 +39,7 @@ internal fun KernelSet.scheduleSymm(
     columns: Int,
     lower: Boolean,
     right: Boolean,
-    arrays: BufferPool?,
+    arrays: BufferPool? = if (order > SYMMETRIC_BLOCK) BufferPool() else null,
 ) {
     scaleRegion(c, cOffset, rows, columns, ldc, beta)
 
@@ -71,7 +71,7 @@ internal fun KernelSet.scheduleSymm(
     }
 
     val block = minOf(SYMMETRIC_BLOCK, order)
-    arrays.borrowOptional(block * block) { square ->
+    arrays.borrow(block * block) { square ->
         forEachTrianglePanel(order, block, lower, fromDiagonal = false) { start, size, stripStart, stripCount ->
             expandSymmetric(a, lda, lower, start, size, square, aOffset)
             window(square, 0, size, false, start, size, start, size)

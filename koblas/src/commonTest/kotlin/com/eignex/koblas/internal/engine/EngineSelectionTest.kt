@@ -11,13 +11,16 @@ import kotlin.test.assertSame
 
 class EngineSelectionTest {
     @Test
-    fun `absent and owned settings select owned kernels without host lookup`() {
-        val supplied = KoblasEngine("owned")
-        for (setting in listOf(null, "owned", " OWNED ")) {
+    fun `only automatic selection enables platform vendor lookup`() {
+        val supplied = KoblasEngine("platform")
+        val settings = listOf(null to false, "owned" to false, " OWNED " to false, "auto" to true, " AUTO " to true)
+        for ((setting, expectedLookup) in settings) {
             val engine = engineFromSetting(
                 setting,
-                automatic = { error("Unexpected automatic selection") },
-                owned = { supplied },
+                platform = { vendorLookup ->
+                    assertEquals(expectedLookup, vendorLookup, setting)
+                    supplied
+                },
                 openHost = { error("Unexpected vendor selection") },
             )
 
@@ -26,23 +29,10 @@ class EngineSelectionTest {
     }
 
     @Test
-    fun `automatic setting uses platform selection`() {
-        for (setting in listOf("auto", " AUTO ")) {
-            val engine = engineFromSetting(
-                setting,
-                automatic = { KoblasEngine.scalar },
-                owned = { error("Unexpected owned") },
-            )
-
-            assertSame(KoblasEngine.scalar, engine)
-        }
-    }
-
-    @Test
     fun `scalar setting does not resolve accelerated providers`() {
         val engine = engineFromSetting(
             " SCALAR ",
-            automatic = { error("Unexpected automatic selection") },
+            platform = { error("Unexpected platform selection") },
             simd = { error("Unexpected SIMD selection") },
             openHost = { error("Unexpected vendor selection") },
         )
@@ -62,19 +52,19 @@ class EngineSelectionTest {
     @Test
     fun `unavailable explicit engines fail without automatic selection`() {
         for (setting in listOf("simd") + Vendor.entries.map { it.vendorName }) {
-            var automaticCalls = 0
+            var platformCalls = 0
             assertFailsWith<IllegalStateException>(setting) {
                 engineFromSetting(
                     setting,
-                    automatic = {
-                        automaticCalls++
+                    platform = {
+                        platformCalls++
                         KoblasEngine.scalar
                     },
                     simd = { null },
                     openHost = { null },
                 )
             }
-            assertEquals(0, automaticCalls, setting)
+            assertEquals(0, platformCalls, setting)
         }
     }
 
@@ -84,7 +74,7 @@ class EngineSelectionTest {
             assertFailsWith<IllegalArgumentException>(setting) {
                 engineFromSetting(
                     setting,
-                    automatic = { error("Unexpected automatic selection") },
+                    platform = { error("Unexpected platform selection") },
                     simd = { error("Unexpected SIMD selection") },
                     openHost = { error("Unexpected vendor selection") },
                 )
@@ -167,7 +157,7 @@ class EngineSelectionTest {
 
             val engine = engineFromSetting(
                 vendor.vendorName,
-                automatic = { error("Unexpected automatic selection") },
+                platform = { error("Unexpected platform selection") },
                 simd = { error("Unexpected SIMD selection") },
                 openHost = {
                     opened += it

@@ -11,11 +11,9 @@ import platform.posix.getenv
 
 internal actual fun simdBackend(): KoblasEngine? = null
 
-/** Keep one host vendor with portable coverage when no library is available. */
-internal actual fun platformEngine(): KoblasEngine = standardEngine(EngineRuntime.Native)
-
-/** Kotlin/Native owns no SIMD kernels, so without a host library this is the portable engine. */
-internal actual fun ownedEngine(): KoblasEngine = standardEngine(EngineRuntime.Native, vendorLookup = false)
+/** Native has no owned SIMD kernels, so the default needs no platform probe. */
+internal actual fun platformEngine(vendorLookup: Boolean): KoblasEngine =
+    if (vendorLookup) standardEngine(EngineRuntime.Native) else scalarEngine
 
 internal actual fun platformEngineSetting(): String? = getenv("KOBLAS_ENGINE")?.toKString()
 

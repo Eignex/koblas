@@ -5,7 +5,6 @@ package com.eignex.koblas.internal.operations
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.scheduling.*
-import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.isWholeMatrix
 import com.eignex.koblas.internal.storage.requireMatrixWindow
 
@@ -44,11 +43,11 @@ internal fun KoblasEngine.multiplyDenseMatrices(
     val routed = hostForCall(operation, m, n, k, borrowed)
     prepareProduct(
         alpha, a, aOffset, aRows, aCols, lda, b, bOffset, bRows, bCols, ldb,
-        beta, c, cOffset, m, n, ldc, k, lower, null, null,
+        beta, c, cOffset, m, n, ldc, k, lower, null,
     ) { av, ao, ald, bv, bo, bld ->
         if (routed == null) {
             requireNotNull(roles).scheduleGemm(
-                alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, k, beta, c, cOffset, ldc, m, n, null, lower,
+                alpha, av, ao, ald, transposeA, bv, bo, bld, transposeB, k, beta, c, cOffset, ldc, m, n, lower = lower,
             )
         } else {
             routed.cblasGemm(
@@ -84,16 +83,15 @@ internal fun KoblasEngine.multiplySymmetricMatrices(
         !isWholeMatrix(b, bOffset, m, n, ldb) ||
         !isWholeMatrix(c, cOffset, m, n, ldc)
     val routed = hostForCall(EngineImplementation.Symm, m, n, order, borrowed)
-    val pool = if (routed == null && m > 0 && n > 0 && alpha != 0.0) BufferPool() else null
     prepareProduct(
         alpha, a, aOffset, order, order, lda, b, bOffset, m, n, ldb,
-        beta, c, cOffset, m, n, ldc, order, null, lower, pool,
+        beta, c, cOffset, m, n, ldc, order, null, lower,
     ) { av, ao, ald, bv, bo, bld ->
         if (routed != null) {
             routed.cblasSymm(alpha, av, ao, ald, lower, bv, bo, bld, beta, c, cOffset, m, n, ldc, right)
         } else {
             requireNotNull(roles).scheduleSymm(
-                alpha, av, ao, ald, order, bv, bo, bld, beta, c, cOffset, ldc, m, n, lower, right, pool,
+                alpha, av, ao, ald, order, bv, bo, bld, beta, c, cOffset, ldc, m, n, lower, right,
             )
         }
     }
@@ -122,13 +120,13 @@ internal fun KoblasEngine.updateSymmetricRankK(
     val routed = hostForCall(EngineImplementation.Syrk, n, n, k, borrowed)
     prepareProduct(
         alpha, a, aOffset, aRows, aCols, lda, a, aOffset, aRows, aCols, lda,
-        beta, c, cOffset, n, n, ldc, k, lower, null, null,
+        beta, c, cOffset, n, n, ldc, k, lower, null,
     ) { values, offset, ald, _, _, _ ->
         if (routed != null) {
             routed.cblasSyrk(alpha, values, offset, ald, transpose, beta, c, cOffset, n, k, ldc, lower)
         } else {
             requireNotNull(roles).scheduleSyrk(
-                alpha, values, offset, ald, transpose, k, beta, c, cOffset, ldc, n, n, lower, null,
+                alpha, values, offset, ald, transpose, k, beta, c, cOffset, ldc, n, n, lower,
             )
         }
     }
@@ -161,16 +159,15 @@ internal fun KoblasEngine.updateSymmetricRankTwoK(
         !isWholeMatrix(b, bOffset, aRows, aCols, ldb) ||
         !isWholeMatrix(c, cOffset, n, n, ldc)
     val routed = hostForCall(EngineImplementation.Syr2k, n, n, k, borrowed)
-    val pool = if (routed == null && n > 0 && k > 0 && alpha != 0.0) BufferPool() else null
     prepareProduct(
         alpha, a, aOffset, aRows, aCols, lda, b, bOffset, aRows, aCols, ldb,
-        beta, c, cOffset, n, n, ldc, k, lower, null, pool,
+        beta, c, cOffset, n, n, ldc, k, lower, null,
     ) { av, ao, ald, bv, bo, bld ->
         if (routed != null) {
             routed.cblasSyr2k(alpha, av, ao, ald, bv, bo, bld, transpose, beta, c, cOffset, n, k, ldc, lower)
         } else {
             requireNotNull(roles).scheduleSyr2k(
-                alpha, av, ao, ald, bv, bo, bld, transpose, k, beta, c, cOffset, ldc, n, n, lower, pool,
+                alpha, av, ao, ald, bv, bo, bld, transpose, k, beta, c, cOffset, ldc, n, n, lower,
             )
         }
     }
@@ -197,10 +194,9 @@ internal fun KoblasEngine.applyDenseTriangularMatrix(
     val operation = if (solve) EngineImplementation.Trsm else EngineImplementation.Trmm
     val borrowed = !isWholeMatrix(a, aOffset, order, order, lda) || !isWholeMatrix(b, bOffset, m, n, ldb)
     val routed = hostForCall(operation, m, n, order, borrowed)
-    val pool = if (routed == null && m > 0 && n > 0 && alpha != 0.0) BufferPool() else null
     prepareTriangularMatrix(
         a, aOffset, order, lda, b, bOffset, m, n, ldb, lower, unitDiag, alpha,
-        if (solve) "trsm" else "trmm", pool,
+        if (solve) "trsm" else "trmm",
     ) { values, offset, ald ->
         if (routed != null) {
             routed.cblasTriangularMatrix(
@@ -209,7 +205,7 @@ internal fun KoblasEngine.applyDenseTriangularMatrix(
         } else {
             requireNotNull(roles).scheduleTriangularMatrix(
                 alpha, values, offset, ald, order, lower, unitDiag, transpose,
-                b, bOffset, ldb, m, n, right, solve, pool,
+                b, bOffset, ldb, m, n, right, solve,
             )
         }
     }

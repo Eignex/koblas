@@ -3,6 +3,7 @@ package com.eignex.koblas.internal.scheduling
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.kernels.*
+import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.MAX_IDLE_LENGTHS
 import kotlin.random.Random
 import kotlin.test.Test
@@ -122,7 +123,7 @@ class TriangularSchedulingTest {
         val triangle = DenseMatrix.wrap(order, order, DoubleArray(order * order) { (it % 7 - 3) / (8.0 * order) })
         for (i in 0 until order) triangle[i, i] = 3.0 + i % 2
         for (solve in booleanArrayOf(false, true)) {
-            val workspace = Scratch()
+            val workspace = BufferPool()
             val b = DenseMatrix.wrap(order, 1, DoubleArray(order) { (it % 5 - 2) / 4.0 })
             val call = {
                 requireNotNull(blas.roles).scheduleTriangularMatrix(

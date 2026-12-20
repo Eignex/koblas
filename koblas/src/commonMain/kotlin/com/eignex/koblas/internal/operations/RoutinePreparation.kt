@@ -96,7 +96,7 @@ internal inline fun prepareTriangularVector(
     )
 }
 
-/** Products settle no-read multipliers before lending snapshots; identical regions share one loan. */
+/** Product inputs with identical addressing share one snapshot after the no-read checks. */
 internal inline fun prepareProduct(
     alpha: Double,
     a: DoubleArray,
@@ -118,7 +118,6 @@ internal inline fun prepareProduct(
     depth: Int,
     selected: Boolean?,
     aTriangle: Boolean?,
-    arrays: BufferPool?,
     body: (DoubleArray, Int, Int, DoubleArray, Int, Int) -> Unit,
 ) {
     if (cRows == 0 || cCols == 0) return
@@ -129,12 +128,12 @@ internal inline fun prepareProduct(
     // A shared snapshot must also cover the full B operand of a symmetric product.
     val shared = sameRegion(a, aOffset, aRows, aCols, lda, b, bOffset, bRows, bCols, ldb)
     stagedRegion(
-        arrays, a, aOffset, aRows, aCols, lda, c, cOffset, cRows, cCols, ldc, lower = if (shared) null else aTriangle,
+        a, aOffset, aRows, aCols, lda, c, cOffset, cRows, cCols, ldc, lower = if (shared) null else aTriangle,
     ) { av, ao, ald ->
         if (shared) {
             body(av, ao, ald, av, ao, ald)
         } else {
-            stagedRegion(arrays, b, bOffset, bRows, bCols, ldb, c, cOffset, cRows, cCols, ldc) { bv, bo, bld ->
+            stagedRegion(b, bOffset, bRows, bCols, ldb, c, cOffset, cRows, cCols, ldc) { bv, bo, bld ->
                 body(av, ao, ald, bv, bo, bld)
             }
         }
@@ -156,7 +155,6 @@ internal inline fun prepareTriangularMatrix(
     unitDiag: Boolean,
     alpha: Double,
     what: String,
-    arrays: BufferPool?,
     body: (DoubleArray, Int, Int) -> Unit,
 ) {
     requireMatrixWindow(a.size, aOffset, order, order, lda, what, "A")
@@ -167,7 +165,7 @@ internal inline fun prepareTriangularMatrix(
     }
     if (m == 0 || n == 0) return
     stagedRegion(
-        arrays, a, aOffset, order, order, lda, b, bOffset, m, n, ldb,
+        a, aOffset, order, order, lda, b, bOffset, m, n, ldb,
         lower = lower, unitDiag = unitDiag, block = body,
     )
 }

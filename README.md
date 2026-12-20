@@ -92,4 +92,5 @@ For native calls on JDK 25+, pass
 
 Koblas validates array windows before dispatching each call. A native library can handle the whole
 operation. Otherwise, Level 1 uses vector kernels and Levels 2 and 3 share Kotlin code for traversing
-and packing matrix blocks. Scalar and SIMD kernels perform the arithmetic.
+and packing matrix blocks. Each call reuses temporary buffers separately from copies of overlapping inputs.
+Scalar and SIMD kernels perform the arithmetic.

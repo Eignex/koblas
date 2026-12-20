@@ -5,6 +5,7 @@ import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.kernels.*
+import com.eignex.koblas.internal.storage.BufferPool
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -150,7 +151,7 @@ class ProductSchedulingTest {
     @Test
     fun `an empty destination borrows nothing on any product entry point`() = withProductKernels { engine ->
         val rng = Random(20261025)
-        val workspace = Scratch()
+        val workspace = BufferPool()
         val a = randomMatrix(128, 1, rng)
         val b = DenseMatrix(1, 0, DoubleArray(0))
         val c = DenseMatrix(128, 0, DoubleArray(0))
@@ -187,19 +188,28 @@ class ProductSchedulingTest {
         assertContentEquals(beforeB, b.values, "${engine.name} wrote into its right operand")
     }
 
+    @Test
+    fun `only pooled panels round up their capacity`() {
+        val oneOff: BufferPool? = null
+        val reusable = BufferPool()
+
+        assertEquals(129, oneOff.scratchCapacity(129))
+        assertEquals(256, reusable.scratchCapacity(129))
+    }
+
     /** A repeated product over one shape reuses the packing panels rather than allocating new ones. */
     @Test
     fun `a repeated blocked product reuses its packing scratch`() {
         val rng = Random(20261019)
-        val workspace = Scratch()
+        val workspace = BufferPool()
         val engine = ScalarKernelSet.products
         val a = randomMatrix(37, 41, rng)
         val b = randomMatrix(41, 29, rng)
         val c = randomMatrix(37, 29, rng)
         // Counted as buffers rather than as lengths, because the two panels are borrowed at rounded
         // capacities and a shape whose panels round to the same one leaves a single length behind.
-        val left = scratchCapacity(productBlockRows(engine, 37) * productBlockDepth(41))
-        val right = scratchCapacity(productBlockColumns(engine, 29) * productBlockDepth(41))
+        val left = workspace.scratchCapacity(productBlockRows(engine, 37) * productBlockDepth(41))
+        val right = workspace.scratchCapacity(productBlockColumns(engine, 29) * productBlockDepth(41))
 
         ScalarKernelSet.scheduleGemm(
             0.875, a.values, 0, 37, false, b.values, 0, 41, false, 41,
@@ -473,7 +483,7 @@ class ProductSchedulingTest {
             KernelSet(products = products, panels = panelsFor(products)),
             ALPHA, left, A_ORIGIN, a.rows + 3, transposeA, right, B_ORIGIN, b.rows + 5, transposeB,
             BETA, destination, C_ORIGIN, order + 7, order, order, if (transposeA) a.rows else a.cols,
-            selected, Scratch(),
+            selected, BufferPool(),
         )
 
         assertContentEquals(leftBefore, left, "$context: the left operand was written")
