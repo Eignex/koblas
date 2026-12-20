@@ -1,4 +1,5 @@
 plugins {
+    id("koblas.bytecode-tools")
     // Declared here with apply=false so that two KMP subprojects don't each load
     // the Kotlin plugin into separate classloaders (which conflicts on shared
     // build services like KotlinNativeBundleBuildService).

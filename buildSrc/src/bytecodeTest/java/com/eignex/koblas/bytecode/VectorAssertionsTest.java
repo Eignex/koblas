@@ -30,10 +30,7 @@ public class VectorAssertionsTest {
             .invokestatic(ClassDesc.of(VectorAssertionsTest.class.getName()), "message", MethodTypeDesc.of(CD_String))
             .invokestatic(INTRINSICS, assertion, MethodTypeDesc.of(CD_void, CD_Object, CD_String)).areturn());
         byte[] rewritten = VectorAssertions.transform(CLASS_FILE, original);
-        assertEquals(1, VectorAssertions.violations(original).size());
-        assertEquals(1, KernelBoundaries.violations(original).size());
-        assertTrue(VectorAssertions.violations(rewritten).isEmpty());
-        assertTrue(KernelBoundaries.violations(rewritten).isEmpty());
+        assertEquals(1, opcodes(rewritten, Opcode.IFNONNULL));
         assertTrue(CLASS_FILE.verify(rewritten).isEmpty());
         assertArrayEquals(rewritten, VectorAssertions.transform(CLASS_FILE, rewritten));
         Object value = new Object();
@@ -56,7 +53,7 @@ public class VectorAssertionsTest {
             .checkcast(CD_String).areturn());
         byte[] rewritten = VectorAssertions.transform(CLASS_FILE, original);
         assertTrue(CLASS_FILE.verify(rewritten).isEmpty());
-        assertTrue(VectorAssertions.violations(rewritten).isEmpty());
+        assertEquals(1, opcodes(rewritten, Opcode.IFNONNULL));
         assertArrayEquals(rewritten, VectorAssertions.transform(CLASS_FILE, rewritten));
         assertEquals("value", invoke(rewritten, "value"));
         assertInstanceOf(NullPointerException.class, failure(rewritten, null));
@@ -91,7 +88,7 @@ public class VectorAssertionsTest {
                 .invokestatic(INTRINSICS, "checkNotNull", MethodTypeDesc.of(CD_void, CD_Object, CD_String))
                 .goto_(done).pop2().labelBinding(done).areturn();
         });
-        assertEquals(1, VectorAssertions.violations(original).size());
+        assertEquals(2, opcodes(VectorAssertions.transform(CLASS_FILE, original), Opcode.IFNONNULL));
     }
 
     private static long opcodes(byte[] bytes, Opcode opcode) {

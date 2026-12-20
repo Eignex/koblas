@@ -32,7 +32,7 @@ one mode for both arms or two separate modes. The default is `jvm-owned`.
 | JVM | `jvm-owned`, `jvm-scalar`, `jvm-simd`, `jvm-auto`, `jvm-auto-no-simd`, `jvm-vendor-openblas` |
 | Kotlin/Native | `native` (portable), `native-auto`, `native-vendor-openblas` |
 
-Replace `openblas` with an [installed vendor](../BACKENDS.md) such as `accelerate` on macOS.
+Replace `openblas` with an [installed vendor](../README.md#engine-selection) such as `accelerate` on macOS.
 An unavailable exact engine fails. A vendor without an entry point for the workload is
 skipped without a timing. JVM vendor timings include array transfers.
 

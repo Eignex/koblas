@@ -4,28 +4,8 @@ import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.engine.EngineImplementation.*
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.normFromSquares
-import com.sun.management.HotSpotDiagnosticMXBean
-import java.lang.management.ManagementFactory
 
-/**
- * Vector API arithmetic needs C2 intrinsics to avoid allocating carriers in every iteration.
- * Check the runtime before constructing the vector kernels and initializing their species.
- */
-internal val simdAvailable: Boolean =
-    ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent && c2CompilationAvailable()
-
-/** Use the effective VM flags, including the changes HotSpot makes for interpreted mode. */
-private fun c2CompilationAvailable(): Boolean = runCatching {
-    val vm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java)
-    // Quick-only disables C2 independently of the tier ceiling and even with tiering disabled.
-    vm.getVMOption("UseCompiler").value == "true" &&
-        vm.getVMOption("CompilationMode").value != "quick-only" &&
-        when (vm.getVMOption("TieredCompilation").value) {
-            "false" -> true
-            "true" -> vm.getVMOption("TieredStopAtLevel").value == "4"
-            else -> false
-        }
-}.getOrDefault(false)
+internal val simdAvailable: Boolean = ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent
 
 /** Only supplied operations are capabilities; the composer supplies other providers. */
 private object SimdVectorLeaves : VectorKernels {

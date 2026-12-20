@@ -8,7 +8,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
-/** Effective compiler flags are fixed at launch, so exercise each policy in a fresh packaged JVM. */
+/** The boot module layer is fixed at launch, so each case needs a fresh JVM. */
 internal object SimdSelectionCheck {
     @JvmStatic
     fun main(args: Array<String>) {

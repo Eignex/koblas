@@ -23,11 +23,20 @@ import com.eignex.koblas.internal.storage.windowsOverlap
  * [KoblasEngine.exactVendor] exposes only the vendor for comparisons. [koblas] selects the owned engine
  * unless startup configuration overrides it.
  *
- * Matrix operands are column-major: entry `A(i, j)` lives at `offset + i + j * ld`. Vector operands address
- * `n` entries at `offset + i * stride` with nonzero (positive or negative) stride. Routines validate window
- * bounds and preserve BLAS no-read rules. Copies, AXPY and matrix operations stage destructive aliases
- * internally. Rotations and swaps require callers to stage destructive partial overlaps. Rounding, reduction
- * order and unspecified exceptional results belong to the selected arithmetic.
+ * Matrices are column-major. Entry `A(i, j)` lives at `offset + i + j * lda`, where the leading dimension
+ * `lda` is the stride between columns in elements. Transpose flags let callers use the original storage.
+ * Vector entry `i` lives at `offset + i * stride`. The offset addresses the first logical entry even
+ * when the stride is negative.
+ *
+ * Routines validate windows before writing. Invalid dimensions, leading dimensions or array bounds
+ * throw [DimensionMismatch]. A zero vector stride throws [IllegalArgumentException].
+ *
+ * Copies, AXPY and matrix operations stage overlapping inputs when needed. For rotations and swaps,
+ * callers must stage partial overlaps. Concurrent calls may share read-only inputs. Each destination
+ * must be disjoint from all windows used by other concurrent calls.
+ *
+ * Routines preserve BLAS no-read rules. Rounding, reduction order and unspecified exceptional results
+ * depend on the selected engine.
  */
 public class KoblasEngine internal constructor(
     /** Implementation identifier for diagnostics. */
@@ -143,7 +152,7 @@ public class KoblasEngine internal constructor(
         public val scalar: KoblasEngine get() = scalarEngine
 
         /**
-         * Every JVM Vector API kernel this library owns, or null when the module or C2 compilation is unavailable.
+         * The JVM Vector API engine, available on JDK 25+ with the Vector API module enabled, or null otherwise.
          *
          * On the JVM, [koblas] retains these kernels when available, alongside its selected host library.
          * A window too short or too strided for a vector body runs a portable fallback.
@@ -547,6 +556,7 @@ public class KoblasEngine internal constructor(
     /**
      * `B = alpha * op(A)⁻¹ * B` in place, or `B = alpha * B * op(A)⁻¹` when [right] (BLAS `dtrsm`),
      * where [b] has shape `m x n` and triangular [a] has order `n` (when [right]) or `m` (when left).
+     * No singularity check is performed.
      */
     public fun trsm(
         m: Int,
@@ -597,7 +607,7 @@ public class KoblasEngine internal constructor(
  * The initial default is constructed before an assignment, so launch settings must be valid even when
  * overridden programmatically.
  *
- * On a JVM with the Vector API module and C2 compilation, constructing the owned default initializes the
+ * On JDK 25+ with the Vector API module enabled, constructing the owned default initializes the
  * Vector API once per process, even if a later call never reaches a SIMD kernel. A launch setting such as
  * `scalar` avoids that; an assignment happens after the default has been constructed.
  */

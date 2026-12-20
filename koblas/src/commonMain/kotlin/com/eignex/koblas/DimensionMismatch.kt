@@ -1,4 +1,4 @@
 package com.eignex.koblas
 
-/** Operands whose shapes do not fit the routine. */
+/** Thrown when an operand has invalid dimensions or its window exceeds the array bounds. */
 public class DimensionMismatch(message: String) : IllegalArgumentException(message)

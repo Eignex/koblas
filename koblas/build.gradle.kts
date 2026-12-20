@@ -63,7 +63,6 @@ kotlin {
     }
 }
 
-// Module and package overviews share one Dokka include.
 dokka {
     dokkaSourceSets.configureEach {
         sourceLink {
@@ -73,9 +72,6 @@ dokka {
             remoteUrl("https://github.com/Eignex/${rootProject.name}/blob/main/$prefix")
             remoteLineSuffix.set("#L")
         }
-    }
-    dokkaSourceSets.named("commonMain") {
-        includes.from("module.md")
     }
 }
 
@@ -108,23 +104,10 @@ abstract class JvmAssertionPolicy @Inject constructor(private val execution: Exe
     }
 }
 
-val arithmeticBytecodeTool = configurations.create("arithmeticBytecodeTool")
-dependencies { add(arithmeticBytecodeTool.name, project(":jvm-bytecode")) }
-val verifyKernelBoundaries = tasks.register<JavaExec>("verifyKernelBoundaries") {
-    val artifact = tasks.named<Jar>("jvmJar")
-    dependsOn(artifact)
-    javaLauncher.set(desktopJavaLauncher)
-    classpath = arithmeticBytecodeTool
-    mainClass.set("com.eignex.koblas.bytecode.KernelBoundaries")
-    inputs.file(artifact.flatMap { it.archiveFile })
-    args(artifact.get().archiveFile.get().asFile.absolutePath)
-}
-tasks.named("check") { dependsOn(verifyKernelBoundaries) }
-
 val vectorAssertionAction = objects.newInstance<JvmAssertionPolicy>().apply {
     launcher = desktopJavaLauncher
     toolMainClass = "com.eignex.koblas.bytecode.VectorAssertions"
-    toolClasspath = arithmeticBytecodeTool + configurations.getByName("jvmCompileClasspath")
+    toolClasspath = files(rootProject.tasks.named<Jar>("jar"), configurations.getByName("jvmCompileClasspath"))
 }
 tasks.named<Jar>("jvmJar") {
     dependsOn(vectorAssertionAction.toolClasspath)
@@ -219,32 +202,18 @@ val profiles = buildList {
         standardCheck = true,
         requiresSimd = false,
     ))
-    for ((suffix, flags) in listOf(
-        "TierOne" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=1"),
-        "TierTwo" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=2"),
-        "TierThree" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=3"),
-        "Interpreted" to listOf("-Xint"),
-        "CompilerDisabled" to listOf("-XX:-UseCompiler"),
-        "QuickOnly" to listOf("-XX:CompilationMode=quick-only"),
-        "NonTieredQuickOnly" to listOf("-XX:-TieredCompilation", "-XX:CompilationMode=quick-only"),
-    )) {
-        add(JvmCheckProfile(
-            "simd${suffix}SelectionCheck",
-            "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
-            listOf("false"), vectorArguments + flags, standardCheck = true,
-        ))
-    }
-    for ((suffix, flags) in listOf(
-        "TierFour" to listOf("-XX:+TieredCompilation", "-XX:TieredStopAtLevel=4"),
-        "NonTiered" to listOf("-XX:-TieredCompilation", "-XX:TieredStopAtLevel=1"),
-        "HighOnly" to listOf("-XX:CompilationMode=high-only"),
-    )) {
-        add(JvmCheckProfile(
-            "simd${suffix}SelectionCheck",
-            "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
-            listOf("true"), vectorArguments + flags, standardCheck = true,
-        ))
-    }
+    add(JvmCheckProfile(
+        "simdInterpretedSelectionCheck",
+        "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
+        listOf("true"), vectorArguments + "-Xint", standardCheck = true,
+    ))
+    add(JvmCheckProfile(
+        "simdMissingModuleSelectionCheck",
+        "com.eignex.koblas.internal.jvm25.simd.SimdSelectionCheck",
+        listOf("false"), listOf("--enable-native-access=ALL-UNNAMED"),
+        standardCheck = true,
+        requiresSimd = false,
+    ))
     for ((suffix, flags) in listOf(
         "" to emptyList(),
         "NoFma" to listOf("-XX:-UseFMA"),
