@@ -36,9 +36,6 @@ Koblas follows BLAS conventions for column-major matrices, strided vectors and i
 The leading dimension (lda) is the stride from one column to the next, measured in elements.
 Matrix entry A(i, j) sits at `offset + i + j * lda` and vector entry i at `offset + i * stride`.
 
-When porting Fortran BLAS code, use zero-based offsets and indices. For example, iamax returns
-the index of an element with the largest absolute value, or -1 if the vector is empty.
-
 The vector offset always points to the first element visited. To read a vector backwards,
 start at its last element and use a negative stride.
 
