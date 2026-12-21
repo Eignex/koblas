@@ -23,12 +23,12 @@ internal fun timingMode(case: BenchCase): String =
     if (case.operation in nonMutatingVectorOps) "arithmetic" else "reset-and-arithmetic"
 
 /** Check the timed Level 2/3 operation against [KoblasEngine.scalar] before returning it to the runner. */
-private fun verifiedLevel23(
+private inline fun verifiedLevel23(
     case: BenchCase,
     engine: KoblasEngine,
     initial: DoubleArray,
     resultIndex: Int = 0,
-    apply: (KoblasEngine, DoubleArray) -> Unit,
+    crossinline apply: (KoblasEngine, DoubleArray) -> Unit,
 ): CaseWork {
     val actual = initial.copyOf()
     apply(engine, actual)
