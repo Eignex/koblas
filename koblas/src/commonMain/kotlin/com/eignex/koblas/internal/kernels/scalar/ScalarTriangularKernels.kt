@@ -46,10 +46,16 @@ internal object ScalarTriangularKernels : TriangularKernels {
                 }
             }
             while (r < sides) {
-                solveSide(
-                    t, n, base, size, transposed, lower, storedLower, unitDiag,
-                    x, xOffset + r * rhsStride, orderStride,
-                )
+                if (orderStride == 1) {
+                    solveSideUnit(
+                        t, n, base, size, transposed, lower, storedLower, unitDiag, x, xOffset + r * rhsStride,
+                    )
+                } else {
+                    solveSideStrided(
+                        t, n, base, size, transposed, lower, storedLower, unitDiag,
+                        x, xOffset + r * rhsStride, orderStride,
+                    )
+                }
                 r++
             }
         } else {
@@ -64,10 +70,16 @@ internal object ScalarTriangularKernels : TriangularKernels {
                 }
             }
             while (r < sides) {
-                multiplySide(
-                    t, n, base, size, transposed, lower, storedLower, unitDiag,
-                    x, xOffset + r * rhsStride, orderStride,
-                )
+                if (orderStride == 1) {
+                    multiplySideUnit(
+                        t, n, base, size, transposed, lower, storedLower, unitDiag, x, xOffset + r * rhsStride,
+                    )
+                } else {
+                    multiplySideStrided(
+                        t, n, base, size, transposed, lower, storedLower, unitDiag,
+                        x, xOffset + r * rhsStride, orderStride,
+                    )
+                }
                 r++
             }
         }
@@ -159,7 +171,44 @@ internal object ScalarTriangularKernels : TriangularKernels {
         }
     }
 
-    private fun solveSide(
+    private fun solveSideUnit(
+        t: DoubleArray,
+        n: Int,
+        base: Int,
+        size: Int,
+        transposed: Boolean,
+        lower: Boolean,
+        storedLower: Boolean,
+        unitDiag: Boolean,
+        x: DoubleArray,
+        origin: Int,
+    ) {
+        if (transposed) {
+            for (step in 0 until size) {
+                val p = if (lower) step else size - 1 - step
+                val column = base + p * n
+                val from = if (storedLower) p + 1 else 0
+                val end = if (storedLower) size else p
+                var value = x[origin + p]
+                for (q in from until end) value -= t[column + q] * x[origin + q]
+                if (!unitDiag) value /= t[column + p]
+                x[origin + p] = value
+            }
+        } else {
+            for (step in 0 until size) {
+                val p = if (lower) step else size - 1 - step
+                val column = base + p * n
+                var value = x[origin + p]
+                if (!unitDiag) value /= t[column + p]
+                x[origin + p] = value
+                val from = if (storedLower) p + 1 else 0
+                val end = if (storedLower) size else p
+                for (q in from until end) x[origin + q] -= t[column + q] * value
+            }
+        }
+    }
+
+    private fun solveSideStrided(
         t: DoubleArray,
         n: Int,
         base: Int,
@@ -180,27 +229,19 @@ internal object ScalarTriangularKernels : TriangularKernels {
             val end = if (storedLower) size else p
             var value = x[at]
             if (transposed) {
-                if (orderStride == 1) {
-                    for (q in from until end) value -= t[column + q] * x[origin + q]
-                } else {
-                    var xi = origin + from * orderStride
-                    for (q in from until end) {
-                        value -= t[column + q] * x[xi]
-                        xi += orderStride
-                    }
+                var xi = origin + from * orderStride
+                for (q in from until end) {
+                    value -= t[column + q] * x[xi]
+                    xi += orderStride
                 }
             }
             if (!unitDiag) value /= t[column + p]
             x[at] = value
             if (!transposed) {
-                if (orderStride == 1) {
-                    for (q in from until end) x[origin + q] -= t[column + q] * value
-                } else {
-                    var xi = origin + from * orderStride
-                    for (q in from until end) {
-                        x[xi] -= t[column + q] * value
-                        xi += orderStride
-                    }
+                var xi = origin + from * orderStride
+                for (q in from until end) {
+                    x[xi] -= t[column + q] * value
+                    xi += orderStride
                 }
             }
         }
@@ -289,7 +330,43 @@ internal object ScalarTriangularKernels : TriangularKernels {
         }
     }
 
-    private fun multiplySide(
+    private fun multiplySideUnit(
+        t: DoubleArray,
+        n: Int,
+        base: Int,
+        size: Int,
+        transposed: Boolean,
+        lower: Boolean,
+        storedLower: Boolean,
+        unitDiag: Boolean,
+        x: DoubleArray,
+        origin: Int,
+    ) {
+        if (transposed) {
+            for (step in 0 until size) {
+                val p = if (lower) size - 1 - step else step
+                val column = base + p * n
+                val from = if (storedLower) p + 1 else 0
+                val end = if (storedLower) size else p
+                val own = x[origin + p]
+                var value = if (unitDiag) own else t[column + p] * own
+                for (q in from until end) value += t[column + q] * x[origin + q]
+                x[origin + p] = value
+            }
+        } else {
+            for (step in 0 until size) {
+                val p = if (lower) size - 1 - step else step
+                val column = base + p * n
+                val from = if (storedLower) p + 1 else 0
+                val end = if (storedLower) size else p
+                val own = x[origin + p]
+                for (q in from until end) x[origin + q] += t[column + q] * own
+                if (!unitDiag) x[origin + p] = t[column + p] * own
+            }
+        }
+    }
+
+    private fun multiplySideStrided(
         t: DoubleArray,
         n: Int,
         base: Int,
@@ -311,24 +388,16 @@ internal object ScalarTriangularKernels : TriangularKernels {
             val own = x[at]
             var value = if (unitDiag) own else t[column + p] * own
             if (transposed) {
-                if (orderStride == 1) {
-                    for (q in from until end) value += t[column + q] * x[origin + q]
-                } else {
-                    var xi = origin + from * orderStride
-                    for (q in from until end) {
-                        value += t[column + q] * x[xi]
-                        xi += orderStride
-                    }
+                var xi = origin + from * orderStride
+                for (q in from until end) {
+                    value += t[column + q] * x[xi]
+                    xi += orderStride
                 }
             } else {
-                if (orderStride == 1) {
-                    for (q in from until end) x[origin + q] += t[column + q] * own
-                } else {
-                    var xi = origin + from * orderStride
-                    for (q in from until end) {
-                        x[xi] += t[column + q] * own
-                        xi += orderStride
-                    }
+                var xi = origin + from * orderStride
+                for (q in from until end) {
+                    x[xi] += t[column + q] * own
+                    xi += orderStride
                 }
             }
             x[at] = value

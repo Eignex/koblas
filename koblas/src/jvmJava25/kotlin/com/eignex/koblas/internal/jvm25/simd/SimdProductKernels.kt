@@ -239,52 +239,7 @@ internal object SimdProductKernels : PackedProductKernels {
         var ap = aOffset
         var bp = bOffset
         var step = 0
-        while (step + 2 <= depth) {
-            var a0 = DoubleVector.fromArray(SPECIES, a, ap)
-            var a1 = DoubleVector.fromArray(SPECIES, a, ap + LANE)
-            var coefficient = DoubleVector.broadcast(SPECIES, b[bp])
-            c00 = multiplyAdd(a0, coefficient, c00)
-            c10 = multiplyAdd(a1, coefficient, c10)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 1])
-            c01 = multiplyAdd(a0, coefficient, c01)
-            c11 = multiplyAdd(a1, coefficient, c11)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 2])
-            c02 = multiplyAdd(a0, coefficient, c02)
-            c12 = multiplyAdd(a1, coefficient, c12)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 3])
-            c03 = multiplyAdd(a0, coefficient, c03)
-            c13 = multiplyAdd(a1, coefficient, c13)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 4])
-            c04 = multiplyAdd(a0, coefficient, c04)
-            c14 = multiplyAdd(a1, coefficient, c14)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 5])
-            c05 = multiplyAdd(a0, coefficient, c05)
-            c15 = multiplyAdd(a1, coefficient, c15)
-            a0 = DoubleVector.fromArray(SPECIES, a, ap + ROWS)
-            a1 = DoubleVector.fromArray(SPECIES, a, ap + ROWS + LANE)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS])
-            c00 = multiplyAdd(a0, coefficient, c00)
-            c10 = multiplyAdd(a1, coefficient, c10)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 1])
-            c01 = multiplyAdd(a0, coefficient, c01)
-            c11 = multiplyAdd(a1, coefficient, c11)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 2])
-            c02 = multiplyAdd(a0, coefficient, c02)
-            c12 = multiplyAdd(a1, coefficient, c12)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 3])
-            c03 = multiplyAdd(a0, coefficient, c03)
-            c13 = multiplyAdd(a1, coefficient, c13)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 4])
-            c04 = multiplyAdd(a0, coefficient, c04)
-            c14 = multiplyAdd(a1, coefficient, c14)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 5])
-            c05 = multiplyAdd(a0, coefficient, c05)
-            c15 = multiplyAdd(a1, coefficient, c15)
-            ap += 2 * ROWS
-            bp += 2 * WIDE_TILE_COLUMNS
-            step += 2
-        }
-        if (step < depth) {
+        while (step < depth) {
             val a0 = DoubleVector.fromArray(SPECIES, a, ap)
             val a1 = DoubleVector.fromArray(SPECIES, a, ap + LANE)
             var coefficient = DoubleVector.broadcast(SPECIES, b[bp])
@@ -305,6 +260,9 @@ internal object SimdProductKernels : PackedProductKernels {
             coefficient = DoubleVector.broadcast(SPECIES, b[bp + 5])
             c05 = multiplyAdd(a0, coefficient, c05)
             c15 = multiplyAdd(a1, coefficient, c15)
+            ap += ROWS
+            bp += WIDE_TILE_COLUMNS
+            step++
         }
         val alphaVec = DoubleVector.broadcast(SPECIES, alpha)
         storeColumnAccumulate(c, cOffset, alphaVec, c00, c10)
@@ -343,52 +301,7 @@ internal object SimdProductKernels : PackedProductKernels {
         var ap = aOffset
         var bp = bOffset
         var step = 0
-        while (step + 2 <= depth) {
-            var a0 = DoubleVector.fromArray(SPECIES, a, ap)
-            var a1 = DoubleVector.fromArray(SPECIES, a, ap + LANE)
-            var coefficient = DoubleVector.broadcast(SPECIES, b[bp])
-            c00 = multiplyAdd(a0, coefficient, c00)
-            c10 = multiplyAdd(a1, coefficient, c10)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 1])
-            c01 = multiplyAdd(a0, coefficient, c01)
-            c11 = multiplyAdd(a1, coefficient, c11)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 2])
-            c02 = multiplyAdd(a0, coefficient, c02)
-            c12 = multiplyAdd(a1, coefficient, c12)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 3])
-            c03 = multiplyAdd(a0, coefficient, c03)
-            c13 = multiplyAdd(a1, coefficient, c13)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 4])
-            c04 = multiplyAdd(a0, coefficient, c04)
-            c14 = multiplyAdd(a1, coefficient, c14)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + 5])
-            c05 = multiplyAdd(a0, coefficient, c05)
-            c15 = multiplyAdd(a1, coefficient, c15)
-            a0 = DoubleVector.fromArray(SPECIES, a, ap + ROWS)
-            a1 = DoubleVector.fromArray(SPECIES, a, ap + ROWS + LANE)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS])
-            c00 = multiplyAdd(a0, coefficient, c00)
-            c10 = multiplyAdd(a1, coefficient, c10)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 1])
-            c01 = multiplyAdd(a0, coefficient, c01)
-            c11 = multiplyAdd(a1, coefficient, c11)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 2])
-            c02 = multiplyAdd(a0, coefficient, c02)
-            c12 = multiplyAdd(a1, coefficient, c12)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 3])
-            c03 = multiplyAdd(a0, coefficient, c03)
-            c13 = multiplyAdd(a1, coefficient, c13)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 4])
-            c04 = multiplyAdd(a0, coefficient, c04)
-            c14 = multiplyAdd(a1, coefficient, c14)
-            coefficient = DoubleVector.broadcast(SPECIES, b[bp + WIDE_TILE_COLUMNS + 5])
-            c05 = multiplyAdd(a0, coefficient, c05)
-            c15 = multiplyAdd(a1, coefficient, c15)
-            ap += 2 * ROWS
-            bp += 2 * WIDE_TILE_COLUMNS
-            step += 2
-        }
-        if (step < depth) {
+        while (step < depth) {
             val a0 = DoubleVector.fromArray(SPECIES, a, ap)
             val a1 = DoubleVector.fromArray(SPECIES, a, ap + LANE)
             var coefficient = DoubleVector.broadcast(SPECIES, b[bp])
@@ -409,6 +322,9 @@ internal object SimdProductKernels : PackedProductKernels {
             coefficient = DoubleVector.broadcast(SPECIES, b[bp + 5])
             c05 = multiplyAdd(a0, coefficient, c05)
             c15 = multiplyAdd(a1, coefficient, c15)
+            ap += ROWS
+            bp += WIDE_TILE_COLUMNS
+            step++
         }
         val alphaVec = DoubleVector.broadcast(SPECIES, alpha)
         storeColumnOverwrite(c, cOffset, alphaVec, c00, c10)
@@ -909,7 +825,7 @@ internal object SimdProductKernels : PackedProductKernels {
     /** `c += alpha · accumulated` over one lane block; inline keeps vector arguments in registers. */
     @Suppress("NOTHING_TO_INLINE")
     private inline fun storeAccumulate(c: DoubleArray, at: Int, alphaVec: DoubleVector, accumulated: DoubleVector) {
-        multiplyAdd(accumulated, alphaVec, DoubleVector.fromArray(SPECIES, c, at)).intoArray(c, at)
+        DoubleVector.fromArray(SPECIES, c, at).add(accumulated.mul(alphaVec)).intoArray(c, at)
     }
 
     /** `c = alpha · accumulated` over one lane block without reading the destination. */

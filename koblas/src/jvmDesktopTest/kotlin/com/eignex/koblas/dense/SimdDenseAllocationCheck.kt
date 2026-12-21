@@ -437,6 +437,13 @@ internal object SimdDenseAllocationCheck {
             )
             wideTarget[0]
         }
+        assertAllocationFree("gemm over one depth block overwrite", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
+            kernels.scheduleGemm(
+                1e-12, wide, 0, PRODUCT_ORDER, false, wide, 0, PRODUCT_ORDER, false,
+                PRODUCT_ORDER, 0.0, wideTarget, 0, PRODUCT_ORDER, PRODUCT_ORDER, PRODUCT_ORDER, pool,
+            )
+            wideTarget[0]
+        }
         assertAllocationFree("gemm over several depth blocks", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
             kernels.scheduleGemm(
                 1e-12, deepLeft, 0, narrow, false, deepRight, 0, PRODUCT_DEPTH, false,
