@@ -5,7 +5,6 @@ internal enum class OperatingSystem { Linux, MacOs, Windows, Other }
 internal enum class Architecture { X86_64, Arm64, Other }
 internal enum class CpuClass { X86_64, Avx2, Avx512, Arm64, Sve }
 
-/** Process facts used by engine selection and internal tuning. */
 internal data class HostPlatform(
     val operatingSystem: OperatingSystem,
     val architecture: Architecture,
@@ -14,7 +13,6 @@ internal data class HostPlatform(
 
 internal expect fun hostPlatform(): HostPlatform
 
-/** Reads the first value for [key] from `/proc/cpuinfo` on Linux, or null when unavailable. */
 internal expect fun readLinuxCpuInfo(key: String): String?
 
 internal fun cpuClass(architecture: Architecture, flags: String?): CpuClass? {
@@ -35,10 +33,7 @@ internal fun cpuClass(architecture: Architecture, flags: String?): CpuClass? {
     }
 }
 
-/**
- * Host facts from one platform's probes. Only Linux has a CPU information file to read, and Apple silicon
- * has Advanced SIMD without reporting it anywhere.
- */
+// Apple silicon supports Advanced SIMD without a Linux-style CPU flags file.
 internal fun detectHost(os: OperatingSystem, arch: Architecture, cpuInfo: (key: String) -> String?): HostPlatform {
     val flags = when {
         os == OperatingSystem.Linux -> cpuInfo(if (arch == Architecture.Arm64) "Features" else "flags")

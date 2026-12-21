@@ -6,8 +6,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 class TriangularKernelsTest {
-    // The scheduling does clamp what it is given, but a recommendation wider than the call has right-hand
-    // sides answers about work that is not there, and the next caller need not clamp.
     @Test
     fun `a substitution backend recommends a group inside the sides it was asked about`() =
         withBackends { _, _, triangles ->

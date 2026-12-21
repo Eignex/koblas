@@ -14,8 +14,6 @@ class SymmetricSchedulingTest {
 
     @Test
     fun `symm matches gemm on the full matrix and reads only the selected triangle`() = withEngines { blas ->
-        // The last order is past one symmetric block, so a zero beta also has to overwrite the strips beside
-        // the diagonal blocks rather than scale them.
         for (n in intArrayOf(1, 5, 12, SYMMETRIC_BLOCK + 3)) {
             for (lower in booleanArrayOf(true, false)) {
                 val p = 4
@@ -67,7 +65,6 @@ class SymmetricSchedulingTest {
         val start = randomMatrix(rows, columns, rng)
         val expected = start.copyOf()
         val actual = start.copyOf()
-        // The full symmetric oracle is independent of the poisoned half.
         ReferenceBlas.symm(0.875, full, b, -0.25, expected, lower = true, right = right)
 
         blas.symm(0.875, poisoned, b, -0.25, actual, lower, right)
@@ -80,8 +77,7 @@ class SymmetricSchedulingTest {
         )
     }
 
-    // The strips beside the diagonal shrink with every block, so more blocks than a workspace retains lengths
-    // expose scratch sized by the strip rather than by the block.
+    // More shrinking strips than the pool retains will expose scratch buffers sized by strip length.
     @Test
     fun `a long thin symmetric product retains bounded scratch`() = withEngines { blas ->
         val order = (MAX_IDLE_LENGTHS + 2) * SYMMETRIC_BLOCK

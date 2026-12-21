@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Independent windows and extents.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.scheduling
 
@@ -7,16 +7,8 @@ import com.eignex.koblas.internal.kernels.TriangularKernels
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrow
 
-/*
- * Triangular solve and multiply from either side share one normalized triangle `M`.
- * A right-side call flips the transpose because `X · op(T) = B` is `op(T)ᵀ · x = b` per row.
- * Traversal and product windows then follow `M`'s dependencies.
- */
-
-/** Diagonal substitution depth. */
 internal const val TRIANGULAR_DIAGONAL_BLOCK: Int = 64
 
-/** Substitute each diagonal block before its disjoint product update. */
 internal inline fun forEachTriangularBlock(
     order: Int,
     block: Int,
@@ -31,10 +23,7 @@ internal inline fun forEachTriangularBlock(
     }
 }
 
-/**
- * Triangular solve or multiply over coefficients already staged against overlap with [b].
- * Scale right-hand sides by [alpha] before substitution; other placements may round differently.
- */
+// A right-side solve becomes a left-side solve per row because `X · op(T) = B` implies `op(T)ᵀ · Xᵀ = Bᵀ`.
 internal fun KernelSet.scheduleTriangularMatrix(
     alpha: Double,
     a: DoubleArray,
@@ -184,5 +173,4 @@ internal inline fun forEachTrianglePanel(
     }
 }
 
-/** Vector substitution depth, independent of [TRIANGULAR_DIAGONAL_BLOCK]. */
 internal const val TRIANGULAR_VECTOR_BLOCK: Int = 64

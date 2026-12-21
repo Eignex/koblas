@@ -15,5 +15,4 @@ internal expect class NativeLibrary {
     }
 }
 
-/** Set a process environment variable before the library performs arithmetic. */
 internal expect fun setNativeEnvironmentVariable(name: String, value: String)

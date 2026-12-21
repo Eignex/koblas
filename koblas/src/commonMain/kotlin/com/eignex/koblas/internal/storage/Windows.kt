@@ -1,20 +1,17 @@
-@file:Suppress("LongParameterList") // Independent windows and extents.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.storage
 
-/** First selected row in a column, clipped to the logical row extent. Null selects the full column. */
+// A null triangle selects the full column.
 internal fun selectedRowStart(column: Int, rows: Int, lower: Boolean?): Int =
     if (lower == true) minOf(column, rows) else 0
 
-/** Exclusive end of selected rows, clipped to the logical row extent. */
 internal fun selectedRowEnd(column: Int, rows: Int, lower: Boolean?): Int =
     if (lower == false) minOf(column, rows - 1) + 1 else rows
 
-/** Whether the logical matrix occupies the whole buffer in compact column-major order. */
 internal fun isWholeMatrix(values: DoubleArray, offset: Int, rows: Int, cols: Int, lda: Int): Boolean =
     offset == 0 && lda == rows && values.size.toLong() == rows.toLong() * cols
 
-/** Whether two vector windows address at least one common buffer entry. */
 internal fun windowsOverlap(
     aValues: DoubleArray,
     aOffset: Int,
@@ -47,7 +44,6 @@ internal fun windowsOverlap(
     return false
 }
 
-/** Identical logical vector addressing maps every index to the same backing element. */
 internal fun sameVectorMapping(
     aValues: DoubleArray,
     aOffset: Int,

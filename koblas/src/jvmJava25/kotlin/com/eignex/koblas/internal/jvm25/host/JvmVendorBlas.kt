@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions", "LongParameterList") // the CBLAS double-precision surface
+@file:Suppress("TooManyFunctions", "LongParameterList")
 
 package com.eignex.koblas.internal.jvm25.host
 
@@ -8,13 +8,6 @@ import com.eignex.koblas.internal.host.*
 import java.lang.foreign.Arena
 import java.lang.invoke.MethodHandle
 
-/**
- * A vendor BLAS reached through `java.lang.foreign`.
- *
- * Exported handles are bound once at construction into an immutable table so concurrent calls share no
- * mutable state. Each call opens a confined arena, copies its operands in, makes one non-critical downcall,
- * copies its outputs back, and closes the arena on the way out including on an exception.
- */
 internal class JvmVendorBlas(private val library: JvmVendorLibrary) : HostBlas {
     override fun minimumLength(implementation: EngineImplementation): Int = 1
 

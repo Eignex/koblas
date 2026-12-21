@@ -22,7 +22,6 @@ class SimdRuntimeTest {
     }
 }
 
-/** Also checked in the runtime harness, where `UseFMA` is explicitly disabled. */
 internal fun assertHardwareFmaAgreesWithVm() {
     val reported = runCatching {
         ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java).getVMOption("UseFMA").value

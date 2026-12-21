@@ -6,11 +6,6 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 import kotlin.test.Test
 
-/**
- * Default-engine probes bound allocation around accelerated calls. Portable correctness belongs to conformance
- * tests. Uninstrumented SIMD tasks measure numerical kernels and complete accelerated calls without coverage
- * instrumentation changing carrier allocation.
- */
 @RunWith(Parameterized::class)
 class DenseOpsAllocationTest internal constructor(private val case: AllocationCase) {
     @Test

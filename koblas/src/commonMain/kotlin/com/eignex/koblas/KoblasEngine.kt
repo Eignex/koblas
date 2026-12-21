@@ -12,29 +12,26 @@ import com.eignex.koblas.internal.scheduling.*
 import com.eignex.koblas.internal.storage.*
 
 /**
- * Dense Levels 1-3 BLAS over primitive [DoubleArray] windows through one immutable engine.
+ * An immutable engine for dense BLAS Levels 1–3 over [DoubleArray] windows.
  *
- * The portable engine runs the shared schedule over its own kernels; the default [koblas] engine routes
- * between owned kernels by measured cutoffs; an automatic engine also uses one optional host library above
- * its cutoffs and otherwise runs the same schedule over its owned kernels; a named vendor engine from
- * [KoblasEngine.vendor] uses portable coverage for routines its library does not export. [koblas] selects
- * the owned engine unless startup configuration overrides it.
+ * The shared [koblas] engine defaults to [KoblasEngine.owned], which selects scalar or SIMD kernels by
+ * size. [KoblasEngine.auto] can also use a compatible host library above its cutoffs. [KoblasEngine.vendor]
+ * uses the requested library with portable fallback for missing routines.
  *
- * Matrices are column-major. Entry `A(i, j)` lives at `offset + i + j * lda`, where the leading dimension
- * `lda` is the stride between columns in elements. Transpose flags let callers use the original storage.
- * Vector entry `i` lives at `offset + i * stride`. The offset addresses the first logical entry even
- * when the stride is negative.
+ * Matrices are column-major. Entry `A(i, j)` is at `offset + i + j * lda`, where `lda` is the spacing between
+ * columns in elements. Transpose flags let callers use the original storage.
+ * Vector entry `i` is at `offset + i * stride`. The offset addresses the first logical entry even for
+ * negative strides.
  *
  * Routines validate windows before writing and throw [IllegalArgumentException] for invalid dimensions,
  * leading dimensions, zero vector strides, or out-of-bounds windows.
  *
- * Following standard BLAS conventions, mutable destinations must not overlap input windows in [axpy] or
- * Level 2 and Level 3 routines, and callers must stage partial overlaps for [rot] and [swap]. [copy]
- * handles overlapping windows safely. Concurrent calls may share read-only inputs; each destination must
- * be disjoint from all windows used by other concurrent calls.
+ * Destinations must not overlap inputs in [axpy] or Level 2 and 3 routines. Callers must stage partial
+ * overlaps for [rot] and [swap]. [copy] handles overlap safely. Concurrent calls may share read-only inputs.
+ * Each destination must be disjoint from all windows used by other concurrent calls.
  *
- * Routines preserve BLAS no-read rules. Rounding, reduction order and unspecified exceptional results
- * depend on the selected engine.
+ * Routines preserve BLAS no-read rules. Rounding, reduction order and unspecified exceptional results depend
+ * on the selected engine.
  */
 public class KoblasEngine internal constructor(
     /** Implementation identifier for diagnostics. */
@@ -54,7 +51,6 @@ public class KoblasEngine internal constructor(
         else -> VectorDispatch(name, roles.vectors, host, tuning)
     }
 
-    /** Direct Level 1 kernel entry: scalar singleton, exact host binding, or thresholded dispatcher. */
     internal val vectors: VectorKernels = when {
         vectorDispatch != null -> vectorDispatch
         roles == null -> requireNotNull(host) { "Exact engine $name has no host binding" }
@@ -121,11 +117,9 @@ public class KoblasEngine internal constructor(
     /** Engine selection for startup configuration, tests and comparisons. */
     public companion object {
         /**
-         * Selects the same engine as the `koblas.engine` property or `KOBLAS_ENGINE` environment setting.
-         * Accepts owned, auto, scalar, simd or a [Vendor.vendorName], ignoring case and surrounding whitespace.
-         * Owned is the default: the owned kernels under the platform's measured cutoffs, without a host
-         * library. Auto adds the first available compatible vendor above its cutoffs.
-         * Assign the result to [koblas] during ordered startup to configure the default engine.
+         * Selects an engine by the same rules as `koblas.engine` and `KOBLAS_ENGINE`. Accepts `owned`
+         * (default), `auto`, `scalar`, `simd` or a [Vendor.vendorName], ignoring case and surrounding
+         * whitespace. Assign the result to [koblas] during startup to change the shared engine.
          *
          * @throws IllegalArgumentException for an unknown name.
          * @throws IllegalStateException when the requested engine is unavailable.
@@ -133,11 +127,10 @@ public class KoblasEngine internal constructor(
         @kotlin.jvm.JvmStatic
         public fun select(setting: String): KoblasEngine = engineFromSetting(setting)
 
-        /** Opens [vendor] with portable coverage, just as selecting its name through [select]; null if unavailable. */
+        /** Opens [vendor] with portable fallback for missing routines, or returns null if unavailable. */
         @kotlin.jvm.JvmStatic
         public fun vendor(vendor: Vendor): KoblasEngine? = configuredVendorEngine(vendor)
 
-        /** Opens exactly [vendor] for internal tests and benchmarks; null if unavailable. */
         internal fun exactVendor(vendor: Vendor): KoblasEngine? = exactVendorEngine(vendor)
 
         /** Owned kernels under the platform's measured cutoffs, with no host library lookup. */
@@ -153,10 +146,8 @@ public class KoblasEngine internal constructor(
         public val scalar: KoblasEngine get() = scalarEngine
 
         /**
-         * The JVM Vector API engine, available on JDK 25+ with the Vector API module enabled, or null otherwise.
-         *
-         * On the JVM, [koblas] retains these kernels when available, alongside its selected host library.
-         * A window too short or too strided for a vector body runs a portable fallback.
+         * The JVM SIMD engine, available on JDK 25+ with the Vector API module enabled, or null otherwise.
+         * Short or strided windows may fall back to portable kernels.
          */
         @get:kotlin.jvm.JvmStatic
         public val simd: KoblasEngine? get() = simdEngine
@@ -231,7 +222,7 @@ public class KoblasEngine internal constructor(
         vectors.axpy(y, 0, alpha, x, 0, n, 1, 1)
     }
 
-    /** Adds `alpha * x` into [y] over [n] entries; zero [alpha] reads no entries. [y] must not partially overlap [x]. */
+    /** Adds `alpha * x` into [y] over [n] entries. Zero [alpha] reads no entries. [y] must not overlap [x]. */
     public fun axpy(
         n: Int,
         alpha: Double,
@@ -1044,19 +1035,15 @@ public class KoblasEngine internal constructor(
 }
 
 /**
- * The shared BLAS engine used by libraries targeting this Koblas instance.
+ * The shared BLAS engine. Selection checks the JVM property `koblas.engine`, then the environment variable
+ * `KOBLAS_ENGINE`, and defaults to [KoblasEngine.owned]. Only `auto` and named vendors look up a host library.
  *
- * Initialized from `koblas.engine` on JVM, then `KOBLAS_ENGINE`, or else the owned kernels under the
- * platform's measured cutoffs. A host library is looked up only when a setting names one or asks for `auto`.
- * Applications may assign an engine during startup, before libraries use Koblas or concurrent work begins.
- * Callers own startup order and safe publication; reads and writes are unsynchronized.
+ * Assign during startup, before libraries use Koblas or concurrent work begins. Access is unsynchronized, so
+ * callers are responsible for safe publication.
  *
- * The initial default is constructed before an assignment, so launch settings must be valid even when
- * overridden programmatically.
- *
- * On JDK 25+ with the Vector API module enabled, constructing the owned default initializes the
- * Vector API once per process, even if a later call never reaches a SIMD kernel. A launch setting such as
- * `scalar` avoids that; an assignment happens after the default has been constructed.
+ * Launch settings must be valid even when assigning an engine because the initial engine is constructed first.
+ * On JDK 25+ with the Vector API module enabled, the owned default initializes the Vector API even if no call
+ * uses SIMD. Select `scalar` at launch to avoid this initialization.
  */
 @get:kotlin.jvm.JvmName("getDefault")
 @set:kotlin.jvm.JvmName("setDefault")

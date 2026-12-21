@@ -21,7 +21,6 @@ import platform.posix.setenv
 
 private typealias DlAddrFn = CFunction<(COpaquePointer?, CPointer<ByteVar>?) -> Int>
 
-/** POSIX loader shared by Linux and Apple targets. */
 internal actual class NativeLibrary private constructor(private val handle: COpaquePointer) {
     actual fun symbol(name: String): COpaquePointer? = dlsym(handle, name)
 

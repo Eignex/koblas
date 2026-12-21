@@ -18,13 +18,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * The JVM bindings to an installed vendor where they differ from the shared CBLAS conformance: operands staged
- * into foreign memory at strides far apart, shapes the shared cases do not reach, the identity of what was
- * loaded, and the threading requirement. That requirement has two halves, one compute thread per invocation
- * and bindings callable from any number of application threads at once, which conflict only if a binding hides
- * shared mutable state behind the call.
- */
 class JvmVendorBlasTest {
     private fun matrix(rows: Int, cols: Int, seed: Int) = DenseMatrix.wrap(rows, cols, vendorValues(rows * cols, seed))
 
@@ -203,8 +196,6 @@ class JvmVendorBlasTest {
             val host = requireNotNull(blas.host)
             checked++
 
-            // These are multithreaded builds by default, and one that would not hold to a single thread never
-            // opens at all. Accelerate exports no count to read back, so it is reported as unconfirmed.
             val expected =
                 if (vendor == Vendor.Accelerate) ThreadEvidence.Unconfirmed else ThreadEvidence.Confirmed
 
@@ -229,7 +220,6 @@ class JvmVendorBlasTest {
                 val barrier = CyclicBarrier(threads)
                 val work = (0 until threads).map {
                     Callable {
-                        // Each thread owns its destination; a and b are shared and read only.
                         val destination = DoubleArray(order * order)
                         val c = DenseMatrix.wrap(order, order, destination)
                         barrier.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -310,7 +300,6 @@ class JvmVendorBlasTest {
     }
 
     private companion object {
-        /** Calls per thread, as on Native: enough to interleave the threads, short enough for the test task. */
         const val REPEATS = 50
         const val TIMEOUT_SECONDS = 30L
     }

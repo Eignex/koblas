@@ -27,8 +27,6 @@ class JvmBackendTest {
         assertNull(Vendor.entries.firstNotNullOfOrNull { KoblasEngine.exactVendor(it) })
     }
 
-    // An installed host takes whole products from the default, which must not change the tile the owned
-    // product kernels block around.
     @Test
     fun `the default keeps the owned product tile with an installed host`() {
         val exact = KoblasEngine.simd ?: KoblasEngine.scalar

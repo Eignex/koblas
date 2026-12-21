@@ -1,42 +1,26 @@
-@file:Suppress("LongParameterList") // a product block carries two packed panels, its extents and its scaling
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.jvm25.simd
 
 import com.eignex.koblas.internal.kernels.*
 import jdk.incubator.vector.DoubleVector
 
-/**
- * JVM Vector API product tile with portable fallbacks.
- *
- * Two lane blocks of rows and four columns reuse each broadcast coefficient twice and each left
- * vector four times. The shape depends on the register budget, independently of the lane count;
- * packers obtain it through [tileRows] and [tileColumns].
- *
- * Packed column groups have positive-zero padding, so partial columns use the full tile body with
- * fewer stores. Partial rows use the scalar edge because masked stores allocate on this
- * implementation. [implementationsFor] reports both bodies when needed.
- */
+// Each broadcast serves two row vectors, and each left vector serves four columns. Zero padding lets partial
+// columns use the full tile with fewer stores.
 internal object SimdProductKernels : PackedProductKernels {
     override val id: String = "jvm-simd"
 
     private val SPECIES = SIMD_SPECIES
     private val LANE = SPECIES.length()
 
-    /** Two lane blocks per register tile. */
     private val ROWS = ROW_BLOCKS * LANE
 
-    /** Stored, for the reason [SimdPanelKernels] stores its own. */
     override val name: String = "simd-tile(${ROWS}x$TILE_COLUMNS)"
 
     override val tileRows: Int get() = ROWS
 
     override val tileColumns: Int get() = TILE_COLUMNS
 
-    /**
-     * The bodies a block of these extents reaches: the vector tile for whole lane-block rows, and the
-     * scalar edge for the rows a last tile does not fill, in that order because that is the order the row
-     * sweep below takes them in.
-     */
     override fun implementationsFor(rows: Int, columns: Int, depth: Int): List<String> = when {
         rows <= 0 || columns <= 0 || depth <= 0 -> emptyList()
         rows < ROWS -> listOf(EDGE_NAME)
@@ -92,7 +76,6 @@ internal object SimdProductKernels : PackedProductKernels {
         }
     }
 
-    /** Each left vector serves all four columns in one pass over the depth. */
     private fun tile(
         depth: Int,
         a: DoubleArray,
@@ -141,12 +124,7 @@ internal object SimdProductKernels : PackedProductKernels {
         if (presentColumns > 3) storeColumn(c, cOffset + 3 * ldc, alpha, c03, c13)
     }
 
-    /**
-     * Scalar row edge, bounded by [tileRows] minus one rows.
-     *
-     * Packed inputs are padded, but destination columns end inside a lane block. Masked stores allocate
-     * per vector on this implementation, so [implementationsFor] reports a scalar edge instead.
-     */
+    // Partial rows use scalar stores because masked stores allocate on this JVM.
     private fun edgeTile(
         depth: Int,
         a: DoubleArray,
@@ -178,30 +156,21 @@ internal object SimdProductKernels : PackedProductKernels {
         }
     }
 
-    /** One whole destination column of a tile, with every lane of both blocks inside the window. */
+    // Inline both store helpers to keep vector arguments in registers even when the JIT refuses to inline.
     @Suppress("NOTHING_TO_INLINE")
     private inline fun storeColumn(c: DoubleArray, at: Int, alpha: Double, low: DoubleVector, high: DoubleVector) {
         store(c, at, alpha, low)
         store(c, at + LANE, alpha, high)
     }
 
-    /**
-     * `c += alpha · accumulated` over a whole lane block.
-     *
-     * Inline to keep [DoubleVector] arguments in registers rather than materializing heap objects.
-     * A branch at writeback also prevents allocation elimination, so beta is applied before the tiles.
-     */
     @Suppress("NOTHING_TO_INLINE")
     private inline fun store(c: DoubleArray, at: Int, alpha: Double, accumulated: DoubleVector) {
         DoubleVector.fromArray(SPECIES, c, at).add(accumulated.mul(alpha)).intoArray(c, at)
     }
 
-    /** Lane blocks of destination rows one tile holds. */
     private const val ROW_BLOCKS = 2
 
-    /** Destination columns one tile holds, which is a register budget and not a lane count. */
     private const val TILE_COLUMNS = 4
 
-    /** What the scalar last row block reports, so a vector body's name never stands for it. */
     private const val EDGE_NAME = "scalar-tile-edge"
 }

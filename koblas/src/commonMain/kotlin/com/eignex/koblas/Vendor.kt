@@ -1,40 +1,28 @@
 package com.eignex.koblas
 
 /**
- * The closed set of BLAS libraries Koblas can bind.
- *
- * The supported library bindings are fixed at compile time. Internal tuning chooses among
- * available bindings; explicit selection opens one named vendor.
+ * BLAS libraries supported by [KoblasEngine.vendor]. Bindings check the integer ABI and configure
+ * single-threaded execution. Thread settings can affect other callers of the same library in this process.
  */
 public enum class Vendor(
-    /** Name used in reports and route descriptions. */
+    /** Name accepted by [KoblasEngine.select]. */
     public val vendorName: String,
 ) {
     /**
-     * Apple's system BLAS, supplied by macOS and installed with it.
-     *
-     * Accelerate exports no thread-count entry point, so single-thread execution is requested through
-     * `VECLIB_MAXIMUM_THREADS` rather than confirmed through a library query.
+     * Apple's system BLAS on macOS. Koblas requests one thread through `VECLIB_MAXIMUM_THREADS` because
+     * Accelerate exposes no thread-count query.
      */
     Accelerate("Accelerate"),
 
-    /**
-     * Intel oneAPI Math Kernel Library, reached through its single dispatching runtime.
-     */
+    /** Intel oneAPI Math Kernel Library through its dispatching runtime. */
     OneMkl("oneMKL"),
 
-    /**
-     * AMD Optimizing CPU Libraries, whose BLAS is BLIS with the CBLAS interface compiled in.
-     */
+    /** AMD Optimizing CPU Libraries with the BLIS CBLAS interface. */
     Aocl("AOCL"),
 
     /** Arm Performance Libraries, in its LP64 form. */
     ArmPl("ArmPL"),
 
-    /**
-     * Distribution BLAS fallback on Linux and Windows. Default engines retain portable BLAS without any library.
-     * A binding must pass the integer-ABI probe and single-thread controls before selection; those controls
-     * also affect other callers of the same loaded library in this process.
-     */
+    /** OpenBLAS on Linux and Windows. */
     OpenBlas("OpenBLAS"),
 }

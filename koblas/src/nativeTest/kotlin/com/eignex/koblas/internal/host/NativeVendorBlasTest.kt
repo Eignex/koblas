@@ -1,8 +1,5 @@
-// Workers are the only multi-thread primitive Kotlin/Native exposes today, so the obsolete marker is
-// accepted rather than worked around; nothing production-side depends on it.
 @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
-// detekt exempts backtick test names and undocumented test functions on the standard test paths only, and
-// this is not one of them, so each case below carries its own KDoc.
+// The backtick test name exemption excludes nativeTest.
 @file:Suppress("FunctionNaming")
 
 package com.eignex.koblas.internal.host
@@ -19,17 +16,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/**
- * Checks single-threaded host computation with concurrent callers. Workers share read-only
- * operands and own their destinations and workspaces.
- *
- * The shapes are checked against the host policy so portable fallback cannot imply host coverage.
- * Unit product multipliers satisfy the host policy; distinct destination multipliers identify workers.
- */
+/** Check host eligibility so portable fallback cannot mask missing vendor coverage. */
 class NativeVendorBlasTest {
     private class Task(val a: DenseMatrix, val b: DenseMatrix, val beta: Double)
 
-    /** Whether a product of these extents is one the automatic engine hands to a library, asserted not assumed. */
     private fun assertHostEligible(rows: Int, columns: Int, depth: Int, what: String) {
         if (automatic.host == null) {
             println(
@@ -40,7 +30,7 @@ class NativeVendorBlasTest {
         }
     }
 
-    /** Eight workers, one shared pair of operands, and a destination and a workspace each. */
+    /** Distinct beta values identify results from each worker. */
     @Test
     fun `concurrent dense calls over shared inputs give each caller the answer it would get alone`() {
         val rng = Random(31)
@@ -52,7 +42,6 @@ class NativeVendorBlasTest {
         val futures = (0 until WORKERS).map { index ->
             val worker = Worker.start()
             worker to worker.execute(TransferMode.SAFE, { Task(a, b, betaFor(index)) }) { task ->
-                // Every worker owns these two; nothing below them is shared but the read-only operands.
                 val destination = DenseMatrix.wrap(
                     task.a.rows,
                     task.b.cols,
@@ -77,9 +66,7 @@ class NativeVendorBlasTest {
         assertContentEquals(untouched.second, b.values, "a shared operand was written")
     }
 
-    /**
-     * Concurrent square products sharing read-only operands must not interfere across workers.
-     */
+    /** Workers share the same matrix for both operands. */
     @Test
     fun `concurrent square calls keep their own results`() {
         val rng = Random(32)
@@ -105,7 +92,7 @@ class NativeVendorBlasTest {
         }
     }
 
-    /** The library the cases above reached reports one compute thread, or exports no way to be asked. */
+    /** Accelerate has no thread-count query. */
     @Test
     fun `the automatic engine runs on a library held to one compute thread`() {
         val host = automatic.host
@@ -121,10 +108,7 @@ class NativeVendorBlasTest {
         )
     }
 
-    /**
-     * A Level 1 window that leaves its array is refused before the library sees a pointer: three entries from
-     * offset 1 run past a three-entry array, and a stride of -2 from offset 1 starts before it.
-     */
+    /** Reject both positive and negative overruns before passing a pointer to BLAS. */
     @Test
     fun `a library binding refuses a level one window outside its array`() {
         val host = automatic.host
@@ -145,21 +129,17 @@ class NativeVendorBlasTest {
         }
     }
 
-    /** A destination multiplier that is this worker's own, so no two workers expect the same answer. */
     private fun betaFor(index: Int): Double = 0.5 + index
 
     private companion object {
         const val WORKERS = 8
         const val REPEATS = 50
 
-        /** With [DEPTH], past the policy's size, so the product below is one the automatic engine hands over. */
         const val ORDER = 24
         const val DEPTH = 16
 
-        /** Loose enough for the library's own accumulation order. */
         const val TOLERANCE = 1e-9
 
-        /** The selection that composes a host library; the default engine never looks one up. */
         val automatic: KoblasEngine = KoblasEngine.select("auto")
     }
 }

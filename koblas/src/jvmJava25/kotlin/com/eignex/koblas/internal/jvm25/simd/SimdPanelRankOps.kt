@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Panels address independent array windows.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.jvm25.simd
 
@@ -8,7 +8,6 @@ import jdk.incubator.vector.VectorOperators
 private val SPECIES = SIMD_SPECIES
 private val LANE = SPECIES.length()
 
-/** Four columns share each pass over the destination strip, which two columns spend twice as often. */
 internal fun coupledFour(
     alpha: Double,
     a: DoubleArray,
@@ -162,7 +161,6 @@ internal fun coupledOne(
     sums[sumOffset] += alpha * sum
 }
 
-/** Two columns of a rank-two update, sharing each lane block of both source windows. */
 internal fun symmetricTwo(
     a: DoubleArray,
     aOffset: Int,
@@ -231,7 +229,6 @@ internal fun symmetricOne(
     }
 }
 
-/** Four columns of a rank update sharing each loaded lane block of the source, for narrow vector units. */
 internal fun rankFour(
     a: DoubleArray,
     aOffset: Int,
@@ -271,7 +268,6 @@ internal fun rankFour(
     }
 }
 
-/** Two columns of a rank update sharing each loaded lane block of the source. */
 internal fun rankTwo(
     a: DoubleArray,
     aOffset: Int,

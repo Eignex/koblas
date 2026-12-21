@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Validated BLAS operands and portable matrix schedules.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.scheduling
 
@@ -8,9 +8,6 @@ import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import com.eignex.koblas.internal.storage.selectedRowEnd
 import com.eignex.koblas.internal.storage.selectedRowStart
 
-// Each routine here runs after its entry point has settled an empty operand and a zero alpha.
-
-/** Scales a primitive destination window after its geometry was validated at entry. */
 internal fun scaleRegion(
     a: DoubleArray,
     offset: Int,
@@ -32,7 +29,7 @@ internal fun scaleRegion(
     }
 }
 
-/** `v = beta * v` over the [len] entries from [off], honoring the `beta == 0` overwrite convention. */
+// Zero beta must overwrite without reading the destination.
 internal fun applyBeta(v: DoubleArray, off: Int, len: Int, beta: Double, stride: Int = 1) {
     when {
         beta == 0.0 -> if (stride == 1) {
@@ -49,7 +46,6 @@ internal fun applyBeta(v: DoubleArray, off: Int, len: Int, beta: Double, stride:
     }
 }
 
-/** Visits [columns] in groups of at most [group], clamped to at least one. */
 internal inline fun forEachPanel(columns: Int, group: Int, action: (start: Int, width: Int) -> Unit) {
     val step = maxOf(1, group)
     var start = 0
@@ -60,7 +56,6 @@ internal inline fun forEachPanel(columns: Int, group: Int, action: (start: Int, 
     }
 }
 
-/** Matrix snapshots can reach the same panel schedule without a transient matrix container. */
 internal fun KernelSet.scheduleGemv(
     alpha: Double,
     a: DoubleArray,
@@ -135,12 +130,7 @@ internal fun KernelSet.scheduleSymv(
     }
 }
 
-/**
- * The square block where a group's own columns and rows meet, which the shared window cannot reach.
- *
- * Every stored position in it contributes twice, once down its column and once along the mirrored row,
- * except the diagonal which is its own mirror.
- */
+// The panel excludes its diagonal block. Off-diagonal entries here contribute to both mirrored positions.
 private fun symmetricCorner(
     alpha: Double,
     a: DoubleArray,
@@ -255,7 +245,6 @@ internal fun KernelSet.scheduleSyr2(
     }
 }
 
-/** Solve `op(T) · x = b` or multiply `x = op(T) · x` in place. */
 internal fun KernelSet.scheduleTriangularVector(
     a: DoubleArray,
     aOffset: Int,

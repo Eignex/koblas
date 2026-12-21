@@ -4,13 +4,10 @@ import com.eignex.koblas.Vendor
 import com.eignex.koblas.internal.engine.OperatingSystem
 import com.eignex.koblas.internal.engine.hostPlatform
 
-/** Stands in for the user's home directory inside a vendor's candidate library path. */
 private const val USER_HOME: String = "{home}"
 
-/** Symbol every candidate must export to be accepted as a vendor library. */
 internal val Vendor.keySymbol: String get() = "cblas_dgemm"
 
-/** How this vendor is held to one compute thread; see [ThreadControl]. */
 internal val Vendor.threadControl: ThreadControl
     get() = when (this) {
         Vendor.Accelerate -> ThreadControl.Environment
@@ -20,7 +17,6 @@ internal val Vendor.threadControl: ThreadControl
         Vendor.OpenBlas -> ThreadControl.OpenBlas
     }
 
-/** Unix library file names tried in order. The first that opens and exports [keySymbol] wins. */
 private val Vendor.unixCandidates: List<String>
     get() = when (this) {
         Vendor.Accelerate -> listOf("/System/Library/Frameworks/Accelerate.framework/Accelerate")
@@ -49,10 +45,7 @@ private val Vendor.unixCandidates: List<String>
         Vendor.OpenBlas -> listOf("libopenblas.so.0", "libopenblas.so")
     }
 
-/**
- * Windows uses DLL names; explicit Unix bindings retain the declared candidate paths. Accelerate is offered
- * only on macOS: an iOS process can load the same framework path, but no evidence covers it there.
- */
+// The same Accelerate path can load on iOS, but the binding is verified only on macOS.
 private fun Vendor.candidatesFor(operatingSystem: OperatingSystem): List<String> = when {
     this == Vendor.Accelerate && operatingSystem != OperatingSystem.MacOs -> emptyList()
 
@@ -77,7 +70,6 @@ private fun Vendor.candidatesFor(operatingSystem: OperatingSystem): List<String>
     else -> unixCandidates
 }
 
-/** Candidate paths with [USER_HOME] replaced by [home], or dropped when there is no home directory. */
 internal fun Vendor.resolvedCandidates(
     home: String?,
     operatingSystem: OperatingSystem = hostPlatform().operatingSystem,
@@ -98,7 +90,6 @@ internal fun Vendor.loadCandidates(home: String?, operatingSystem: OperatingSyst
     return names.flatMap { name -> directories.map { "${it.trimEnd('/')}/$name" } }
 }
 
-/** Drive rooted and UNC paths are independent of the current directory and the current drive. */
 internal fun String.isWindowsAbsolutePath(): Boolean =
     (length >= 3 && this[0].isLetter() && this[1] == ':' && this[2] == '/') ||
         (startsWith("//") && split('/').filter { it.isNotEmpty() }.size >= 2)

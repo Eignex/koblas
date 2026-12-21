@@ -1,9 +1,5 @@
 package com.eignex.koblas.internal.storage
 
-/**
- * A vector window of [count] entries from [offset], [stride] apart, which a routine reads or writes as
- * `values[offset + i * stride]`. Both ends are checked, so a negative stride is accepted when it stays inside.
- */
 internal fun requireVectorWindow(
     bufferSize: Int,
     offset: Int,
@@ -34,14 +30,12 @@ private fun requireVectorWindowSlow(
     }
 }
 
-/** Fast contiguous vector check from index 0 with unit stride. */
 internal fun requireContiguousVector(bufferSize: Int, count: Int, what: String) {
     if (count in 0..bufferSize) return
     require(count >= 0) { "$what: negative length $count" }
     throw IllegalArgumentException("$what: $count entries from 0 with stride 1 exceed length $bufferSize")
 }
 
-/** Validates a column-major matrix window of [rows] x [cols] starting at [offset] with spacing [lda]. */
 @Suppress("LongParameterList")
 internal fun requireMatrixWindow(
     bufferSize: Int,
@@ -78,7 +72,6 @@ private fun requireMatrixWindowSlow(
     }
 }
 
-/** Entry count for a matrix shape, validated so negative or overflowing extents report an argument error. */
 internal fun entryCount(rows: Int, cols: Int): Int {
     requireNonNegativeShape(rows, cols)
     val count = rows.toLong() * cols
@@ -88,7 +81,6 @@ internal fun entryCount(rows: Int, cols: Int): Int {
     return count.toInt()
 }
 
-/** Rejects a shape no storage can hold, before an allocation turns it into an arithmetic error. */
 internal fun requireNonNegativeShape(rows: Int, cols: Int) {
     require(rows >= 0 && cols >= 0) { "negative shape: ${rows}x$cols" }
 }

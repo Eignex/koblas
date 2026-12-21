@@ -11,13 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * The Vector API panels, and which of their bodies a given panel actually reaches: a panel whose shared vector
- * is strided is portable work, and so is one with fewer rows than a lane block unless it has a short body.
- *
- * Reached through the engine rather than by naming the object, because naming it resolves the species, which
- * on a runtime without the module is a linkage error before any test body runs.
- */
+// Use the engine to avoid linking the SIMD object when the Vector API module is absent.
 class SimdPanelKernelsTest {
     private val kernels: PanelKernels? = KoblasEngine.simd?.panelProvider
 
@@ -72,8 +66,6 @@ class SimdPanelKernelsTest {
         }
     }
 
-    // A reduction reads the shared vector once for every column it is handed, so the grouping is the whole
-    // column count rather than anything derived from the lane count.
     @Test
     fun `a contiguous reduction panel is handed every column at once`() {
         val kernels = kernels ?: return skipped()
@@ -83,10 +75,6 @@ class SimdPanelKernelsTest {
         assertEquals(64, group)
     }
 
-    /**
-     * A fused multiply-add rounds once where a multiply and an add round twice, so a machine with the
-     * instruction can differ from the portable body in the last place and must not differ by more.
-     */
     @Test
     fun `the vector body agrees with the portable one to within one rounding of each term`() {
         val kernels = kernels ?: return skipped()
@@ -106,10 +94,8 @@ class SimdPanelKernelsTest {
         )
     }
 
-    /** A reduction or a column update shorter than a lane block has a body of its own. */
     private fun hasShortBody(work: PanelWork): Boolean = work == PanelWork.MultiDot || work == PanelWork.ColumnUpdate
 
-    /** The species this backend resolved, read back from the vector leaf. */
     private fun lanes(): Int = requireNotNull(KoblasEngine.simd?.roles).vectors.minimumLength(EngineImplementation.Dot)
 
     private fun vectorised() = PanelWork.entries
@@ -119,7 +105,6 @@ class SimdPanelKernelsTest {
     }
 
     private companion object {
-        /** Wider than any lane block, so the vector body is reached wherever there is one. */
         const val WIDE = 512
     }
 }

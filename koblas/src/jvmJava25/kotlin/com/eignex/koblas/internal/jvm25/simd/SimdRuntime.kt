@@ -8,37 +8,20 @@ private val diagnosticBean: HotSpotDiagnosticMXBean? = runCatching {
     ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java)
 }.getOrNull()
 
-/**
- * HotSpot's `UseFMA` reflects CPU support and explicit disabling. Without it, Vector API fused operations
- * emulate single rounding with expensive exact arithmetic per lane, so kernels use separate multiply and add.
- */
+// Without hardware FMA, the Vector API may emulate single rounding with expensive exact arithmetic per lane.
 internal val hardwareFusedMultiplyAdd: Boolean = hardwareFmaAvailable(
     runCatching { diagnosticBean?.getVMOption("UseFMA")?.value }.getOrNull(),
 )
 
-/**
- * Accept only HotSpot's enabled `UseFMA` value. Unknown flags or runtimes fall back to unfused
- * arithmetic: a false positive would invoke the expensive software FMA fallback.
- *
- * Separate parsing allows both answers to be tested in one process.
- */
 internal fun hardwareFmaAvailable(useFma: String?): Boolean = useFma == "true"
 
-/**
- * Fuse only when [hardwareFusedMultiplyAdd] permits it. Kotlin inlining keeps the returned [DoubleVector]
- * in its caller: a JIT refusal to inline would otherwise allocate a vector per loop iteration.
- * It also lets the JIT fold the hardware flag to one arithmetic form.
- */
+// Inline to avoid allocating a vector per iteration if the JIT declines to inline this call.
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun multiplyAdd(x: DoubleVector, y: DoubleVector, accumulator: DoubleVector): DoubleVector =
     if (hardwareFusedMultiplyAdd) x.fma(y, accumulator) else x.mul(y).add(accumulator)
 
-/**
- * A checked-array loop can peel to a vector boundary when HotSpot guarantees its object's alignment,
- * when G1 puts a humongous array at a region start, or for ZGC medium and large objects.
- * These use the array header layout checked here.
- * Unknown layouts keep their ordinary loop; the hint never licenses unchecked access.
- */
+// Peel only when the header size and object alignment are known. G1 humongous arrays start at region
+// boundaries.
 internal object HotSpotArrayAlignment {
     private val LANE_MASK = SIMD_SPECIES.length() - 1
     private val HEADER_BYTES = headerBytes()
@@ -50,7 +33,6 @@ internal object HotSpotArrayAlignment {
         return minOf(length, -(HEADER_ELEMENTS + offset) and LANE_MASK)
     }
 
-    /** Whether this runtime and array geometry determine alignment at a vector boundary. */
     fun hasKnownAlignment(values: DoubleArray): Boolean = values.size >= MIN_ALIGNED_LENGTH
 
     private fun headerBytes(): Int = runCatching {

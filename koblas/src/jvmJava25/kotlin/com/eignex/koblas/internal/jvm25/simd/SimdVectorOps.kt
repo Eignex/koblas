@@ -11,13 +11,11 @@ import kotlin.math.abs
 internal object SimdVectorOps {
     private val SPECIES = SIMD_SPECIES
 
-    /** Every bit but the sign bit of a double. */
     private const val SIGN_MASK = 0x7fffffffffffffffL
     private val LANE = SPECIES.length()
     private val LONG_SPECIES = SPECIES.withLanes(Long::class.java)
     private val SIGN_MASK_BITS = LongArray(LANE) { SIGN_MASK }
 
-    // The narrow IAMAX filter is the only kernel that examines the high words of double lanes.
     private object NarrowAbsoluteBits {
         @JvmField val species: VectorSpecies<Int> = SPECIES.withLanes(Int::class.java)
 
@@ -26,8 +24,7 @@ internal object SimdVectorOps {
 
     fun lanes(): Int = LANE
 
-    /** Contiguous AXPY with compact and streaming bodies. */
-    @Suppress("LongParameterList") // two independently addressed vector windows and their multiplier
+    @Suppress("LongParameterList")
     fun axpy(y: DoubleArray, yOff: Int, alpha: Double, x: DoubleArray, xOff: Int, len: Int) {
         if (alpha == 0.0) return
         if (len >= WIDE_AXPY_MIN) {
@@ -37,8 +34,7 @@ internal object SimdVectorOps {
         }
     }
 
-    /** Long streaming calls amortize four independent vector updates per iteration. */
-    @Suppress("LongParameterList") // two independently addressed vector windows and their multiplier
+    @Suppress("LongParameterList")
     private fun axpyUnrolled(y: DoubleArray, yOff: Int, alpha: Double, x: DoubleArray, xOff: Int, len: Int) {
         val multiplier = DoubleVector.broadcast(SPECIES, alpha)
         val unrolled = len - len % (4 * LANE)
@@ -69,7 +65,6 @@ internal object SimdVectorOps {
         updateOne(x, xOff + i, len - i, y, yOff + i, alpha)
     }
 
-    /** Run length for four accumulators, scaled by the machine's lane count. */
     private val UNROLL_MIN = 32 * LANE
 
     // Peeling trades aligned loads for scalar work at both ends; short windows do not amortise it.
@@ -77,12 +72,7 @@ internal object SimdVectorOps {
     private const val IAMAX_ALIGNMENT_MIN = 65_536
     private const val WIDE_AXPY_MIN = 65_536
 
-    /**
-     * Four independent accumulators hide addition latency on long runs. [multiplyAdd] uses FMA only
-     * when [hardwareFusedMultiplyAdd] enables the instruction.
-     *
-     * Keep short and unrolled bodies separate so the short body remains small enough for JIT inlining.
-     */
+    // Keep the short loop separate so the JIT can inline it.
     fun dot(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int): Double = when {
         len >= ALIGNMENT_MIN -> dotAligned(a, aOff, b, bOff, len)
         len >= UNROLL_MIN -> dotUnrolled(a, aOff, b, bOff, len)
@@ -115,11 +105,7 @@ internal object SimdVectorOps {
         return s
     }
 
-    /**
-     * [dot] past [UNROLL_MIN], where the four chains pay for the reduce that combines them.
-     * Absolute indices let C2 fold the window offsets rather than reload them inside the loop.
-     * Each iteration updates every chain twice to amortise address and loop bookkeeping.
-     */
+    // Absolute indices let C2 fold the offsets. Two updates per chain amortize loop overhead.
     private fun dotUnrolled(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int): Double {
         if (NARROW) return dotEightChains(a, aOff, b, bOff, len)
         var s0 = DoubleVector.zero(SPECIES)
@@ -186,11 +172,8 @@ internal object SimdVectorOps {
         return head + tail
     }
 
-    /**
-     * Skip blocks whose magnitudes cannot improve the current winner. Only a block with a greater
-     * magnitude needs an ordered scalar search. Repeated improvements switch to the unconditional
-     * reduction, so an increasing input does not make every block run both scans.
-     */
+    // Only rescan blocks that improve the maximum. Repeated improvements switch to an unconditional reduction
+    // to bound the cost on increasing input.
     fun iamax(v: DoubleArray, vOff: Int, len: Int): Int = when {
         len >= IAMAX_ALIGNMENT_MIN -> iamaxAligned(v, vOff, len)
         len >= UNROLL_MIN -> iamaxFiltered(v, vOff, len)
@@ -262,12 +245,9 @@ internal object SimdVectorOps {
         return winner
     }
 
-    /**
-     * HotSpot on x86 cannot intrinsify two-lane masks. Four integer lanes hold the high words of two
-     * magnitudes, with the low words cleared. A threshold one below the winner's high word admits
-     * ties in that word so the scalar search still distinguishes all 52 fraction bits. Repeated
-     * candidates fall back to scalar work to bound rescans without reaching another two-lane mask.
-     */
+    // HotSpot on x86 lacks intrinsics for two-lane masks. Compare the high words in four integer lanes,
+    // admitting ties so the scalar scan can distinguish the low bits. Fall back after repeated candidates to
+    // bound rescans.
     private fun iamaxNarrowFiltered(v: DoubleArray, vOff: Int, len: Int): Int {
         val intSpecies = NarrowAbsoluteBits.species
         val maskBits = LongVector.fromArray(LONG_SPECIES, NarrowAbsoluteBits.highWordMask, 0)
@@ -321,7 +301,6 @@ internal object SimdVectorOps {
         return winner
     }
 
-    /** Unconditional magnitude reduction and ordered index search for short or frequently improving input. */
     private fun iamaxReduced(v: DoubleArray, vOff: Int, len: Int): Int {
         if (LANE == 2) return ScalarVectorKernels.iamax(v, vOff, len, 1)
         if (len == 0) return -1
@@ -371,12 +350,7 @@ internal object SimdVectorOps {
         return 0
     }
 
-    /**
-     * A lane-wise absolute value, as a mask over the sign bit rather than a branch.
-     *
-     * Inline because a helper returning a [DoubleVector] the JIT declines to inline makes the vector a heap
-     * object, and the loop then allocates once per iteration. Explicit species let C2 eliminate carrier arrays.
-     */
+    // Inline to avoid allocating a DoubleVector per iteration. Explicit species help C2 eliminate arrays.
     @Suppress("NOTHING_TO_INLINE")
     private inline fun signStripped(v: DoubleVector, mask: LongVector): DoubleVector =
         (v.reinterpretShape(LONG_SPECIES, 0) as LongVector).and(mask).reinterpretShape(SPECIES, 0) as DoubleVector
@@ -386,10 +360,6 @@ internal object SimdVectorOps {
     private inline fun narrowSignStripped(v: DoubleVector, mask: IntVector): IntVector =
         (v.reinterpretShape(NarrowAbsoluteBits.species, 0) as IntVector).and(mask)
 
-    /**
-     * Explicit lanes permit the reordered floating-point reduction that HotSpot will not generate
-     * from a scalar loop. Four accumulators hide dependency latency as in [dot].
-     */
     fun asum(v: DoubleArray, vOff: Int, len: Int): Double = when {
         len >= ALIGNMENT_MIN -> asumAligned(v, vOff, len)
         len >= UNROLL_MIN -> asumUnrolled(v, vOff, len)
@@ -421,7 +391,6 @@ internal object SimdVectorOps {
         return s
     }
 
-    /** [asum] past [UNROLL_MIN], where the four chains pay for the reduce that combines them. */
     private fun asumUnrolled(v: DoubleArray, vOff: Int, len: Int): Double {
         if (NARROW) return asumEightChains(v, vOff, len)
         val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
@@ -453,14 +422,9 @@ internal object SimdVectorOps {
         return head + tail
     }
 
-    /**
-     * Whether a long reduction carries eight chains rather than four. A vector of two lanes holds too few
-     * values for four chains to cover the add latency on a core with several FMA pipes, which the measured
-     * Apple and NEON hosts have; wider vectors already keep enough in flight with four.
-     */
+    // On the measured two-lane CPUs, four accumulators were insufficient to hide addition latency.
     private val NARROW = LANE <= 2
 
-    /** [dotUnrolled] for [NARROW] vectors: eight chains, each updated once per iteration. */
     private fun dotEightChains(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int): Double {
         var s0 = DoubleVector.zero(SPECIES)
         var s1 = DoubleVector.zero(SPECIES)
@@ -525,7 +489,6 @@ internal object SimdVectorOps {
         return head + tail
     }
 
-    /** [asumUnrolled] for [NARROW] vectors, for the same reason as [dotEightChains]. */
     private fun asumEightChains(v: DoubleArray, vOff: Int, len: Int): Double {
         val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
         var s0 = DoubleVector.zero(SPECIES)
