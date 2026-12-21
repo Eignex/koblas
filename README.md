@@ -15,19 +15,19 @@
 [![codecov](https://codecov.io/gh/eignex/koblas/branch/main/graph/badge.svg)](https://codecov.io/gh/eignex/koblas)
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
-Koblas is a pure-Kotlin dense double-precision BLAS (Levels 1–3) for Kotlin Multiplatform,
-operating directly on DoubleArray windows. It does not bundle or wrap a native BLAS library—every
-routine runs in Kotlin (scalar or JDK 25 Vector API SIMD) by default, with optional opt-in
-delegation to an already-installed host CBLAS library for large workloads.
+Koblas implements dense double-precision BLAS (Levels 1 to 3) in Kotlin Multiplatform directly on
+DoubleArray windows. It does not bundle or wrap a native library. Every routine runs in Kotlin
+(scalar or JDK 25 Vector API SIMD) by default, and callers can opt in to delegating large workloads
+to a host CBLAS library installed on the machine.
 
-| Area | Included in Koblas |
+| Area | Details |
 | --- | --- |
-| Level 1 (vector–vector) | dot, nrm2, asum, iamax, scale, axpy, copy, swap, rot |
-| Level 2 (matrix–vector) | gemv, symv, ger, syr, syr2, trsv, trmv |
-| Level 3 (matrix–matrix) | gemm, gemmt, symm, syrk, syr2k, trsm, trmm |
-| Default backend (owned) | Pure Kotlin + optional JDK 25 Vector API SIMD; no host library bundled or loaded |
-| Optional host delegation | Opt-in via auto or Vendor (accelerate, onemkl, openblas, aocl, armpl) using system-installed LP64 CBLAS |
-| Out of scope | Matrix/vector containers, LAPACK factorizations, and linear solvers (owned by consumers) |
+| Level 1 (vector-vector) | dot, nrm2, asum, iamax, scale, axpy, copy, swap, rot |
+| Level 2 (matrix-vector) | gemv, symv, ger, syr, syr2, trsv, trmv |
+| Level 3 (matrix-matrix) | gemm, gemmt, symm, syrk, syr2k, trsm, trmm |
+| Default backend (owned) | Kotlin and optional JDK 25 Vector API SIMD, with no host library bundled or loaded |
+| Host delegation | Opt-in via auto or Vendor (accelerate, onemkl, openblas, aocl, armpl) when an LP64 CBLAS library is installed |
+| Out of scope | Matrix and vector containers, LAPACK factorizations, and linear solvers |
 
 ## Setup
 
@@ -84,8 +84,8 @@ Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y);
 
 ## Engine selection
 
-The default engine (owned) uses portable Kotlin or SIMD without loading a native library.
-Android (Java 17 bytecode) and iOS use portable Kotlin with no native setup.
+The default owned engine runs portable Kotlin or SIMD without loading a native library, so Android
+(Java 17 bytecode) and iOS work with no native setup.
 
 On desktop JDK 25+, enable the Vector API with `--add-modules=jdk.incubator.vector`.
 HotSpot normally enables C2, its optimizing compiler, which can turn vector operations into SIMD instructions.
@@ -100,7 +100,7 @@ For native calls on JDK 25+, pass
 
 ## Architecture
 
-Koblas validates array windows before dispatching each call. A native library can handle the whole
-operation. Otherwise, Level 1 uses vector kernels and Levels 2 and 3 share Kotlin code for traversing
-and packing matrix blocks. Each call reuses bounded temporary scratch buffers.
-Scalar and SIMD kernels perform the arithmetic.
+Koblas validates array windows before dispatching each call, sending the whole operation to a host
+library when one is configured and selected. Otherwise, Level 1 calls go to scalar or SIMD vector
+kernels, while Levels 2 and 3 share Kotlin block traversal and packing over reusable bounded scratch
+buffers.
