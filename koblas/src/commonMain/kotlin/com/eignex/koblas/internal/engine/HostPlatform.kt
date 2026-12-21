@@ -14,6 +14,9 @@ internal data class HostPlatform(
 
 internal expect fun hostPlatform(): HostPlatform
 
+/** Reads the first value for [key] from `/proc/cpuinfo` on Linux, or null when unavailable. */
+internal expect fun readLinuxCpuInfo(key: String): String?
+
 internal fun cpuClass(architecture: Architecture, flags: String?): CpuClass? {
     if (flags.isNullOrBlank()) return null
     val features = flags.split(' ')

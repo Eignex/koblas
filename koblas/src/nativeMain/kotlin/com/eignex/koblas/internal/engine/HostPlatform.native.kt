@@ -11,7 +11,7 @@ import platform.posix.fgets
 import platform.posix.fopen
 
 /** Resolved once; none of these facts change while the process runs. */
-private val host: HostPlatform by lazy { detectHost(operatingSystem(), architecture(), ::cpuInfo) }
+private val host: HostPlatform by lazy { detectHost(operatingSystem(), architecture(), ::readLinuxCpuInfo) }
 
 /** The platform this process is running on, which a Native target largely knows at compile time. */
 internal actual fun hostPlatform(): HostPlatform = host
@@ -32,7 +32,7 @@ private fun architecture(): Architecture = when (Platform.cpuArchitecture) {
 
 /** Linux supplies the model and instruction flags used by measured cutoffs. */
 @OptIn(ExperimentalForeignApi::class)
-private fun cpuInfo(key: String): String? {
+internal actual fun readLinuxCpuInfo(key: String): String? {
     val file = fopen("/proc/cpuinfo", "r") ?: return null
     try {
         memScoped {

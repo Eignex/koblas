@@ -130,12 +130,31 @@ internal object SimdDenseAllocationCheck {
         assertAllocationFree("norm with an offset and a tail") {
             engine.vectors.nrm2(x, 3, ORDER - 3)
         }
+        checkVectorBoundaries()
         checkWholeOperations(engine)
         checkDefaultDispatch()
         checkHostComposition(engine)
         checkProducts(engine)
         checkStructuredProducts(engine)
         checkTriangularOperations(engine)
+    }
+
+    /**
+     * Exercises Vector casts with Kotlin's null helper kept out of line by the JVM profile.
+     * An opaque helper must receive only null, never a live Vector carrier.
+     */
+    private fun checkVectorBoundaries() {
+        for (length in listOf(17, 129, 4_097, 65_537)) {
+            val peaked = DoubleArray(length + 3) { if (it == 3) -2.0 else -0.5 }
+            val increasing = DoubleArray(length + 3) { -it.toDouble() }
+            assertAllocationFree("vector boundary asum length=$length") { SimdVectorOps.asum(peaked, 3, length) }
+            assertAllocationFree("vector boundary iamax filter length=$length") {
+                SimdVectorOps.iamax(peaked, 3, length).toDouble()
+            }
+            assertAllocationFree("vector boundary iamax reduction length=$length") {
+                SimdVectorOps.iamax(increasing, 3, length).toDouble()
+            }
+        }
     }
 
     /**
