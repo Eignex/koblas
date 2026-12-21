@@ -3,7 +3,7 @@
 set -euo pipefail
 
 if (( $# < 4 || $# > 6 )); then
-  echo "usage: pair.sh PLATFORM/ARCH CASE_OR_OPERATION BASE_REF CANDIDATE_REF [BASE_MODE [CANDIDATE_MODE]]" >&2
+  echo "usage: pair.sh PLATFORM/ARCH CASE_OR_OPERATION_OR_FILE BASE_REF CANDIDATE_REF [BASE_MODE [CANDIDATE_MODE]]" >&2
   exit 2
 fi
 platform=${1%/*}
@@ -23,7 +23,15 @@ if [[ $baseline == native* || $candidate == native* ]]; then
   [[ -n $native ]] || { echo "No Native build for $1" >&2; exit 2; }
   manifest=$native
 fi
-jq -n --arg platform "$platform" --arg arch "$arch" --arg workload "$2" \
+# The inventory may only exist on the requested refs.
+workload=$2
+case "$workload" in
+  cases=*) key=cases; workload=${workload#cases=} ;;
+  */*|*.*) key=cases ;;
+  *+*) key=case ;;
+  *) key=operation ;;
+esac
+jq -n --arg platform "$platform" --arg arch "$arch" --arg key "$key" --arg workload "${workload:?}" \
   --arg a "${3:?}" --arg b "${4:?}" --arg am "$baseline" --arg bm "$candidate" \
   --arg manifest "koblas-bench/lab/$manifest.json" '{
     name: ("koblas-ab-" + $platform + "-" + $arch), repository: "Eignex/koblas",
@@ -31,7 +39,6 @@ jq -n --arg platform "$platform" --arg arch "$arch" --arg workload "$2" \
     configs: [{label: "baseline", ref: $a, "param.mode": $am},
               {label: "candidate", ref: $b, "param.mode": $bm}],
     bench: {manifest: $manifest, request: {parameters:
-      ({platform: $platform, arch: $arch} +
-       (if $workload | contains("+") then {case: $workload} else {operation: $workload} end))
+      {platform: $platform, arch: $arch, ($key): $workload}
     }}
   }'
