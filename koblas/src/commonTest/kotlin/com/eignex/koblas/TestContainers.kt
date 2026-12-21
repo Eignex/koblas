@@ -6,7 +6,6 @@ import com.eignex.koblas.internal.storage.entryCount
 import com.eignex.koblas.internal.storage.requireMatrixWindow
 import com.eignex.koblas.internal.storage.requireVectorWindow
 
-/** Test-only dense vector window bridging existing conformance suites onto the DoubleArray BLAS API. */
 internal class DenseVector(
     val values: DoubleArray,
     val offset: Int,
@@ -73,7 +72,6 @@ internal class DenseVector(
     }
 }
 
-/** Test-only column-major dense matrix window bridging existing conformance suites onto the DoubleArray BLAS API. */
 internal class DenseMatrix(
     val rows: Int,
     val cols: Int,
@@ -177,8 +175,6 @@ internal class DenseMatrix(
         ): DenseMatrix = DenseMatrix(rows, cols, values, offset, leadingDimension)
     }
 }
-
-// Test-only forwarding bridges so dense conformance suites exercise the DoubleArray BLAS API directly.
 
 internal fun KoblasEngine.dot(a: DenseVector, b: DenseVector): Double {
     require(a.size == b.size) { "dot: sizes differ, ${a.size} and ${b.size}" }

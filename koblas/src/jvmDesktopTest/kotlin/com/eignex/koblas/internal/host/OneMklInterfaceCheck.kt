@@ -14,14 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-/**
- * Checks oneMKL initialization in a fresh process, where no other test can select its interface first.
- *
- * The Gradle checks launch with an ILP64 environment. The inherited case must override it and compute
- * through LP64; the initialized case must reject an interface another caller already fixed to ILP64.
- * Symbol lookup establishes availability without calling oneMKL before the loader gets its turn.
- * CI sets `koblas.requireOneMkl` so an absent runtime fails instead of leaving these checks unverified.
- */
+// A fresh process lets the test control which caller selects the oneMKL integer interface first.
 internal object OneMklInterfaceCheck {
     @JvmStatic
     fun main(args: Array<String>) {

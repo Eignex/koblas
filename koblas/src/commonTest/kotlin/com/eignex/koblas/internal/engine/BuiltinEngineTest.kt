@@ -8,7 +8,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** Single-host dispatch, missing exports, and argument translation. */
 class BuiltinEngineTest {
     @Test
     fun `platform eligibility keeps a rejected host call portable`() {
@@ -73,7 +72,6 @@ class BuiltinEngineTest {
     private fun matrix(rows: Int, cols: Int = rows, from: Double = 1.0) =
         DenseMatrix.wrap(rows, cols, DoubleArray(rows * cols) { from + it })
 
-    /** All fourteen bound Level 2 and 3 routines, in the order they are called. */
     @Test
     fun `every level two and three entry point reaches the library when the policy admits it`() {
         val a = matrix(ORDER)

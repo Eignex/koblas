@@ -9,9 +9,9 @@ import com.eignex.koblas.internal.host.HostBlas
 internal object JvmBackend {
     val simd: KoblasEngine? get() = null
 
-    @Suppress("UNUSED_PARAMETER") // Matches the desktop selection entry point.
+    @Suppress("UNUSED_PARAMETER")
     fun engine(vendorLookup: Boolean): KoblasEngine = scalarEngine
 
-    @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant") // Matches the desktop selection entry point.
+    @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant")
     fun open(vendor: Vendor): HostBlas? = null
 }

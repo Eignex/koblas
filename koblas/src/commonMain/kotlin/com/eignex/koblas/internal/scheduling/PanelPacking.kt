@@ -1,17 +1,9 @@
-@file:Suppress("LongParameterList") // a packing call carries its source window, its extents and its group
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.scheduling
 
-/**
- * Copies the `rows` by `depth` window of `op(A)` starting at ([rowStart], [depthStart]) into left groups.
- *
- * [lda] is the stored leading dimension of the source, before [transpose] is considered, so an untransposed
- * operand's rows are adjacent and a transposed one's are [lda] apart. [sourceOffset] is where the operand's
- * own logical origin sits in [source]. A group the window does not fill is padded with positive zero.
- *
- * The columns of `op(B)` are the rows of `op(B)ᵀ`, so the same packer groups a right operand with its
- * transpose flag inverted and its row and depth roles exchanged.
- */
+// Pack rows of op(A), padding incomplete groups with positive zero. For the right operand, pack columns as
+// rows of op(B)ᵀ by inverting the transpose flag.
 internal fun packLeftPanel(
     source: DoubleArray,
     sourceOffset: Int,

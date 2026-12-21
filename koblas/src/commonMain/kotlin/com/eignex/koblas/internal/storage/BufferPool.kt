@@ -1,11 +1,6 @@
 package com.eignex.koblas.internal.storage
 
-/**
- * Call-local temporary [DoubleArray] buffers lent by exact length and retained under a bound on idle lengths.
- *
- * [MAX_IDLE_LENGTHS] accommodates repeated shapes within one blocked Level 3 routine; evicting the least
- * recently returned length bounds retention across changing shapes.
- */
+/** Reuses exact lengths within a call. Eviction removes all buffers of the least recently returned length. */
 internal class BufferPool {
     private val idle = ArrayList<DoubleArray>()
 
@@ -47,19 +42,16 @@ internal class BufferPool {
         for (i in idle.lastIndex downTo 0) if (idle[i].size == oldest) idle.removeAt(i)
     }
 
-    /** Search from the end for LIFO cache warmth and minimal list shifting. */
     private fun idleWithSize(size: Int): Int {
         for (i in idle.lastIndex downTo 0) if (idle[i].size == size) return i
         return -1
     }
 }
 
-/** Distinct idle lengths retained per pool. */
 internal const val MAX_IDLE_LENGTHS = 8
 
 private val EMPTY_BUFFER = DoubleArray(0)
 
-/** One-off windows allocate directly. A zero extent skips both allocation and pooling. */
 internal inline fun <T> BufferPool?.borrow(size: Int, block: (DoubleArray) -> T): T = when {
     size == 0 -> block(EMPTY_BUFFER)
     this == null -> block(DoubleArray(size))

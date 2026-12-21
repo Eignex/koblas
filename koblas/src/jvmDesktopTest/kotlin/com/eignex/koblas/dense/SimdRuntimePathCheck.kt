@@ -9,13 +9,7 @@ import com.eignex.koblas.internal.kernels.scalar.ScalarTriangularKernels
 import kotlin.random.Random
 import kotlin.test.assertEquals
 
-/**
- * Runs the panel, product and diagonal substitution contracts on this JVM's species and multiply-add.
- *
- * Both are fixed when the virtual machine starts, so a test task cannot vary them. This runs as its own
- * process for the `simdNarrowSpeciesCheck` and `simdNoFmaCheck` tasks to start with `-XX:MaxVectorSize` and
- * `-XX:-UseFMA`. Forcing a flag establishes that the generated paths are correct, not how they perform.
- */
+// Each vector width and FMA setting requires a fresh JVM.
 internal object SimdRuntimePathCheck {
     @JvmStatic
     fun main(args: Array<String>) {
@@ -49,7 +43,6 @@ internal object SimdRuntimePathCheck {
         assertPanelsStayInsideTheirWindows(panels)
         assertExecutionGroupIsUsable(panels)
 
-        // The eligibility follows the species this process resolved, not the one it was written against.
         check(panels.implementationFor(PanelWork.MultiDot, lanes, 4) == panels.name) {
             "a panel of one whole lane block did not reach the vector body at $lanes lanes"
         }
@@ -69,10 +62,6 @@ internal object SimdRuntimePathCheck {
         println("panel, tile and substitution conformance passed at $lanes lanes with fma=$hardwareFusedMultiplyAdd")
     }
 
-    /**
-     * The product tile at whatever species this process resolved. The tile's rows are lane blocks, so which
-     * destinations have a remainder moves with the species.
-     */
     private fun checkProducts(engine: KoblasEngine, lanes: Int) {
         val products = engine.productProvider
         check(products.tileRows % lanes == 0) {
@@ -87,22 +76,18 @@ internal object SimdRuntimePathCheck {
             Triple(products.tileRows * 4 + 1, products.tileColumns * 4 + 1, 64),
             Triple(37, 29, 41),
         )) {
-            // Printed because it is what moves with the species and is easy to assume instead of reading.
             println("gemm ${m}x${n}x$k at $lanes lanes: ${products.implementationsFor(m, n, k)}")
         }
     }
 
-    /**
-     * At least two steps are needed to reach multiply-subtract in a solve and multiply-add in a product.
-     * Lane boundaries distinguish the vector body, its portable tail and the wholly portable fallback.
-     */
+    // At least two steps are needed to exercise multiply-add and multiply-subtract.
     private fun assertTriangularKernelsAgreeWithReference(kernels: TriangularKernels, lanes: Int) {
         val rng = Random(20261013)
         val order = 3
         val n = order + 2
         val start = 1
         val xOffset = 3
-        // Four lane blocks go through each step together; five and one more also reach one block alone and the tail.
+        // Five lane blocks plus a tail exercise the four-block, single-block and scalar paths together.
         for (sides in intArrayOf(lanes - 1, lanes, lanes + 1, 4 * lanes, 5 * lanes + 1)) {
             for (rhsStride in intArrayOf(1, 2)) {
                 val orderStride = sides * rhsStride + 2
@@ -150,10 +135,6 @@ internal object SimdRuntimePathCheck {
         }
     }
 
-    /**
-     * One contiguous side runs along the block. The oracle is the portable loop over every side, reached by
-     * giving it a second side it does not otherwise take, so the new body is not checked against itself.
-     */
     private fun assertSingleSideAgreesWithReference(kernels: TriangularKernels, lanes: Int) {
         val rng = Random(20261031)
         for (order in intArrayOf(lanes + 1, 4 * lanes + 3)) {

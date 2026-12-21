@@ -34,7 +34,6 @@ internal fun assertClose(
         actual.size,
         "$context: size ${actual.size}, expected ${expected.size}",
     )
-    // Most calls pass, so the per-entry context is built only for an entry that is not exactly equal.
     for (i in expected.indices) {
         if (expected[i] != actual[i]) assertClose(expected[i], actual[i], "$context index $i", tolerance)
     }
@@ -58,7 +57,6 @@ internal fun randomVector(n: Int, rng: Random): DoubleArray = DoubleArray(n) { r
 internal fun randomMatrix(rows: Int, cols: Int, rng: Random): DenseMatrix =
     DenseMatrix.wrap(rows, cols, DoubleArray(rows * cols) { rng.nextDouble(-1.0, 1.0) })
 
-/** An independent copy, so a call can write one of them while the other stays readable. */
 internal fun DenseMatrix.copyOf(): DenseMatrix = DenseMatrix.wrap(rows, cols, values.copyOf())
 
 internal fun wellConditioned(n: Int, rng: Random): DenseMatrix {
@@ -115,15 +113,8 @@ internal fun poisonedTriangle(rng: Random, n: Int, lower: Boolean, unitDiag: Boo
     return poisoned to explicit
 }
 
-/**
- * One more than the group the selected backend recommends for [work], so a call of this many columns always
- * has a partial panel at the end whatever that backend chose.
- *
- * Asked with more columns than any backend would group, since the recommendation is capped by how many there
- * are and a test that asked for its own width back would learn nothing.
- */
+// Request more columns than any group to avoid capping the recommendation, then add one to exercise the tail.
 internal fun partialPanelWidth(work: PanelWork): Int =
     koblas.panelProvider.executionGroup(work, UNGROUPED_EXTENT, UNGROUPED_EXTENT) + 1
 
-/** Wider than any grouping a backend recommends, so asking with it returns the recommendation itself. */
 private const val UNGROUPED_EXTENT = 1024

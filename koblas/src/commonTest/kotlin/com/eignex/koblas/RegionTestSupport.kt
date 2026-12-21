@@ -2,17 +2,12 @@ package com.eignex.koblas
 
 import kotlin.test.assertEquals
 
-/** The logical entries of [a] in contiguous storage of their own, which is what the oracle is handed. */
 internal fun contiguousCopy(a: DenseMatrix): DenseMatrix = DenseMatrix.wrap(
     a.rows,
     a.cols,
     DoubleArray(a.rows * a.cols) { a[it % a.rows, it / a.rows] },
 )
 
-/**
- * That [actual] holds [expected], and that every entry of its backing array outside the rectangle still
- * holds what [before] recorded, which is what catches a write into the padding.
- */
 internal fun assertRegionAgreesWithReference(
     expected: DenseMatrix,
     actual: DenseMatrix,

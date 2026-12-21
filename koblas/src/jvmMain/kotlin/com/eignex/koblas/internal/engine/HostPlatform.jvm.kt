@@ -2,10 +2,8 @@ package com.eignex.koblas.internal.engine
 
 import java.io.File
 
-/** Resolved once; none of these facts change while the process runs. */
 private val host: HostPlatform by lazy { detectHost(operatingSystem(), architecture(), ::readLinuxCpuInfo) }
 
-/** Platform facts read once from JVM properties and Linux CPU metadata where available. */
 internal actual fun hostPlatform(): HostPlatform = host
 
 private fun operatingSystem(): OperatingSystem {
@@ -25,7 +23,6 @@ private fun architecture(): Architecture = when (System.getProperty("os.arch")) 
     else -> Architecture.Other
 }
 
-/** Linux supplies the model and instruction flags used by calibrated profiles. */
 internal actual fun readLinuxCpuInfo(key: String): String? {
     try {
         File("/proc/cpuinfo").bufferedReader().use { reader ->

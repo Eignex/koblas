@@ -8,13 +8,9 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
-/**
- * The Vector API Level 1 bodies against the scalar oracle. Short windows call [SimdVectorOps] directly, because the
- * engine hands a window shorter than a lane block to the portable loop and would compare it with itself.
- */
+// Call short vector loops directly. Engine dispatch would otherwise compare the scalar fallback with itself.
 class SimdVectorOpsTest {
-    // Offsets matter only where the aligned bodies peel a prefix: dot and asum from 4,096 entries and iamax from
-    // 65,536. The arrays are large so a collector that aligns only big arrays still exercises the prefix.
+    // Use large arrays so collectors that align only large objects still exercise prefix peeling.
     @Test
     fun `reductions agree with the scalar oracle for windows in large backing arrays`() {
         val kernels = simdEngine()
@@ -137,8 +133,6 @@ class SimdVectorOpsTest {
         }
     }
 
-    // Each length ends a different body: the short loop's vector and scalar tails, the streaming body's
-    // unrolled blocks alone, and the streaming body with both of its tails. There is no unit-multiplier body.
     @Test
     fun `axpy agrees with the scalar oracle on aliased and disjoint windows`() {
         assumeSimd()
@@ -230,12 +224,10 @@ class SimdVectorOpsTest {
         }
     }
 
-    /** A runtime without the module skips rather than passes, since there is no vector body to compare. */
     private fun assumeSimd() {
         Assume.assumeTrue("the Vector API module is unavailable", simdAvailable)
     }
 
-    /** The exact Vector API engine, which hands each window to [SimdVectorOps] once it fills a lane block. */
     private fun simdEngine(): VectorKernels {
         assumeSimd()
         return checkNotNull(KoblasEngine.simd).vectors

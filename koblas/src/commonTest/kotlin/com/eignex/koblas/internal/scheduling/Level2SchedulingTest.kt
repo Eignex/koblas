@@ -7,10 +7,7 @@ import com.eignex.koblas.internal.kernels.scalar.ScalarPanelKernels
 import kotlin.random.Random
 import kotlin.test.*
 
-/**
- * A backend that recommends a grouping of its own, so the shared traversal runs at widths no production
- * backend chooses. The arithmetic stays the portable backend's, since the scheduling is what is under test.
- */
+// Vary the group width independently of the scalar arithmetic.
 private class RegroupedPanels(private val group: Int) : PanelKernels by ScalarPanelKernels {
     override val name: String get() = "regrouped($group)"
 
@@ -81,7 +78,6 @@ class Level2SchedulingTest {
             for (n in intArrayOf(1, 2, 7, 16)) {
                 for (alpha in doubleArrayOf(0.0, 1.0, 0.75)) {
                     for (beta in doubleArrayOf(0.0, 1.0, -0.5)) {
-                        // The unselected triangle holds NaN, so any read of it poisons the result.
                         val (full, poisoned) = poisonedSymmetric(rng, n, lower)
                         val x = randomVector(n, rng)
                         val y0 = DoubleArray(n) { if (beta == 0.0) Double.NaN else rng.nextDouble(-1.0, 1.0) }
@@ -176,7 +172,6 @@ class Level2SchedulingTest {
         }
     }
 
-    // A vector with a step reaches the panel without a copy, so the panel has to address its window.
     @Test
     fun `a strided rank update agrees with the reference`() {
         val rng = Random(20260924)
@@ -200,14 +195,9 @@ class Level2SchedulingTest {
         }
     }
 
-    /** The shared traversal under a backend recommending [group] columns, with the portable arithmetic. */
     private fun regrouped(group: Int): KoblasEngine = engineWithKernels(panels = RegroupedPanels(group))
 
-    /**
-     * Shrinks the strict triangle by the order so the diagonal dominates. A random unit triangle is
-     * exponentially ill-conditioned in its order, so a solve past a few dozen steps would test the matrix
-     * rather than the routine.
-     */
+    // Scale the strict triangle by 1/n to keep large unit triangular systems well conditioned.
     private fun dominateStrictPart(t: DenseMatrix, explicit: DenseMatrix, n: Int, lower: Boolean) {
         for (j in 0 until n) {
             for (i in 0 until n) {
@@ -220,10 +210,6 @@ class Level2SchedulingTest {
     }
 
     private companion object {
-        /**
-         * Groupings at every width a traversal could get wrong: one column, a pair, odd widths either side of
-         * the production groups, and one wider than any order below.
-         */
         val GROUPS = intArrayOf(1, 2, 3, 5, 7, 64)
 
         val ORDERS = intArrayOf(0, 1, 2, 3, 5, 8, 9, 17)

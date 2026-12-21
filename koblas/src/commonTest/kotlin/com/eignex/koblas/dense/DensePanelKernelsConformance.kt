@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // a panel carries its window, its extents and its scaling as plain numbers
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.dense
 
@@ -8,21 +8,15 @@ import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// Shared panel conformance covers extents below each backend's grouping and lane width.
-
-/** A window inside a larger buffer, so an implementation that ignores an offset or a leading dimension fails. */
 private const val PAD = 3
 
-/** Extents that straddle a lane width, a grouping and the boundary between them. */
 private val ROWS = intArrayOf(0, 1, 2, 3, 4, 5, 7, 8, 9, 16, 17, 64, 65, 200)
 
-/** Logical panel widths, including one, a tail beside every grouping, and one wider than any of them. */
 private val COLUMNS = intArrayOf(1, 2, 3, 4, 5, 8)
 
 private fun panelBuffer(columns: Int, lda: Int, rng: Random): DoubleArray =
     DoubleArray(PAD + lda * columns + PAD) { rng.nextDouble(-1.0, 1.0) }
 
-/** `y(c) = alpha · Σ a(i, c) · x(i) + beta · y(c)`, written out. */
 private fun referenceMultiDot(
     alpha: Double,
     a: DoubleArray,
@@ -48,7 +42,6 @@ private fun referenceMultiDot(
     return result
 }
 
-/** `y(i) += Σ (alpha · x(c)) · a(i, c)`, written out. */
 private fun referenceColumnUpdate(
     alpha: Double,
     a: DoubleArray,
@@ -72,7 +65,6 @@ private fun referenceColumnUpdate(
     return result
 }
 
-/** `a(i, c) += (alpha · coefficients(c)) · x(i)`, written out. */
 private fun referenceRankUpdate(
     alpha: Double,
     a: DoubleArray,
@@ -95,10 +87,7 @@ private fun referenceRankUpdate(
     return result
 }
 
-/**
- * Checks [kernels] against independent definitions across lane and grouping boundaries,
- * nonzero offsets and padded leading dimensions. Strides rotate with extent to bound the sweep.
- */
+// Rotate strides with panel size to cover lane and group boundaries without a full cross product.
 internal fun assertPanelKernelsAgreeWithReference(kernels: PanelKernels) {
     val rng = Random(20260919)
     var variant = 0
@@ -138,7 +127,6 @@ internal fun assertPanelKernelsAgreeWithReference(kernels: PanelKernels) {
             )
             assertClose(expectedRank, actualRank, "rankUpdate $context")
 
-            // The second source is the wide buffer, so the two windows and coefficient vectors differ in stride.
             val expectedRankTwo = referenceRankUpdate(
                 alpha, expectedRank, PAD, lda, wide, PAD, yStride, rows, columns, wide, PAD, yStride,
             )
@@ -155,10 +143,7 @@ internal fun assertPanelKernelsAgreeWithReference(kernels: PanelKernels) {
     assertSingleRowPanelsAgreeWithReference(kernels)
 }
 
-/**
- * The coupled pass against the two halves it fuses, which is a column update and a multi-dot over the same
- * window; contiguous throughout, which is what its contract takes.
- */
+// Check the fused pass against a separate column update and multi-dot.
 private fun assertCoupledAgrees(
     kernels: PanelKernels,
     alpha: Double,
@@ -175,7 +160,6 @@ private fun assertCoupledAgrees(
     val sums = DoubleArray(PAD + columns + PAD) { rng.nextDouble(-1.0, 1.0) }
     val expectedY = referenceColumnUpdate(alpha, a, PAD, lda, coefficients, PAD, 1, rows, columns, y, PAD, 1)
     val expectedSums = sums.copyOf()
-    // A window with no rows writes neither half, which is the contract's rule rather than an empty sum.
     for (c in 0 until columns) {
         if (rows == 0) continue
         var sum = 0.0
@@ -191,10 +175,6 @@ private fun assertCoupledAgrees(
     assertClose(expectedSums, actualSums, "coupledUpdateDot sums $context")
 }
 
-/**
- * Zero beta overwrites without reading the destination. Finite zero coefficients and negative strides
- * exercise ordinary updates without prescribing exceptional-value behavior.
- */
 internal fun assertPanelContractHolds(kernels: PanelKernels) {
     val rows = 17
     val a = DoubleArray(rows * 2) { 1.0 + it }
@@ -231,7 +211,6 @@ internal fun assertPanelContractHolds(kernels: PanelKernels) {
     assertClose(fromForwards, fromBackwards, "a backwards source did not read its window in reverse")
 }
 
-/** The grouping a backend recommends, which has to be usable and must not claim more columns than exist. */
 internal fun assertExecutionGroupIsUsable(kernels: PanelKernels) {
     for (work in PanelWork.entries) {
         for (columns in intArrayOf(0, 1, 2, 3, 7, 1024)) {
@@ -244,10 +223,7 @@ internal fun assertExecutionGroupIsUsable(kernels: PanelKernels) {
     }
 }
 
-/**
- * Too-short arrays expose forbidden reads at empty extents. Multi-dot still writes outputs
- * selected by its columns even when it has no rows.
- */
+// Undersized arrays expose forbidden reads. A zero-row multi-dot still writes one result per column.
 internal fun assertEmptyExtentsReadNothing(kernels: PanelKernels) {
     val nothing = DoubleArray(0)
     val destination = DoubleArray(2) { Double.NaN }
@@ -265,7 +241,6 @@ internal fun assertEmptyExtentsReadNothing(kernels: PanelKernels) {
     kernels.rankUpdate(0.875, nothing, 0, 0, nothing, 0, 1, 4, 0, nothing, 0, 1)
 }
 
-/** Guard values around each window expose overruns and stores through masked tails. */
 internal fun assertPanelsStayInsideTheirWindows(kernels: PanelKernels) {
     val guard = -12345.0
     for (rows in intArrayOf(1, 3, 5, 8, 13)) {
@@ -290,7 +265,6 @@ internal fun assertPanelsStayInsideTheirWindows(kernels: PanelKernels) {
     }
 }
 
-/** Long strips exercise wider column groups, a partial group and a scalar row tail. */
 internal fun assertLargeColumnUpdatesAgreeWithReference(kernels: PanelKernels) {
     val rows = 4_097
     for (columns in intArrayOf(13, 25)) {
@@ -316,10 +290,7 @@ internal fun assertLargeColumnUpdatesAgreeWithReference(kernels: PanelKernels) {
     }
 }
 
-/**
- * A panel of one stored row whose columns are adjacent, which a backend may run along the row: as one dot
- * for a column update and as an elementwise update for a multi-dot. Lengths straddle the unrolled bodies.
- */
+// Adjacent columns of a single row let the kernel vectorize across columns.
 private fun assertSingleRowPanelsAgreeWithReference(kernels: PanelKernels) {
     for (columns in intArrayOf(1, 7, 33, 1_000, 4_099)) {
         for (beta in doubleArrayOf(0.0, -0.25)) {
@@ -344,7 +315,6 @@ private fun assertSingleRowPanelsAgreeWithReference(kernels: PanelKernels) {
     }
 }
 
-/** The [PAD] entries on each side of a window, which nothing may touch. */
 private fun assertGuards(buffer: DoubleArray, window: Int, context: String, guard: Double) {
     for (i in 0 until PAD) {
         assertEquals(guard, buffer[i], "$context: entry $i before the window changed")

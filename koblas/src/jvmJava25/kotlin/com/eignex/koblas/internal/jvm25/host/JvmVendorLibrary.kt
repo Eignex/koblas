@@ -13,16 +13,8 @@ import java.lang.foreign.ValueLayout.JAVA_DOUBLE
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.invoke.MethodHandle
 
-/**
- * Vendor library and symbols bound from its own handle.
- *
- * A process-global lookup could resolve another loaded BLAS, making the vendor label inaccurate.
- * Handles are bound once and share the library's [Arena.global] lifetime.
- *
- * Downcalls omit [Linker.Option.critical]: vendor routines can allocate, run for long periods and
- * coordinate worker threads. Critical calls would hold off safepoints. Native operand copies are
- * required and reported in the route.
- */
+// Resolve symbols on the library handle to avoid binding another loaded BLAS. Vendor calls can block or
+// allocate, so critical downcalls could delay safepoints.
 internal class JvmVendorLibrary private constructor(
     override val vendor: Vendor,
     override val candidate: String,
@@ -31,10 +23,7 @@ internal class JvmVendorLibrary private constructor(
 ) : AdmissionCalls {
     override val version: String by lazy { readVersion() }
 
-    /**
-     * File reported by the dynamic loader for the key symbol. A requested soname can resolve to an
-     * already-loaded absolute path, so the candidate name alone does not identify the executing file.
-     */
+    // A soname can resolve to an already loaded file at a different path.
     val resolvedFile: String by lazy { symbolOwner(vendor.keySymbol) ?: candidate }
 
     private fun symbolOwner(symbol: String): String? {
@@ -52,10 +41,7 @@ internal class JvmVendorLibrary private constructor(
         }
     }
 
-    // Every invokeExact below takes its exact type from a cast applied directly to it, or from statement position
-    // for a void call, because it converts nothing. A safe call, or a void call as a lambda's trailing
-    // expression, would give the site a boxed return type that matches no descriptor.
-
+    // Cast invokeExact results directly and use statements for void calls. Boxing changes the descriptor.
     override fun callIntToInt(name: String, argument: Int): Int? {
         val handle = handleOrNull(name, FunctionDescriptor.of(JAVA_INT, JAVA_INT)) ?: return null
         val result = handle.invokeExact(argument) as Int
@@ -89,7 +75,6 @@ internal class JvmVendorLibrary private constructor(
         return address.reinterpret(VERSION_BUFFER.toLong()).getString(0)
     }
 
-    /** Through libc `setenv` on POSIX or `SetEnvironmentVariableW` on Windows, with overwrite on. */
     override fun setEnvironmentVariable(name: String, value: String) = setEnvironment(linker, name, value)
 
     override fun holdThisThread() {
@@ -105,23 +90,16 @@ internal class JvmVendorLibrary private constructor(
 
     private val heldThreads: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
 
-    /**
-     * Apply the one-thread setter on the calling thread, once per thread.
-     *
-     * OpenMP keeps its thread count per thread, as do current BLIS builds, and an OpenMP build of OpenBLAS
-     * resynchronises its count from the calling thread's. A setting made only on the thread that opened the
-     * library would leave every other caller with a full team, so each thread takes the setting before its
-     * first call. Libraries with no thread setter (Accelerate, serial ArmPL) skip the ThreadLocal lookup.
-     */
+    // OpenMP and BLIS can keep per-thread limits. Configuring only the loading thread leaves other callers
+    // unrestricted.
     fun holdCallingThread() {
         if (threadSetter != null && !heldThreads.get()) holdThisThread()
     }
 
-    /** Set once at load by [admit], and never again. */
     var threadEvidence: ThreadEvidence = ThreadEvidence.Unconfirmed
         private set
 
-    @Suppress("SpreadOperator") // The small ABI probe copies only once when a library is opened.
+    @Suppress("SpreadOperator")
     private fun probeDot(): Boolean {
         val handle = handleOrNull(EngineImplementation.Dot.entryPoint, DOT) ?: return false
         Arena.ofConfined().use { arena ->
@@ -131,7 +109,7 @@ internal class JvmVendorLibrary private constructor(
         }
     }
 
-    @Suppress("SpreadOperator") // The small ABI probe copies only once when a library is opened.
+    @Suppress("SpreadOperator")
     private fun probeGemm(): Boolean {
         val handle = handleOrNull(EngineImplementation.Gemm.entryPoint, GEMM) ?: return false
         val expected = AbiProbe.operand
@@ -147,7 +125,6 @@ internal class JvmVendorLibrary private constructor(
         }
     }
 
-    /** A non-critical handle for [name], or null when the library does not export it. */
     fun handleOrNull(name: String, descriptor: FunctionDescriptor): MethodHandle? {
         val address = lookup.find(name).orElse(null) ?: return null
         return linker.downcallHandle(address, descriptor)
@@ -158,10 +135,6 @@ internal class JvmVendorLibrary private constructor(
         private const val DL_INFO_BYTES = 32L
         private const val PATH_BYTES = 4096L
 
-        /**
-         * Open the first [vendor] candidate that passes the LP64 probes and single-thread checks.
-         * Missing non-probe exports remain absent capabilities.
-         */
         fun open(vendor: Vendor): JvmVendorLibrary? {
             val linker = try {
                 Linker.nativeLinker()
@@ -204,11 +177,11 @@ internal class JvmVendorLibrary private constructor(
                     SymbolLookup.libraryLookup(candidate, Arena.global())
                 }
             } catch (_: IllegalArgumentException) {
-                return null // not on this machine
+                return null
             } catch (_: UnsatisfiedLinkError) {
-                return null // present but unloadable
+                return null
             } catch (_: IllegalCallerException) {
-                return null // native access denied to this module
+                return null
             }
             val library = JvmVendorLibrary(vendor, candidate, lookup, linker)
             library.threadEvidence = library.admit() ?: return null
@@ -238,14 +211,7 @@ private val TRIANGULAR_MATRIX = FunctionDescriptor.ofVoid(
     ADDRESS, JAVA_INT, ADDRESS, JAVA_INT,
 )
 
-/**
- * The foreign shape of [operation]'s CBLAS entry point. Routines that share a signature share a descriptor:
- * `dgemmt` has `dgemm`'s, `dsyr2k` has `dsymm`'s and `dsyr2` has `dger`'s.
- *
- * `CBLAS_INDEX` is `size_t` in the reference header and in several vendors, and `int` in others. The low 32 bits
- * agree for every index a 32-bit BLAS integer can address, so binding `idamax` as `int` reads the same value
- * either way and avoids depending on which one this library used.
- */
+// Vendors return either size_t or int for idamax. The low 32 bits agree for every valid LP64 index.
 internal fun descriptorFor(operation: EngineImplementation): FunctionDescriptor = when (operation) {
     EngineImplementation.Dot -> DOT
 

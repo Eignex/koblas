@@ -1,10 +1,9 @@
-@file:Suppress("LongParameterList") // Primitive windows carry arrays, offsets, strides and extents.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.kernels.scalar
 
 import com.eignex.koblas.internal.kernels.TriangularKernels
 
-/** Portable diagonal substitution and multiplication. */
 internal object ScalarTriangularKernels : TriangularKernels {
     override val name: String = "scalar"
     override val id: String = "portable"
@@ -32,7 +31,6 @@ internal object ScalarTriangularKernels : TriangularKernels {
         val base = tOffset + start + start * n
         val storedLower = lower != transposed
 
-        // In a stored column, either reduce the known entries or update the remaining ones.
         fun solveSide(origin: Int) {
             for (step in 0 until size) {
                 val p = if (lower) step else size - 1 - step

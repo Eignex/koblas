@@ -1,20 +1,12 @@
-@file:Suppress("LongParameterList") // Validated BLAS operands and portable matrix schedules.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.internal.kernels.KernelSet
 import com.eignex.koblas.internal.storage.BufferPool
 
-/*
- * Every entry point here runs after entry validation has already settled an empty
- * destination, an empty shared dimension and a zero alpha, so each one starts at the arithmetic.
- */
+// Callers handle empty dimensions and zero alpha before scheduling.
 
-/**
- * The product itself over validated operands.
- *
- * [lower] selects a triangle for GEMMT. A full destination with one column or row uses [scheduleGemv].
- */
 internal fun KernelSet.scheduleGemm(
     alpha: Double,
     a: DoubleArray,

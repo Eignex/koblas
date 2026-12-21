@@ -1,23 +1,14 @@
-@file:Suppress("VariableNaming", "FunctionParameterNaming", "TooManyFunctions") // math convention and the BLAS surface
+@file:Suppress("VariableNaming", "FunctionParameterNaming", "TooManyFunctions")
 
 package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
 
-/**
- * A naive scalar oracle for the dense surface, defined by the textbook sums rather than by any kernel, and
- * independent of the production scheduling so that no implementation is accepted by comparison with itself.
- *
- * Every routine is the direct definition, column-major, with no blocking, no accumulator splitting and no
- * early exit beyond what the operation's contract states.
- */
+// Keep the oracle independent of production kernels and scheduling.
 internal object ReferenceBlas {
     private fun at(a: DenseMatrix, i: Int, j: Int, transpose: Boolean): Double = if (transpose) a[j, i] else a[i, j]
 
-    /**
-     * The `beta * C` term, which a zero beta contributes without reading what is there. That is not the same
-     * as multiplying by zero, since `0.0 * NaN` is NaN, and tests poison their destination to check it.
-     */
+    // A zero beta must discard even a NaN destination.
     private fun scaled(beta: Double, previous: Double): Double = if (beta == 0.0) 0.0 else beta * previous
 
     fun gemv(alpha: Double, a: DenseMatrix, x: DoubleArray, beta: Double, y: DoubleArray, transpose: Boolean = false) {
@@ -30,7 +21,7 @@ internal object ReferenceBlas {
         }
     }
 
-    @Suppress("LongParameterList") // the BLAS dgemm signature
+    @Suppress("LongParameterList")
     fun gemm(
         alpha: Double,
         a: DenseMatrix,
@@ -52,7 +43,7 @@ internal object ReferenceBlas {
         }
     }
 
-    @Suppress("LongParameterList") // the BLAS gemmt signature
+    @Suppress("LongParameterList")
     fun gemmt(
         alpha: Double,
         a: DenseMatrix,
@@ -76,11 +67,10 @@ internal object ReferenceBlas {
         }
     }
 
-    /** The symmetric operand is read from the selected triangle and mirrored, never from the other half. */
     private fun symmetric(a: DenseMatrix, i: Int, j: Int, lower: Boolean): Double =
         if (lower == (i >= j)) a[i, j] else a[j, i]
 
-    @Suppress("LongParameterList") // the BLAS dsymv signature
+    @Suppress("LongParameterList")
     fun symv(alpha: Double, a: DenseMatrix, x: DoubleArray, beta: Double, y: DoubleArray, lower: Boolean = true) {
         val n = a.rows
         for (i in 0 until n) {
@@ -90,7 +80,7 @@ internal object ReferenceBlas {
         }
     }
 
-    @Suppress("LongParameterList") // the BLAS dsymm signature
+    @Suppress("LongParameterList")
     fun symm(
         alpha: Double,
         a: DenseMatrix,
@@ -115,7 +105,7 @@ internal object ReferenceBlas {
         }
     }
 
-    @Suppress("LongParameterList") // the BLAS dsyrk signature
+    @Suppress("LongParameterList")
     fun syrk(alpha: Double, a: DenseMatrix, transpose: Boolean, beta: Double, c: DenseMatrix, lower: Boolean = true) {
         val n = if (transpose) a.cols else a.rows
         val depth = if (transpose) a.rows else a.cols
@@ -130,7 +120,7 @@ internal object ReferenceBlas {
         }
     }
 
-    @Suppress("LongParameterList") // the BLAS dsyr2k signature
+    @Suppress("LongParameterList")
     fun syr2k(
         alpha: Double,
         a: DenseMatrix,
@@ -182,13 +172,11 @@ internal object ReferenceBlas {
         }
     }
 
-    /** The triangle entry, with an implicit unit diagonal supplied rather than read. */
     private fun triangular(a: DenseMatrix, i: Int, j: Int, unitDiag: Boolean): Double =
         if (unitDiag && i == j) 1.0 else a[i, j]
 
     fun trsv(a: DenseMatrix, x: DoubleArray, lower: Boolean, transpose: Boolean = false, unitDiag: Boolean = false) {
         val n = a.rows
-        // Transposing a lower triangle gives an upper one, so the substitution order flips with it.
         val forward = lower != transpose
         val order = if (forward) 0 until n else n - 1 downTo 0
         for (i in order) {
@@ -216,7 +204,7 @@ internal object ReferenceBlas {
     private fun entry(a: DenseMatrix, i: Int, j: Int, transpose: Boolean, unitDiag: Boolean): Double =
         if (transpose) triangular(a, j, i, unitDiag) else triangular(a, i, j, unitDiag)
 
-    @Suppress("LongParameterList") // the BLAS dtrsm signature
+    @Suppress("LongParameterList")
     fun trsm(
         a: DenseMatrix,
         b: DenseMatrix,
@@ -227,7 +215,7 @@ internal object ReferenceBlas {
         alpha: Double = 1.0,
     ) = triangularMatrix(a, b, lower, transpose, unitDiag, right, alpha, solve = true)
 
-    @Suppress("LongParameterList") // the BLAS dtrmm signature
+    @Suppress("LongParameterList")
     fun trmm(
         a: DenseMatrix,
         b: DenseMatrix,
@@ -238,13 +226,8 @@ internal object ReferenceBlas {
         alpha: Double = 1.0,
     ) = triangularMatrix(a, b, lower, transpose, unitDiag, right, alpha, solve = false)
 
-    /**
-     * Both triangular matrix routines as one pass over the right-hand sides.
-     *
-     * From the left the right-hand sides are the columns of B; from the right they are its rows against the
-     * transposed triangle, which is the identity `X · op(A) = B` transposed into `op(A)ᵀ · Xᵀ = Bᵀ`.
-     */
-    @Suppress("LongParameterList") // the shared triangular signature plus the solve flag
+    // Right-side operations use rows of B against the transposed triangle.
+    @Suppress("LongParameterList")
     private fun triangularMatrix(
         a: DenseMatrix,
         b: DenseMatrix,

@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Primitive windows carry arrays, offsets, strides and extents.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.kernels.scalar
 
@@ -6,7 +6,6 @@ import com.eignex.koblas.internal.kernels.PackedProductKernels
 import com.eignex.koblas.internal.kernels.packsProductByWork
 import com.eignex.koblas.internal.kernels.scaleProductWindow
 
-/** Portable packed matrix product using a 4x4 register-tiled micro-kernel. */
 internal object ScalarProductKernels : PackedProductKernels {
     override val name: String = "scalar"
     override val id: String = "portable"
@@ -180,5 +179,4 @@ internal object ScalarProductKernels : PackedProductKernels {
     }
 }
 
-/** Width of the row and column groups in the scalar engine's packed operands. */
 private const val SCALAR_PRODUCT_TILE: Int = 4

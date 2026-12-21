@@ -7,14 +7,7 @@ import com.eignex.koblas.internal.scheduling.*
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.testutil.allocation.*
 
-/**
- * Runs allocation checks for the Vector API dense panels in an uninstrumented JVM.
- *
- * Kover's test instrumentation prevents HotSpot from scalar-replacing Vector API carriers, which turns an
- * allocation-free panel into a coverage artifact, so this runs through the `simdDenseAllocationCheck` Gradle
- * task rather than a test task. Whole operations are measured beside the raw panels, so a regression says
- * which of the two moved.
- */
+// Run without coverage instrumentation because it can prevent HotSpot from eliminating Vector API allocations.
 internal object SimdDenseAllocationCheck {
     private const val ORDER = 512
     private const val COLUMNS = 8
@@ -23,33 +16,25 @@ internal object SimdDenseAllocationCheck {
     private const val MEASUREMENT_ITERATIONS = 2_000
     private const val MEASUREMENT_WINDOWS = 8
 
-    /** A square product large enough to be packed and small enough to repeat thousands of times. */
     private const val PRODUCT_ORDER = 48
 
-    /** Too few rows and columns to block over a depth several blocks cover; a floor the caller raises. */
     private const val PRODUCT_NARROW = 12
     private const val PRODUCT_DEPTH = 400
 
-    /** One product is the arithmetic of many panels, so it needs fewer repetitions to reach the same state. */
     private const val PRODUCT_WARMUP = 2_000
     private const val PRODUCT_ITERATIONS = 200
 
-    /** A square order the structured probes use, raised where a machine's tile needs more than three of it. */
     private const val STRUCTURED_ORDER = 49
 
-    /** Diagonal blocks the triangular probe spans, past what a workspace retains distinct lengths for. */
     private const val TRIANGULAR_BLOCKS = 10
 
-    /** One triangular call is the arithmetic of a whole product, so it repeats fewer times still. */
     private const val TRIANGULAR_WARMUP = 600
     private const val TRIANGULAR_ITERATIONS = 40
 
-    /** Diagonal blocks the second triangular probe spans, several octaves of extent above the first. */
     private const val WIDE_TRIANGULAR_BLOCKS = 32
     private const val WIDE_WARMUP = 200
     private const val WIDE_ITERATIONS = 20
 
-    /** Wider than any grouping a backend recommends, so asking with it returns the recommendation itself. */
     private const val UNGROUPED_SIDES = 4_096
 
     @JvmStatic
@@ -139,10 +124,7 @@ internal object SimdDenseAllocationCheck {
         checkTriangularOperations(engine)
     }
 
-    /**
-     * Exercises Vector casts with Kotlin's null helper kept out of line by the JVM profile.
-     * An opaque helper must receive only null, never a live Vector carrier.
-     */
+    // The JVM profile disables inlining of the null helper. Only null should reach it.
     private fun checkVectorBoundaries() {
         for (length in listOf(17, 129, 4_097, 65_537)) {
             val peaked = DoubleArray(length + 3) { if (it == 3) -2.0 else -0.5 }
@@ -157,10 +139,6 @@ internal object SimdDenseAllocationCheck {
         }
     }
 
-    /**
-     * Measures default-engine lookup and dispatch through the public DoubleArray entry points.
-     * Storage selection and wrappers must allocate no descriptors or routes.
-     */
     private fun checkDefaultDispatch() {
         val matrix = DenseMatrix.wrap(ORDER, ORDER, DoubleArray(ORDER * ORDER) { 1.0 + (it % 13) * 0.125 })
         val x = DenseVector.wrap(DoubleArray(ORDER) { 1.0 + (it % 7) * 0.25 })
@@ -174,10 +152,7 @@ internal object SimdDenseAllocationCheck {
         }
     }
 
-    /**
-     * Measures dense host eligibility with a binding that exports no routines. This isolates the
-     * policy decision plus portable scheduling, including small calls that stay portable on Native.
-     */
+    // A binding with no exports isolates the cost of checking host eligibility.
     private fun checkHostComposition(engine: KoblasEngine) {
         val portable = engineWithKernels(
             engine.vectors,
@@ -199,10 +174,6 @@ internal object SimdDenseAllocationCheck {
         }
     }
 
-    /**
-     * The Level 3 routines whose destination or operand is a triangle, as complete schedules. These reach
-     * borrowed tiles and squares no rectangular product does, so a loan that escaped shows up here.
-     */
     private fun checkStructuredProducts(engine: KoblasEngine) {
         val products = engine.productProvider
         val order = maxOf(products.tileRows * 3 + 1, STRUCTURED_ORDER)
@@ -247,15 +218,10 @@ internal object SimdDenseAllocationCheck {
         }
     }
 
-    /**
-     * The triangular routines over the two things a narrow probe would miss: the thin call, whose shrinking
-     * windows are more distinct lengths than a pool retains, and the substitution's own arrangements,
-     * since a left call leaves its right-hand sides strided where a right call finds them adjacent.
-     */
+    // Use enough shrinking windows to exceed the pool's limit on distinct lengths. Left-side calls also
+    // exercise strided right-hand sides.
     private fun checkTriangularOperations(engine: KoblasEngine) {
         checkTriangularOrder(engine, TRIANGULAR_BLOCKS * TRIANGULAR_DIAGONAL_BLOCK)
-        // A second order several octaves above the first, since a bound demonstrated at one size would be a
-        // property of that size.
         checkThinSolve(engine, WIDE_TRIANGULAR_BLOCKS * TRIANGULAR_DIAGONAL_BLOCK)
     }
 
@@ -346,11 +312,6 @@ internal object SimdDenseAllocationCheck {
         }
     }
 
-    /**
-     * The product tile and the products around it, at a depth that fits one block and one that does not. A
-     * tile holds its accumulators in vector registers for a whole block, so a compilation that declined to
-     * scalar-replace one would allocate once per depth step.
-     */
     private fun checkProducts(engine: KoblasEngine) {
         val products = engine.productProvider
         require(
@@ -385,11 +346,7 @@ internal object SimdDenseAllocationCheck {
         checkWholeProducts(engine)
     }
 
-    /**
-     * The two edges a destination can have, each on its own: a row edge takes a different writeback from a
-     * whole tile and a column edge stores fewer columns, and the writeback is where accumulators that
-     * stopped living in registers show up.
-     */
+    // Isolate row and column tails because they use different writeback paths.
     private fun checkShortEdges(products: PackedProductKernels, tileRows: Int, tileColumns: Int) {
         val depth = 32
         val left = DoubleArray(tileRows * depth) { 1.0 + (it % 13) * 0.125 }
@@ -421,15 +378,9 @@ internal object SimdDenseAllocationCheck {
         }
     }
 
-    /**
-     * A block of many tiles. A microkernel measured by itself can be allocation-free while the same code
-     * inlined into a traversal is not, since what a compiler keeps in registers depends on the size of the
-     * method it ended up compiling.
-     */
+    // Inlining a tile into a larger traversal can prevent the JIT from eliminating vector allocations.
     private fun checkBlockOfTiles(products: PackedProductKernels, tileRows: Int, tileColumns: Int) {
         val depth = 64
-        // One row and one column short of whole tiles, so the block has both edges inside it as well as the
-        // full tiles that surround them.
         val rows = tileRows * 6 - 1
         val columns = tileColumns * 6 - 1
         val left = DoubleArray((rows + tileRows) * depth) { 1.0 + (it % 13) * 0.125 }
@@ -448,8 +399,6 @@ internal object SimdDenseAllocationCheck {
     private fun checkWholeProducts(engine: KoblasEngine) {
         val pool = BufferPool()
         val kernels = requireNotNull(engine.roles)
-        // Both shapes have to be ones this machine's tile geometry really packs, or the deep probe would
-        // measure the unpacked route while claiming to measure depth blocks.
         val narrow = maxOf(engine.productProvider.tileRows + 1, PRODUCT_NARROW)
         require(engine.productProvider.packsProduct(narrow, narrow, PRODUCT_DEPTH)) {
             "the deep product probe at ${narrow}x${narrow}x$PRODUCT_DEPTH is not packed on this machine"
@@ -481,10 +430,7 @@ internal object SimdDenseAllocationCheck {
         checkUnpackedProducts(engine, pool)
     }
 
-    /**
-     * The route a product too small to pay for packing takes, in both of its forms: the accumulating one
-     * borrows a destination column and the reducing one may borrow a coefficient column to gather into.
-     */
+    // Unpacked products can borrow a column for accumulation or for gathering coefficients.
     private fun checkUnpackedProducts(engine: KoblasEngine, pool: BufferPool) {
         val rows = 256
         val depth = 512
@@ -518,7 +464,6 @@ internal object SimdDenseAllocationCheck {
         }
     }
 
-    /** The complete callers, where a staging copy or a wrapper would show up that a raw panel cannot. */
     private fun checkWholeOperations(engine: KoblasEngine) {
         val matrix = DenseMatrix.wrap(ORDER, ORDER, DoubleArray(ORDER * ORDER) { 1.0 + (it % 13) * 0.125 })
         val triangle = DenseMatrix.wrap(ORDER, ORDER, DoubleArray(ORDER * ORDER) { 0.25 + (it % 11) * 0.0625 })

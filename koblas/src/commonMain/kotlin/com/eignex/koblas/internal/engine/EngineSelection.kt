@@ -5,10 +5,6 @@ import com.eignex.koblas.Vendor
 import com.eignex.koblas.internal.host.HostBlas
 import com.eignex.koblas.internal.kernels.ScalarKernelSet
 
-/**
- * Explicit names select only the requested source, with portable coverage for missing vendor operations.
- * Without a setting the owned kernels are selected, so no host library is looked up unless one is asked for.
- */
 internal fun engineFromSetting(
     setting: String?,
     platform: (vendorLookup: Boolean) -> KoblasEngine = ::platformEngine,
@@ -37,7 +33,6 @@ internal fun engineFromSetting(
     }
 }
 
-/** Named selection keeps exactly one host, with portable coverage for operations it does not export. */
 internal fun configuredVendorEngine(
     vendor: Vendor,
     openHost: (Vendor) -> HostBlas? = ::openVendor,
@@ -49,10 +44,6 @@ internal fun exactVendorEngine(
     openHost: (Vendor) -> HostBlas? = ::openVendor,
 ): KoblasEngine? = openHost(vendor)?.let { KoblasEngine(it.name, roles = null, host = it) }
 
-/**
- * Owned kernels under the platform's measured cutoffs. With [vendorLookup], compatible libraries are tried in
- * order and the first available one is kept for the life of the engine; without it none is looked up.
- */
 internal fun standardEngine(
     runtime: EngineRuntime,
     vendorLookup: Boolean = true,

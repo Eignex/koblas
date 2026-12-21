@@ -1,8 +1,7 @@
-@file:Suppress("LongParameterList") // Primitive arithmetic windows avoid per-call descriptors.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.kernels
 
-/** Packed product arithmetic and its register tile geometry. */
 internal interface PackedProductKernels {
     val name: String
     val id: String get() = name
@@ -11,20 +10,14 @@ internal interface PackedProductKernels {
     fun implementationsFor(rows: Int, columns: Int, depth: Int): List<String> =
         if (rows <= 0 || columns <= 0 || depth <= 0) emptyList() else listOf(name)
 
-    /** Destination rows one register tile accumulates, which is the group a left panel is packed in. */
     val tileRows: Int
-
-    /** Destination columns one register tile accumulates, which is the group a right panel is packed in. */
     val tileColumns: Int
 
-    /** Whether a product of these logical extents is worth packing into this engine's tiles. */
     fun packsProduct(rows: Int, columns: Int, depth: Int): Boolean
 
     /**
-     * `C = alpha · A · B + beta · C` over one `rows` by `columns` window, accumulating `depth` steps.
-     *
-     * [packedA] holds the left operand in [tileRows]-wide groups and [packedB] the right in
-     * [tileColumns]-wide ones. The destination window starts at [cOffset] with columns [ldc] apart.
+     * `C = alpha · A · B + beta · C`. Pack [packedA] in groups of [tileRows] rows and [packedB] in groups of
+     * [tileColumns] columns.
      */
     fun productBlock(
         alpha: Double,
@@ -44,22 +37,14 @@ internal interface PackedProductKernels {
     ): Unit
 }
 
-/**
- * Whether tiled operand copies amortize their cost. Sub-tile extents and small products use panels.
- * The threshold reflects one measured host: packing generally won above it, while winners below it
- * varied within run-to-run noise. Some thin shapes still lose above it; no reliable extra filter emerged.
- */
+// Packing generally paid off above this work threshold on the measured host. Thin shapes can still lose.
 internal fun packsProductByWork(rows: Int, columns: Int, depth: Int, tileRows: Int, tileColumns: Int): Boolean =
     rows >= tileRows && columns >= tileColumns &&
         rows.toLong() * columns * depth >= PACKED_PRODUCT_MINIMUM_WORK
 
-/** Products at or above this many multiply-adds are packed. */
 internal const val PACKED_PRODUCT_MINIMUM_WORK: Long = 32L * 32L * 32L
 
-/**
- * Applies `C = beta · C` once before tiles accumulate, keeping their writeback free of multiplier branches.
- * Zero beta overwrites without reading: multiplying would retain old NaNs and violate the no-read contract.
- */
+// Scale once to keep branches out of tile writeback. Multiplying by zero would preserve old NaNs.
 internal fun scaleProductWindow(beta: Double, c: DoubleArray, cOffset: Int, ldc: Int, rows: Int, columns: Int) {
     if (beta == 1.0) return
     for (column in 0 until columns) {

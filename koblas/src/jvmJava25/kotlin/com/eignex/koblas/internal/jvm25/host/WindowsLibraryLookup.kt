@@ -10,7 +10,6 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.invoke.MethodHandle
 import java.nio.file.Path
 
-/** Cached Kernel32 downcall handles so Windows probing does not re-bind them per PATH candidate. */
 private object Kernel32 {
     private val linker = Linker.nativeLinker()
 
@@ -47,7 +46,6 @@ private object Kernel32 {
     )
 }
 
-/** Preload with the same dependency search and quiet failure policy as the Kotlin/Native Windows arm. */
 @Suppress("UNUSED_PARAMETER")
 internal fun windowsLibraryLookup(candidate: String, linker: Linker): SymbolLookup? {
     val previous = Kernel32.getThreadErrorMode.invokeExact() as Int
@@ -75,7 +73,6 @@ internal fun windowsLibraryLookup(candidate: String, linker: Linker): SymbolLook
     }
 }
 
-/** Resolve the actual DLL, including a forwarded export, through the Windows loader. */
 internal fun windowsSymbolOwner(address: MemorySegment): String? = Arena.ofConfined().use { arena ->
     val owner = arena.allocate(ADDRESS)
     // FROM_ADDRESS | UNCHANGED_REFCOUNT keeps this query from retaining another module handle.

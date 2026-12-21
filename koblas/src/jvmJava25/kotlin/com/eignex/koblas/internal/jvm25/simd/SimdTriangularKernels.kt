@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // a diagonal block carries its triangle, its flags and its two strides
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.jvm25.simd
 
@@ -7,31 +7,20 @@ import com.eignex.koblas.internal.kernels.scalar.ScalarTriangularKernels
 import jdk.incubator.vector.DoubleVector
 import jdk.incubator.vector.VectorOperators
 
-/**
- * Vector API substitution broadcasts coefficients across independent right-hand sides; steps remain dependent.
- * Use division: a subnormal diagonal's reciprocal can overflow with a finite quotient, and zero or infinite
- * diagonals also need division semantics. Strided or incomplete groups use [ScalarTriangularKernels].
- * [implementationsFor] reports the bodies and [gathersRightHandSides] requests profitable copies.
- */
+// Divide directly. The reciprocal of a subnormal diagonal can overflow even when the quotient is finite.
 internal object SimdTriangularKernels : TriangularKernels {
     override val id: String = "jvm-simd"
 
     private val SPECIES = SIMD_SPECIES
     private val LANE = SPECIES.length()
 
-    /** Stored, for the reason [SimdPanelKernels] stores its own. */
     override val name: String = "simd-substitution($LANE lanes)"
 
-    /**
-     * Group right-hand sides so the block repeatedly read during substitution stays resident.
-     * This cache grouping is independent of the lane count.
-     */
+    // Bound the group so repeated substitutions reuse cached right-hand sides.
     private const val GROUP_BLOCKS = 4
 
-    /** Steps a single-side substitution finishes together before one vector pass carries them on. */
     private const val GROUP = 4
 
-    /** Lane blocks of sides a diagonal substitution carries through each step together. */
     private const val FOUR_BLOCKS = 4
 
     override fun rightHandSideGroup(order: Int, sides: Int): Int {
@@ -40,11 +29,7 @@ internal object SimdTriangularKernels : TriangularKernels {
         return if (sides < 1) 1 else recommended
     }
 
-    /**
-     * Gather strided sides when they fill a lane block and the diagonal block has multiple steps.
-     * The copy is paid once and reused through the block; fewer sides reach no vector body, and a
-     * single step offers no reuse.
-     */
+    // Gather only when multiple steps can reuse a full vector of right-hand sides.
     override fun gathersRightHandSides(rhsStride: Int, order: Int, sides: Int): Boolean =
         rhsStride != 1 && sides >= LANE && order > 1
 
@@ -56,7 +41,6 @@ internal object SimdTriangularKernels : TriangularKernels {
         else -> listOf(name) + ScalarTriangularKernels.implementationsFor(order, sides, contiguous)
     }
 
-    /** Branch once per lane block so the substitution loops stay specialized. */
     override fun diagonal(
         solve: Boolean,
         t: DoubleArray,
@@ -114,10 +98,7 @@ internal object SimdTriangularKernels : TriangularKernels {
         )
     }
 
-    /**
-     * Walk a whole diagonal block per lane block of sides to keep repeatedly read values resident.
-     * Interchanging the loops would sweep all sides between successive uses.
-     */
+    // Swapping these loops would scan every right-hand side between uses of the same block.
     private fun solveBlock(
         t: DoubleArray,
         n: Int,
@@ -150,10 +131,7 @@ internal object SimdTriangularKernels : TriangularKernels {
         }
     }
 
-    /**
-     * Four adjacent lane blocks form independent fused dependency chains, hiding instruction latency
-     * while sharing coefficient broadcasts.
-     */
+    // Four independent chains hide FMA latency and share coefficient broadcasts.
     private fun solveFour(
         t: DoubleArray,
         n: Int,
@@ -201,7 +179,6 @@ internal object SimdTriangularKernels : TriangularKernels {
         }
     }
 
-    /** [multiplyBlock] over four adjacent lane blocks at once, for the reason [solveFour] gives. */
     private fun multiplyFour(
         t: DoubleArray,
         n: Int,
@@ -249,7 +226,6 @@ internal object SimdTriangularKernels : TriangularKernels {
         }
     }
 
-    /** The product counterpart of [solveBlock], over the steps that still hold what they arrived with. */
     private fun multiplyBlock(
         t: DoubleArray,
         n: Int,
@@ -282,11 +258,7 @@ internal object SimdTriangularKernels : TriangularKernels {
         }
     }
 
-    /**
-     * Vectorise one contiguous right-hand side along the block. Substitute four pivots in scalars, then update
-     * or reduce the remaining rows together, avoiding a vector pass and scalar tail per pivot.
-     * Line `k` starts at `base + k · n` in either orientation; transpose selects update versus reduction.
-     */
+    // Solve four pivots in scalars before updating or reducing the remaining rows in one vector pass.
     private fun singleSolve(
         t: DoubleArray,
         n: Int,
@@ -306,7 +278,6 @@ internal object SimdTriangularKernels : TriangularKernels {
             val p2 = p0 + 2 * direction
             val p3 = p0 + 3 * direction
             if (transposed) {
-                // Reduce each row against the steps already finished, which lie before the group.
                 val from = if (lower) 0 else p0 + 1
                 val until = if (lower) p0 else size
                 dotFour(
@@ -345,7 +316,6 @@ internal object SimdTriangularKernels : TriangularKernels {
             x[xOffset + p2] = x2
             x[xOffset + p3] = x3
             if (!transposed) {
-                // Carry the four finished steps into the ones after the group.
                 val from = if (lower) p3 + 1 else 0
                 val until = if (lower) size else p3
                 updateFour(t, base + p0 * n + from, direction * n, until - from, x, xOffset + from, -x0, -x1, -x2, -x3)
@@ -369,11 +339,7 @@ internal object SimdTriangularKernels : TriangularKernels {
         }
     }
 
-    /**
-     * The multiply counterpart of [singleSolve]. Groups run from the end a step's own value is needed last,
-     * and each finished step is `M(p, p) · x(p)` plus the steps after it in that order, inside the group from
-     * the corner and outside it from one vector pass over inputs no group has overwritten yet.
-     */
+    // Reverse the solve order so each group reads its inputs before another group overwrites them.
     private fun singleMultiply(
         t: DoubleArray,
         n: Int,
@@ -397,7 +363,6 @@ internal object SimdTriangularKernels : TriangularKernels {
             val x2 = x[xOffset + p2]
             val x3 = x[xOffset + p3]
             if (!transposed) {
-                // The group's columns reach the steps already finished, which lie before it in this order.
                 val from = if (lower) p0 + 1 else 0
                 val until = if (lower) size else p0
                 updateFour(t, base + p0 * n + from, direction * n, until - from, x, xOffset + from, x0, x1, x2, x3)
@@ -409,7 +374,6 @@ internal object SimdTriangularKernels : TriangularKernels {
             x[xOffset + p2] = scale(x2, t, base, n, p2, unitDiag) + entry(t, base, n, transposed, p2, p3) * x3
             x[xOffset + p3] = scale(x3, t, base, n, p3, unitDiag)
             if (transposed) {
-                // Each row also reduces the steps not yet reached, which still hold their inputs.
                 val from = if (lower) 0 else p3 + 1
                 val until = if (lower) p3 else size
                 dotFour(
@@ -436,7 +400,6 @@ internal object SimdTriangularKernels : TriangularKernels {
         }
     }
 
-    /** `M(i, j)`: line `j` at offset `i` untransposed, line `i` at offset `j` transposed. */
     private fun entry(t: DoubleArray, base: Int, n: Int, transposed: Boolean, i: Int, j: Int): Double =
         if (transposed) t[base + i * n + j] else t[base + j * n + i]
 
@@ -446,7 +409,6 @@ internal object SimdTriangularKernels : TriangularKernels {
     private fun scale(value: Double, t: DoubleArray, base: Int, n: Int, p: Int, unitDiag: Boolean): Double =
         if (unitDiag) value else t[base + p * n + p] * value
 
-    /** The dot of two contiguous runs, the row step of [singleSolve], with two chains on a long run. */
     private fun runDot(t: DoubleArray, tFrom: Int, x: DoubleArray, xFrom: Int, length: Int): Double {
         var i = 0
         var sum = 0.0

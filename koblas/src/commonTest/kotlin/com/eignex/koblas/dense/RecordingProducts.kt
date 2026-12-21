@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // a product block carries two packed panels, its extents and its scaling
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.dense
 
@@ -9,23 +9,16 @@ import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// Recording executed blocks lets checks follow the actual schedule while retaining its arithmetic.
-
-/** One block a product scheduled, as the destination window it wrote and the scaling it carried. */
 internal class ProductBlockCall(
     val rows: Int,
     val columns: Int,
     val depth: Int,
     val beta: Double,
     val destination: Int,
-    /**
-     * The array the block accumulated into, recorded because a block straddling the diagonal goes into a
-     * tile of scratch and only its selected entries are merged out of it.
-     */
+    // Blocks crossing the diagonal write to scratch before merging selected entries.
     val into: DoubleArray,
 )
 
-/** A product backend that records every block it is handed and delegates the arithmetic. */
 internal class RecordingProducts(private val delegate: PackedProductKernels) : PackedProductKernels {
     override fun packsProduct(rows: Int, columns: Int, depth: Int): Boolean = delegate.packsProduct(
         rows,
@@ -36,7 +29,6 @@ internal class RecordingProducts(private val delegate: PackedProductKernels) : P
     override val tileRows get() = delegate.tileRows
     override val tileColumns get() = delegate.tileColumns
 
-    /** Every block, in call order. */
     val blocks: MutableList<ProductBlockCall> = ArrayList()
 
     override val name: String get() = "recording(${delegate.name})"
@@ -65,14 +57,6 @@ internal class RecordingProducts(private val delegate: PackedProductKernels) : P
     }
 }
 
-/**
- * That a triangle-selected product writes only its selected triangle, and that a block merged afterwards
- * accumulated into scratch without scaling it.
- *
- * The schedule cuts three kinds of block: one wholly in the selected triangle, which reaches the destination
- * directly; one straddling the diagonal, which accumulates into scratch so the merge can keep part of it;
- * and one wholly outside, which is never scheduled. Only running the product shows which each block was.
- */
 internal fun assertTriangleProductStaysInTriangle(
     products: PackedProductKernels,
     panels: PanelKernels,
@@ -101,7 +85,6 @@ internal fun assertTriangleProductStaysInTriangle(
     assertTrue(outside, "$context: a block wrote into the triangle the call does not select")
 }
 
-/** Whether a block written straight into the destination lies anywhere outside the selected triangle. */
 private fun unselectedWindow(block: ProductBlockCall, n: Int, lower: Boolean): Boolean {
     val row = block.destination % n
     val column = block.destination / n

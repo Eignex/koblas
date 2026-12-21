@@ -7,7 +7,6 @@ import com.eignex.koblas.internal.kernels.scalar.normFromSquares
 
 internal val simdAvailable: Boolean = ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent
 
-/** Only supplied operations are capabilities; [VectorDispatch] routes other shapes to portable scalar kernels. */
 private object SimdVectorLeaves : VectorKernels {
     override val id: String = "jvm-simd"
     override val implementations = setOf(Dot, Nrm2, Iamax, Asum, Axpy)

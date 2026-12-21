@@ -1,13 +1,10 @@
-@file:Suppress("LongParameterList") // a diagonal block carries its triangle, its flags and its two strides
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.dense
 
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.koblas
 
-// Recording diagonal substitutions checks routes against executed blocks while retaining their arithmetic.
-
-/** One diagonal block a triangular routine substituted, as the window and the direction it was handed. */
 internal class DiagonalCall(
     val start: Int,
     val size: Int,
@@ -16,7 +13,6 @@ internal class DiagonalCall(
     val solve: Boolean,
 )
 
-/** A substitution backend that records every diagonal block it is handed and delegates the arithmetic. */
 internal class RecordingTriangles(private val delegate: TriangularKernels) : TriangularKernels {
     override fun rightHandSideGroup(order: Int, sides: Int): Int = delegate.rightHandSideGroup(order, sides)
 
@@ -27,7 +23,6 @@ internal class RecordingTriangles(private val delegate: TriangularKernels) : Tri
             sides,
         )
 
-    /** Every diagonal block, in call order. */
     val blocks: MutableList<DiagonalCall> = ArrayList()
 
     override val name: String get() = "recording(${delegate.name})"

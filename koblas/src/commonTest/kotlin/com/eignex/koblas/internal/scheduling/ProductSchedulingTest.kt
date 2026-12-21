@@ -13,14 +13,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-// The shapes reach what block scheduling has that a small product does not: more than one cache block on
-// each axis, a depth cut into several blocks, and extents that fill no tile exactly. They are derived from
-// the resolved backend rather than written down: a fixed extent takes the packed route on a narrow tile and
-// the unpacked one on a wide machine, so every shape checks which it got.
 class ProductSchedulingTest {
     private val rng = Random(20261102)
 
-    /** Small enough that no backend packs it, which is the route over the operands where they lie. */
     private val directOrder = 5
     private val directDepth = 3
 
@@ -39,14 +34,12 @@ class ProductSchedulingTest {
         )
     }
 
-    /** More than one whole [tile] and not a multiple of it, and enough of them to be worth packing. */
     private fun packedExtent(tile: Int): Int = maxOf(tile + 1, SMALL_PACKED_EXTENT)
 
     @Test
     fun `a blocked product agrees with the reference in every transpose mode`() = withProductKernels { engine ->
         val rng = Random(20261014)
         for ((m, n, k) in blockedShapes(engine)) {
-            // A shape that is not packed would check the panel path instead.
             assertTrue(engine.packsProduct(m, n, k), "${engine.name} ${m}x${n}x$k is not packed")
             for (transposeA in booleanArrayOf(false, true)) {
                 for (transposeB in booleanArrayOf(false, true)) {
@@ -73,8 +66,6 @@ class ProductSchedulingTest {
         }
     }
 
-    // Beta reaches the first depth block and nothing after it, so a later block reading the destination
-    // again would bring the poison back.
     @Test
     fun `a zero beta overwrites a poisoned destination over several depth blocks`() = withProductKernels { engine ->
         val rng = Random(20261015)
@@ -92,7 +83,6 @@ class ProductSchedulingTest {
         assertClose(expected.values, c.values, "${engine.name} poisoned destination", tolerance = 1e-10)
     }
 
-    // A depth that fits one block and a depth that does not are different traversals of the same arithmetic.
     @Test
     fun `beta reaches the destination once whatever the depth was cut into`() = withProductKernels { engine ->
         val rng = Random(20261016)
@@ -106,8 +96,6 @@ class ProductSchedulingTest {
         }
     }
 
-    // The lengths the workspace holds are worked out from the resolved tile geometry rather than written
-    // down, since a packing panel covers whole tiles of the block it serves.
     @Test
     fun `a blocked product stages an operand that shares its destination`() = withProductKernels { engine ->
         val rng = Random(20261017)
@@ -130,7 +118,6 @@ class ProductSchedulingTest {
         assertClose(expected.values, aliased.values, "${engine.name} aliased product", tolerance = 1e-10)
     }
 
-    /** A zero multiplier scales the destination and reads no operand, whatever stands in them. */
     @Test
     fun `a zero alpha scales the destination without reading an operand`() = withProductKernels { engine ->
         val m = 4 * engine.tileRows
@@ -145,9 +132,6 @@ class ProductSchedulingTest {
         assertTrue(c.values.all { it == 1.0 }, "${engine.name} read an operand a zero alpha excludes")
     }
 
-    // Scratch is sized from the operands, which say nothing about whether there is an output to write, so a
-    // wide left operand against a right one of no columns would otherwise retain a column for nothing, and an
-    // empty extent past several blocks would otherwise walk them.
     @Test
     fun `an empty destination borrows nothing on any product entry point`() = withProductKernels { engine ->
         val rng = Random(20261025)
@@ -173,7 +157,6 @@ class ProductSchedulingTest {
         assertEquals(0, workspace.idleLengths(), "${engine.name} borrowed scratch for a product with no output")
     }
 
-    /** The operands a product reads are still what they were when it returns. */
     @Test
     fun `a blocked product leaves its operands alone`() = withProductKernels { engine ->
         val rng = Random(20261018)
@@ -197,7 +180,6 @@ class ProductSchedulingTest {
         assertEquals(256, reusable.scratchCapacity(129))
     }
 
-    /** A repeated product over one shape reuses the packing panels rather than allocating new ones. */
     @Test
     fun `a repeated blocked product reuses its packing scratch`() {
         val rng = Random(20261019)
@@ -206,8 +188,7 @@ class ProductSchedulingTest {
         val a = randomMatrix(37, 41, rng)
         val b = randomMatrix(41, 29, rng)
         val c = randomMatrix(37, 29, rng)
-        // Counted as buffers rather than as lengths, because the two panels are borrowed at rounded
-        // capacities and a shape whose panels round to the same one leaves a single length behind.
+        // Count buffers because rounded panel capacities can coincide.
         val left = workspace.scratchCapacity(productBlockRows(engine, 37) * productBlockDepth(41))
         val right = workspace.scratchCapacity(productBlockColumns(engine, 29) * productBlockDepth(41))
 
@@ -284,8 +265,6 @@ class ProductSchedulingTest {
         }
     }
 
-    // A NaN outside the selection catches both a write outside it and a read of it; both routes, since the
-    // packed one masks at the tile and the unpacked one shortens each destination column.
     @Test
     fun `a selected triangle product leaves the opposite triangle exactly as it found it`() = withEngines { blas ->
         for ((order, depth) in shapes()) {
@@ -311,8 +290,7 @@ class ProductSchedulingTest {
         }
     }
 
-    // The shape is grown until it is packed and then pushed past one cache block of depth, and the blocks
-    // the schedule produced are checked first: on a wider tile the depth would never be cut at all.
+    // Force a depth split even when a wider tile raises the minimum packed depth.
     @Test
     fun `beta reaches a selected entry once however the depth is cut`() = withProductKernels { products ->
         val order = blockedOrder(products)
@@ -362,8 +340,6 @@ class ProductSchedulingTest {
         }
     }
 
-    // The staged copy is what the packers read, so an order small enough to take the unpacked route would
-    // leave the packed one unchecked against the alias it is allowed to have.
     @Test
     fun `a packed rank update over its own destination agrees with the oracle`() = withProductKernels { products ->
         val order = packedSquareOrder(products)
@@ -389,7 +365,6 @@ class ProductSchedulingTest {
         }
     }
 
-    // Guard values cover entries outside the window, including gaps between columns.
     @Test
     fun `a product window writes only inside the offsets and the triangle it was given`() =
         withProductKernels { products ->
@@ -438,7 +413,7 @@ class ProductSchedulingTest {
         }
     }
 
-    @Suppress("LongParameterList") // the backend and the four facts that pick out one case of the sweep
+    @Suppress("LongParameterList")
     private fun assertWindowed(
         products: PackedProductKernels,
         lower: Boolean?,
@@ -509,7 +484,6 @@ class ProductSchedulingTest {
         }
     }
 
-    /** [a] laid out at [origin] with [leading] rows between columns, everything else a guard value. */
     private fun padded(a: DenseMatrix, origin: Int, leading: Int): DoubleArray {
         val values = DoubleArray(origin + a.cols * leading + origin) { GUARD }
         for (column in 0 until a.cols) {
@@ -518,7 +492,6 @@ class ProductSchedulingTest {
         return values
     }
 
-    // Run under a recorder, so the claim is checked against the blocks the schedule produced.
     @Test
     fun `a selected triangle product writes only the blocks inside its triangle`() = withProductKernels { products ->
         val panels = panelsFor(products)
@@ -541,21 +514,17 @@ class ProductSchedulingTest {
 
     private fun koblasPanels(): PanelKernels = KoblasEngine.simd?.panelProvider ?: ScalarKernelSet.panels
 
-    /** The panel backend that belongs beside [products], so a composition under test is a real one. */
     private fun panelsFor(products: PackedProductKernels): PanelKernels =
         if (products === ScalarKernelSet.products) ScalarKernelSet.panels else koblasPanels()
 
-    /** The blocked shape and the direct one, so every conformance check covers both routes. */
     private fun shapes(): List<Pair<Int, Int>> {
         val products = KoblasEngine.simd?.productProvider ?: ScalarKernelSet.products
         val order = blockedOrder(products)
         return listOf(order to blockedDepth(products, order), directOrder to directDepth)
     }
 
-    /** How many of [lengths] came out at [length], which is what a workspace holds idle at that length. */
     private fun expectedLoans(length: Int, lengths: List<Int>): Int = lengths.count { it == length }
 
-    /** The smallest common multiple of both tile dimensions at or above [atLeast]. */
     private fun lowestCommonTileMultiple(rows: Int, columns: Int, atLeast: Int): Int {
         var step = rows
         while (step % columns != 0) step += rows
@@ -564,7 +533,7 @@ class ProductSchedulingTest {
         return order
     }
 
-    @Suppress("LongParameterList") // the product, both transpose flags, both multipliers and the source
+    @Suppress("LongParameterList")
     private fun checkProduct(
         engine: KoblasEngine,
         m: Int,
@@ -593,13 +562,6 @@ class ProductSchedulingTest {
         )
     }
 
-    /**
-     * A product too small or too thin to hide a copy is not packed, and a large square one is.
-     *
-     * The rule is the backend's, so what is asserted is its shape rather than its constants: an extent below
-     * one tile cannot fill the tiles it would pack into, and a matrix-vector shaped call has no arithmetic to
-     * amortise a copy over however large its other extent is.
-     */
     @Test
     fun `packing is declined where there is nothing to amortise it over`() = withProductKernels { kernels ->
         assertFalse(kernels.packsProduct(1, 1, 1), "${kernels.name} packed a single product")
@@ -608,9 +570,7 @@ class ProductSchedulingTest {
         assertTrue(kernels.packsProduct(256, 256, 256), "${kernels.name} declined a large square product")
     }
 
-    // A fixture chosen on one machine can quietly become a test of the unpacked route on another, so the rule
-    // is asked directly at tile widths this host may lack: both extents must reach a whole tile, and the work
-    // must reach the threshold.
+    // Exercise tile widths unavailable on this host.
     @Test
     fun `the packing rule needs a whole tile on each axis and enough work at every tile geometry`() {
         for (tileRows in intArrayOf(2, 4, 8, 16, 32)) {
@@ -626,20 +586,15 @@ class ProductSchedulingTest {
     }
 
     private companion object {
-        /**
-         * The smallest extent these shapes use on an axis they are not blocking: over the packing threshold
-         * at every tile geometry, and a multiple of none of them so the last tile is always a remainder.
-         */
+        // Large enough to trigger packing while leaving a partial tile on each backend.
         const val SMALL_PACKED_EXTENT = 25
 
         const val TOLERANCE = 1e-9
         const val ALPHA = 0.875
         const val BETA = -0.25
 
-        /** A value no fixture produces, so an entry still holding it was not written. */
         const val GUARD = -7.5
 
-        /** Origins past the start of each array, so nothing lands there by starting from zero. */
         const val A_ORIGIN = 3
         const val B_ORIGIN = 11
         const val C_ORIGIN = 5

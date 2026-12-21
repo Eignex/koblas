@@ -2,11 +2,7 @@ package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
 
-/**
- * A [rows] by [cols] view two levels into a parent whose other entries hold a guard value, so a call that
- * addresses it as contiguous storage reads or writes the guard. The diagonal dominates, so a triangular
- * solve over the view is well conditioned.
- */
+// Nested views expose incorrect offsets and padding reads. Diagonal dominance keeps solves well conditioned.
 internal fun paddedRegion(rows: Int, cols: Int, seed: Int = 1): DenseMatrix {
     val parent = DenseMatrix.wrap(rows + 4, cols + 3, DoubleArray((rows + 4) * (cols + 3)) { -999.0 })
     val view = parent.view(1, 1, rows + 2, cols + 1).view(1, 1, rows, cols)
@@ -18,10 +14,7 @@ internal fun paddedRegion(rows: Int, cols: Int, seed: Int = 1): DenseMatrix {
     return view
 }
 
-/**
- * Runs [body] on each built-in composition and on an installed library admitted at every size, so each
- * fixture also reaches the library, in place where its binding takes regions.
- */
+// Admit installed vendors at every size to exercise region handling below normal cutoffs.
 internal fun withRegionEngines(body: (KoblasEngine) -> Unit) {
     withEngines(body)
     installedHost?.let(body)

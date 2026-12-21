@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // a panel carries its window, its extents and its scaling as plain numbers
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.jvm25.simd
 
@@ -6,11 +6,6 @@ import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.ScalarPanelKernels
 import com.eignex.koblas.internal.kernels.scalar.panelStore
 
-/**
- * Vector API panels with [ScalarPanelKernels] fallbacks. Lanes run down rows independently of column grouping;
- * reductions may reorder additions. Short multi-dots and updates switch axes or use scalar bodies, while
- * resident updates retain destination vectors across columns. [implementationFor] reports the actual body.
- */
 internal object SimdPanelKernels : PanelKernels {
     override val id: String = "jvm-simd"
 
@@ -21,21 +16,12 @@ internal object SimdPanelKernels : PanelKernels {
     /** Stored so scheduling decisions that compare it do not allocate. */
     override val name: String = "simd-panel($LANE lanes)"
 
-    /**
-     * Structural minimum of one whole lane block. Measurements did not establish a robust higher
-     * crossover on the measured host; this does not promise a performance bound on other machines.
-     */
+    // Measurements did not establish a higher cutoff than one full vector.
     private val VECTOR_MINIMUM = MINIMUM_BLOCKS * LANE
 
-    /** Whether a panel of this shape and spacing reaches the vector bodies rather than the portable ones. */
     private fun vectorizes(rows: Int, contiguous: Boolean): Boolean = contiguous && rows >= VECTOR_MINIMUM
 
-    /**
-     * A multi-dot is handed over whole and reuses one loaded vector across eight columns at a time; column
-     * updates share destination traffic across eight. Coupled bodies take four columns per pass over the
-     * destination. Rank-update bodies are two columns wide; wider groups would repeat those bodies and grow
-     * a triangular caller's scalar corner. Group sizes reflect measurements on one host.
-     */
+    // Wider rank groups enlarge the scalar corner of a triangular update.
     override fun executionGroup(work: PanelWork, rows: Int, columns: Int, contiguous: Boolean): Int {
         val preferred = when {
             contiguous && groupsWholeRow(work, rows) -> columns
@@ -323,38 +309,26 @@ internal object SimdPanelKernels : PanelKernels {
         }
     }
 
-    /** A panel with fewer rows than one lane block, which a column cannot fill and the work runs along. */
     private fun isShort(rows: Int): Boolean = rows in 1 until VECTOR_MINIMUM
 
-    /**
-     * Panels handed over whole. A multi-dot groups its columns itself and reuses the shared vector across all of
-     * them, so a call per group only adds calls; so does a column update short enough that a call per group
-     * costs more than the arithmetic in it.
-     */
+    // Multi-dot groups its own columns. For short updates, a call per group can cost more than the arithmetic.
     private fun groupsWholeRow(work: PanelWork, rows: Int): Boolean = work == PanelWork.MultiDot ||
         (work == PanelWork.ColumnUpdate && (isShort(rows) || isResident(rows)))
 
-    /** The short panels this backend runs a body of its own for; a longer short column update is portable. */
     private fun reachesShortBody(work: PanelWork, rows: Int): Boolean =
         (work == PanelWork.MultiDot || work == PanelWork.ColumnUpdate) && isShort(rows)
 
-    /** Rows a column update keeps in registers across every column instead of reloading per group. */
     private fun isResident(rows: Int): Boolean = rows >= LANE && rows < RESIDENT_BLOCKS * LANE
 
-    /** Lane blocks a panel needs before its vector body can run, which is one whole vector. */
     private const val MINIMUM_BLOCKS = 1
 
-    /** Columns one pass of a multi-dot reduces against the shared vector. */
     private const val MULTI_DOT_GROUP = 8
 
-    /** Columns grouped where one loaded vector serves all of them. */
     private const val COLUMN_UPDATE_GROUP = 8
 
-    /** Lane blocks below which a column update keeps its destination in registers across the columns. */
     private const val RESIDENT_BLOCKS = 3
 
     private const val WIDE_GROUP = 4
 
-    /** Columns grouped where the body itself is that wide. */
     private const val NARROW_GROUP = 2
 }

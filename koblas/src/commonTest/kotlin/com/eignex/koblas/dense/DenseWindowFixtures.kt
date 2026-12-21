@@ -1,11 +1,10 @@
-@file:Suppress("LongParameterList") // a window includes independent vector offsets
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.dense
 
 import com.eignex.koblas.*
 import kotlin.test.assertEquals
 
-/** The scalar and vector compositions and the platform default, each once. */
 internal fun withKoblasEngine(body: (KoblasEngine) -> Unit) {
     listOfNotNull(KoblasEngine.scalar, KoblasEngine.simd, koblas).distinct().forEach(body)
 }

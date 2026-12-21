@@ -4,10 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * The rules a library has to satisfy before a caller reaches it, tested against the rule itself, since a host
- * that happens to have one missing exactly the right symbol is not something a test can rely on.
- */
 class AbiTest {
     @Test
     fun `a parallel armpl build with hidden controls is never accepted as serial`() {
@@ -33,7 +29,6 @@ class AbiTest {
 
     @Test
     fun `the known answer probe is exactly representable`() {
-        // The probe compares for equality, which is only legitimate because these values round-trip exactly.
         val dot = AbiProbe.x.indices.sumOf { AbiProbe.x[it] * AbiProbe.y[it] }
 
         assertEquals(AbiProbe.DOT, dot)
