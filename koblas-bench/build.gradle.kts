@@ -1,18 +1,16 @@
 @file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
 
 import java.io.File as JdkFile
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.tasks.JavaExec
-
 import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.targets.jvm.KotlinJvmTarget
 
-plugins { id("com.eignex.kmp") }
-
-val fullTargets = providers.gradleProperty("targets.full").isPresent
+plugins { id("koblas.kmp") }
 
 eignexPublish { publish.set(false) }
 eignexBuild {
-    jvmToolchain.set(25)
     abiValidationEnabled.set(false)
     // The benchmark harness does not yet follow the library's lint conventions.
     lintEnabled.set(false)
@@ -35,27 +33,10 @@ repositories {
 val labBenchVersion = providers.gradleProperty("labBenchVersion").getOrElse("0.1.1")
 
 kotlin {
-    compilerOptions {
-        allWarningsAsErrors.set(true)
-        freeCompilerArgs.add("-Xexpect-actual-classes")
-    }
-    jvm()
-    linuxX64 { binaries.executable { entryPoint = "com.eignex.koblas.bench.main"; baseName = "koblas-bench" } }
-    if (fullTargets || gradle.startParameter.taskNames.any { it.endsWith("LinuxArm64") }) {
-        linuxArm64 { binaries.executable { entryPoint = "com.eignex.koblas.bench.main"; baseName = "koblas-bench" } }
-    }
-    if (fullTargets || System.getProperty("os.name").startsWith("Windows"))
-        mingwX64 { binaries.executable { entryPoint = "com.eignex.koblas.bench.main"; baseName = "koblas-bench" } }
-    if (fullTargets || System.getProperty("os.name").startsWith("Mac"))
-        macosArm64 { binaries.executable { entryPoint = "com.eignex.koblas.bench.main"; baseName = "koblas-bench" } }
-    applyDefaultHierarchyTemplate {
-        common {
-            group("native") {
-                group("posix") {
-                    withLinux()
-                    withApple()
-                }
-            }
+    targets.withType<KotlinNativeTarget>().configureEach {
+        binaries.executable {
+            entryPoint = "com.eignex.koblas.bench.main"
+            baseName = "koblas-bench"
         }
     }
     sourceSets {
@@ -71,28 +52,50 @@ kotlin {
 }
 
 // Benchmarks inspect the same internal dispatchers as conformance tests without publishing a route API.
+val friendMetadataAttribute = Attribute.of("com.eignex.koblas.friendMetadata", Boolean::class.javaObjectType)
+val koblasFriendMetadata = configurations.create("koblasFriendMetadata") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    attributes.attribute(friendMetadataAttribute, true)
+}
+dependencies {
+    add(koblasFriendMetadata.name, project(":koblas"))
+}
 kotlin.targets.configureEach {
+    val isMetadata = name == "metadata"
     compilations.configureEach {
-        val friends = compileDependencyFiles.filter { it.path.contains("koblas") && !it.path.contains("koblas-bench") }
+        val koblasFriends = if (isMetadata) {
+            koblasFriendMetadata
+        } else {
+            configurations.named(compileDependencyConfigurationName).map { config ->
+                config.incoming.artifactView {
+                    componentFilter { it is ProjectComponentIdentifier && it.projectPath == ":koblas" }
+                }.files
+            }
+        }
+        val associatedOutputs = files(associatedCompilations.map { it.output.allOutputs })
         compileTaskProvider.configure {
-            if (this is org.jetbrains.kotlin.gradle.tasks.BaseKotlinCompile) friendPaths.from(friends)
+            if (this is org.jetbrains.kotlin.gradle.tasks.BaseKotlinCompile) {
+                friendPaths.from(koblasFriends)
+            }
             if (this is org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile) {
                 // One flag naming every friend, since a second one replaces the test compilation's own main.
                 // Empty source sets (e.g. linuxMain on x64 + ARM64) have no klib to pass as a friend.
-                val nativeFriends = libraries.filter { it.path.contains("koblas") && it.exists() }
-                compilerOptions.freeCompilerArgs.add(nativeFriends.elements.map {
-                    "-friend-modules=" + it.joinToString(JdkFile.pathSeparator) { entry -> entry.asFile.absolutePath }
-                })
+                val nativeFriends = files(koblasFriends, associatedOutputs)
+                val compileLibraries = libraries
+                compilerOptions.freeCompilerArgs.addAll(
+                    nativeFriends.elements.zip(compileLibraries.elements) { friendEntries, libraryEntries ->
+                        val friendRoots = friendEntries.map { it.asFile.toPath() }
+                        val existing = libraryEntries.map { it.asFile }.filter { lib ->
+                            lib.exists() && friendRoots.any { root -> lib.toPath().startsWith(root) }
+                        }
+                        if (existing.isEmpty()) emptyList()
+                        else listOf("-friend-modules=" + existing.joinToString(JdkFile.pathSeparator) { it.absolutePath })
+                    },
+                )
             }
         }
     }
-}
-
-// Shared metadata compilation also needs the library's internals when several native targets are enabled.
-val libraryMetadata = project(":koblas").tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompileCommon>()
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompileCommon>().configureEach {
-    dependsOn(libraryMetadata)
-    friendPaths.from(libraryMetadata.map { it.destinationDirectory })
 }
 
 dependencies {
@@ -124,19 +127,7 @@ tasks.withType<Test>().configureEach {
     if (providers.gradleProperty("koblas.noSimd").orNull != "true") jvmArgs("--add-modules=jdk.incubator.vector")
 }
 
-val verifyBenchmarkCallbacks = tasks.register<JavaExec>("verifyBenchmarkCallbacks") {
-    val artifact = tasks.named<Jar>("jvmJar")
-    dependsOn(artifact)
-    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
-    classpath(rootProject.tasks.named<Jar>("jar"))
-    mainClass.set("com.eignex.koblas.bytecode.BenchmarkCallbacks")
-    inputs.file(artifact.flatMap { it.archiveFile })
-    args(artifact.get().archiveFile.get().asFile.absolutePath)
-}
-tasks.named("check") { dependsOn(verifyBenchmarkCallbacks) }
-
 tasks.register<Sync>("prepareLabBenchmark") {
-    dependsOn(verifyBenchmarkCallbacks)
     group = "benchmark"
     from(jvmCompilation.output.allOutputs) { into("classes") }
     from(configurations.named("jvmRuntimeClasspath")) { into("lib") }

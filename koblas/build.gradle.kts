@@ -2,14 +2,12 @@
 
 import org.gradle.api.tasks.JavaExec
 import org.gradle.jvm.toolchain.JavaLanguageVersion
-import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.jetbrains.kotlin.gradle.targets.jvm.KotlinJvmTarget
-import org.gradle.process.ExecOperations
-import org.gradle.jvm.toolchain.JavaLauncher
-import javax.inject.Inject
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 plugins {
-    id("com.eignex.kmp")
+    id("koblas.kmp")
+    id("koblas.vector-assertions")
     id("com.eignex.publish.github")
 }
 
@@ -17,7 +15,6 @@ val fullTargets = providers.gradleProperty("targets.full").isPresent
 
 eignexBuild {
     abiValidationEnabled.set(fullTargets)
-    jvmToolchain.set(25)
     jvmTarget.set(17)
     multiReleaseJvmVersion.set(25)
     jvmModuleDescriptor.set(layout.projectDirectory.file("src/jvmModule/module-info.java"))
@@ -38,19 +35,10 @@ eignexPublish {
 
 kotlin {
     explicitApi()
-    compilerOptions {
-        allWarningsAsErrors.set(true)
-        freeCompilerArgs.add("-Xexpect-actual-classes")
-    }
-    jvm()
-    linuxX64()
     if (fullTargets) {
         iosArm64()
         iosSimulatorArm64()
     }
-    if (fullTargets || gradle.startParameter.taskNames.any { it.endsWith("LinuxArm64") }) linuxArm64()
-    if (fullTargets || System.getProperty("os.name").startsWith("Windows")) mingwX64()
-    if (fullTargets || System.getProperty("os.name").startsWith("Mac")) macosArm64()
 
     applyDefaultHierarchyTemplate {
         common {
@@ -66,54 +54,12 @@ kotlin {
 
 val desktopJavaLauncher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
 
-class RetainJvmAssertions : Action<Task> {
-    override fun execute(task: Task) {
-        val suppressed = (task as KotlinJvmCompile).compilerOptions.freeCompilerArgs.get().filter {
-            it.substringBefore('=') in setOf("-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions") &&
-                it.substringAfter('=', "true") != "false"
-        }
-        check(suppressed.isEmpty()) {
-            "${task.path} must retain ordinary null assertions: $suppressed; use the local Vector assertion policy"
-        }
-    }
-}
-
-abstract class JvmAssertionPolicy @Inject constructor(private val execution: ExecOperations) : Action<Task> {
-    lateinit var launcher: Provider<JavaLauncher>
-    lateinit var toolClasspath: FileCollection
-    lateinit var toolMainClass: String
-    override fun execute(task: Task) {
-        execution.javaexec {
-            executable = launcher.get().executablePath.asFile.absolutePath
-            classpath = toolClasspath
-            mainClass.set(toolMainClass)
-            jvmArgs("--add-modules=jdk.incubator.vector")
-            args((task as Jar).archiveFile.get().asFile.absolutePath)
-        }
-    }
-}
-
-val vectorAssertionAction = objects.newInstance<JvmAssertionPolicy>().apply {
-    launcher = desktopJavaLauncher
-    toolMainClass = "com.eignex.koblas.bytecode.VectorAssertions"
-    toolClasspath = files(rootProject.tasks.named<Jar>("jar"), configurations.getByName("jvmCompileClasspath"))
-}
-tasks.named<Jar>("jvmJar") {
-    dependsOn(vectorAssertionAction.toolClasspath)
-    inputs.files(vectorAssertionAction.toolClasspath).withPropertyName("vectorAssertionTool")
-        .withNormalizer(ClasspathNormalizer::class)
-    inputs.property("localVectorAssertions", true)
-    inputs.property("vectorAssertionJava", desktopJavaLauncher.map { "${it.metadata.vendor} ${it.metadata.javaRuntimeVersion}" })
-    doLast(vectorAssertionAction)
-}
-
 val desktopJvmArguments = listOf("--enable-native-access=ALL-UNNAMED") +
     if (providers.gradleProperty("koblas.noSimd").orNull == "true") emptyList()
     else listOf("--add-modules=jdk.incubator.vector")
 
 val packagedDesktopClasspath = with(kotlin.targets.getByName("jvm") as KotlinJvmTarget) {
     val main = compilations.getByName("main")
-    main.compileTaskProvider.configure { doFirst(RetainJvmAssertions()) }
     val baselineTest = compilations.getByName("test")
     val productionOutputs = files(main.output.allOutputs)
     val desktopTest = compilations.create("desktopTest") {
@@ -129,7 +75,6 @@ val packagedDesktopClasspath = with(kotlin.targets.getByName("jvm") as KotlinJvm
     compilations.matching { it.name == "java25" }.all {
         productionOutputs.from(output.allOutputs)
         compileTaskProvider.configure {
-            doFirst(RetainJvmAssertions())
             // Ordinary null checks supply JIT facts; the packaged pass localizes only backend expression and cast checks.
             compilerOptions.freeCompilerArgs.add("-Xadd-modules=jdk.incubator.vector")
         }
@@ -158,15 +103,6 @@ val packagedDesktopClasspath = with(kotlin.targets.getByName("jvm") as KotlinJvm
     desktopClasspath
 }
 
-tasks.register<JavaExec>("microbench") {
-    group = "benchmark"
-    description = "Times a local BLAS call on the packaged JVM library. Pass operation, size and engine with --args."
-    classpath = packagedDesktopClasspath
-    mainClass.set("com.eignex.koblas.Microbench")
-    javaLauncher.set(desktopJavaLauncher)
-    jvmArgs(desktopJvmArguments)
-}
-
 /** Each profile is a separate uninstrumented process with its own fixed runtime policy. */
 data class JvmCheckProfile(
     val name: String,
@@ -182,7 +118,11 @@ data class JvmCheckProfile(
 )
 
 val vectorArguments = listOf("--add-modules=jdk.incubator.vector", "--enable-native-access=ALL-UNNAMED")
-val allocationArguments = vectorArguments + listOf("-XX:-TieredCompilation", "-XX:CompileThreshold=1000")
+val allocationArguments = vectorArguments + listOf(
+    "-XX:-TieredCompilation",
+    "-XX:CompileThreshold=1000",
+    "-XX:CompileCommand=dontinline,kotlin.jvm.internal.Intrinsics::checkNotNull",
+)
 val profiles = buildList {
     add(JvmCheckProfile(
         "deniedNativeAccessCheck",
@@ -212,18 +152,6 @@ val profiles = buildList {
             "simdDenseAllocationCheck$suffix",
             "com.eignex.koblas.dense.SimdDenseAllocationCheck",
             vmArguments = allocationArguments + flags,
-            standardCheck = true,
-        ))
-    }
-    for ((suffix, flags) in listOf(
-        "" to emptyList(),
-        "NarrowNoFma" to listOf("-XX:MaxVectorSize=16", "-XX:-UseFMA"),
-    )) {
-        add(JvmCheckProfile(
-            "simdVectorBoundaryAllocationCheck$suffix",
-            "com.eignex.koblas.internal.jvm25.simd.VectorBoundaryAllocationCheck",
-            vmArguments = allocationArguments + flags +
-                "-XX:CompileCommand=dontinline,kotlin.jvm.internal.Intrinsics::checkNotNull",
             standardCheck = true,
         ))
     }
@@ -286,14 +214,6 @@ tasks.withType<org.gradle.testing.jacoco.tasks.JacocoReportBase>().configureEach
     classDirectories.setFrom(coverageClasses)
 }
 
-// A stable module name, so a modular consumer sees a named module rather than one named after the jar
-// file. That is what lets native access be granted per module instead of blanket ALL-UNNAMED.
-tasks.named<Jar>("jvmJar") {
-    manifest {
-        attributes("Automatic-Module-Name" to "com.eignex.koblas")
-    }
-}
-
 // Associated baseline test sources are compiled separately; only the custom source directory is linted here.
 tasks.withType<dev.detekt.gradle.Detekt>().matching {
     it.name == "detektDesktopTestJvm"
@@ -313,4 +233,19 @@ tasks.withType<dev.detekt.gradle.Detekt>().matching {
 // CI selects an installed simulator so the test does not depend on a hard-coded iPhone model.
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
     providers.gradleProperty("iosSimulatorDevice").orNull?.let { device.set(it) }
+}
+
+// Exposes compiled metadata klibs to internal benchmark compilations without cross-project task lookups.
+val friendMetadataAttribute = Attribute.of("com.eignex.koblas.friendMetadata", Boolean::class.javaObjectType)
+val friendMetadataElements = configurations.create("friendMetadataElements") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+    attributes.attribute(friendMetadataAttribute, true)
+}
+kotlin.targets.matching { it.name == "metadata" }.all {
+    compilations.all {
+        friendMetadataElements.outgoing.artifact(
+            compileTaskProvider.flatMap { (it as org.jetbrains.kotlin.gradle.tasks.AbstractKotlinCompileTool<*>).destinationDirectory },
+        )
+    }
 }

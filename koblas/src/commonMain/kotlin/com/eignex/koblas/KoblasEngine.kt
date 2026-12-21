@@ -1,5 +1,4 @@
 @file:kotlin.jvm.JvmName("Koblas")
-@file:kotlin.jvm.JvmMultifileClass
 @file:Suppress("TooManyFunctions", "LongParameterList", "VariableNaming", "FunctionParameterNaming", "MaxLineLength")
 
 package com.eignex.koblas

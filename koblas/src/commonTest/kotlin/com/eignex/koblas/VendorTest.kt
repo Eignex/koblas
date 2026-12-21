@@ -1,7 +1,7 @@
 package com.eignex.koblas
 
 import com.eignex.koblas.internal.engine.*
-import com.eignex.koblas.internal.engine.cpuClass
+import com.eignex.koblas.internal.host.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

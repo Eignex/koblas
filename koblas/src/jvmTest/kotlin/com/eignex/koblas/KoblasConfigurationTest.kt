@@ -1,6 +1,5 @@
 package com.eignex.koblas
 
-import java.lang.reflect.InvocationTargetException
 import java.net.URLClassLoader
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,8 +30,7 @@ class KoblasConfigurationTest {
                 val selection = runCatching { KoblasEngine.select(name) }
                 val launch = runCatching { defaultEngine(loader) }
                 if (selection.isFailure) {
-                    val launchFailure = assertIs<InvocationTargetException>(launch.exceptionOrNull()).cause
-                    val initialization = assertIs<ExceptionInInitializerError>(launchFailure)
+                    val initialization = assertIs<ExceptionInInitializerError>(launch.exceptionOrNull())
                     assertEquals(selection.exceptionOrNull()?.javaClass, initialization.cause?.javaClass)
                     assertEquals(selection.exceptionOrNull()?.message, initialization.cause?.message)
                     Vendor.entries.firstOrNull { it.vendorName == name }?.let { vendor ->
@@ -72,11 +70,10 @@ class KoblasConfigurationTest {
         val engineType = loader.loadClass("com.eignex.koblas.KoblasEngine")
         val scalar = engineType.getMethod("getScalar").invoke(null)
 
-        val failure = assertFailsWith<InvocationTargetException> {
+        val initialization = assertFailsWith<ExceptionInInitializerError> {
             facade.getMethod("setDefault", engineType).invoke(null, scalar)
         }
 
-        val initialization = assertIs<ExceptionInInitializerError>(failure.cause)
         assertIs<IllegalArgumentException>(initialization.cause)
     }
 
@@ -101,9 +98,7 @@ class KoblasConfigurationTest {
             object : URLClassLoader(arrayOf(location), javaClass.classLoader) {
                 override fun loadClass(name: String, resolve: Boolean): Class<*> =
                     synchronized(getClassLoadingLock(name)) {
-                        val facade = name == "com.eignex.koblas.Koblas" ||
-                            name.startsWith("com.eignex.koblas.Koblas__")
-                        val type = if (facade) {
+                        val type = if (name == "com.eignex.koblas.Koblas") {
                             findLoadedClass(name) ?: findClass(name)
                         } else {
                             super.loadClass(name, false)
