@@ -200,6 +200,45 @@ class Level2SchedulingTest {
         }
     }
 
+    @Test
+    fun `strided and large row-blocked gemv and ger agree with the reference`() = withEngines { blas ->
+        val rng = Random(20260925)
+        for ((rows, cols) in listOf(19 to 13, 2100 to 12)) {
+            val a = randomMatrix(rows, cols, rng)
+            for (transpose in booleanArrayOf(false, true)) {
+                val xLen = if (transpose) rows else cols
+                val yLen = if (transpose) cols else rows
+                val xBuf = randomVector(2 * xLen + 3, rng)
+                val yBuf = randomVector(2 * yLen + 3, rng)
+                for (stride in intArrayOf(1, 2, -2)) {
+                    val xOff = if (stride > 0) 1 else 2 * xLen
+                    val yOff = if (stride > 0) 1 else 2 * yLen
+                    val xDense = DoubleArray(xLen) { xBuf[xOff + it * stride] }
+                    for (beta in doubleArrayOf(0.0, 1.0, -0.5)) {
+                        val expected = DoubleArray(yLen) { yBuf[yOff + it * stride] }
+                        ReferenceBlas.gemv(0.75, a, xDense, beta, expected, transpose)
+                        val actualBuf = yBuf.copyOf()
+                        blas.gemv(
+                            rows, cols, 0.75, a.values, xBuf, beta, actualBuf,
+                            transpose = transpose, xOffset = xOff, xStride = stride, yOffset = yOff, yStride = stride,
+                        )
+                        val actual = DoubleArray(yLen) { actualBuf[yOff + it * stride] }
+                        assertClose(expected, actual, "gemv ${rows}x$cols t=$transpose stride=$stride beta=$beta")
+                    }
+                }
+            }
+            val xBuf = randomVector(2 * rows + 3, rng)
+            val yBuf = randomVector(2 * cols + 3, rng)
+            val xDense = DoubleArray(rows) { xBuf[1 + it * 2] }
+            val yDense = DoubleArray(cols) { yBuf[1 + it * 2] }
+            val expectedGer = a.copyOf()
+            ReferenceBlas.ger(0.75, xDense, yDense, expectedGer)
+            val actualGer = a.copyOf()
+            blas.ger(rows, cols, 0.75, xBuf, yBuf, actualGer.values, xOffset = 1, xStride = 2, yOffset = 1, yStride = 2)
+            assertClose(expectedGer.values, actualGer.values, "ger ${rows}x$cols strided")
+        }
+    }
+
     /** The shared traversal under a backend recommending [group] columns, with the portable arithmetic. */
     private fun regrouped(group: Int): KoblasEngine = engineWithKernels(panels = RegroupedPanels(group))
 
