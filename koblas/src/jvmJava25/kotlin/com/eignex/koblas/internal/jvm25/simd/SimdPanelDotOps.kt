@@ -110,7 +110,8 @@ internal fun dotFour(
     val a2 = a1 + lda
     val a3 = a2 + lda
     var i = 0
-    while (i + LANE <= rows) {
+    val bound = SPECIES.loopBound(rows)
+    while (i < bound) {
         val xv = DoubleVector.fromArray(SPECIES, x, xOffset + i)
         v0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i), xv, v0)
         v1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a1 + i), xv, v1)
@@ -153,16 +154,29 @@ internal fun dotTwo(
 ) {
     var v0 = DoubleVector.zero(SPECIES)
     var v1 = DoubleVector.zero(SPECIES)
+    var v0b = DoubleVector.zero(SPECIES)
+    var v1b = DoubleVector.zero(SPECIES)
     val a1 = aOffset + lda
     var i = 0
-    while (i + LANE <= rows) {
+    val bound = SPECIES.loopBound(rows)
+    val pairBound = rows - rows % (2 * LANE)
+    while (i < pairBound) {
+        val xv0 = DoubleVector.fromArray(SPECIES, x, xOffset + i)
+        v0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i), xv0, v0)
+        v1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a1 + i), xv0, v1)
+        val xv1 = DoubleVector.fromArray(SPECIES, x, xOffset + i + LANE)
+        v0b = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i + LANE), xv1, v0b)
+        v1b = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a1 + i + LANE), xv1, v1b)
+        i += 2 * LANE
+    }
+    while (i < bound) {
         val xv = DoubleVector.fromArray(SPECIES, x, xOffset + i)
         v0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i), xv, v0)
         v1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a1 + i), xv, v1)
         i += LANE
     }
-    var s0 = v0.reduceLanes(VectorOperators.ADD)
-    var s1 = v1.reduceLanes(VectorOperators.ADD)
+    var s0 = v0.add(v0b).reduceLanes(VectorOperators.ADD)
+    var s1 = v1.add(v1b).reduceLanes(VectorOperators.ADD)
     while (i < rows) {
         val xi = x[xOffset + i]
         s0 += a[aOffset + i] * xi
@@ -235,20 +249,31 @@ internal fun scaledRow(
     if (lda == 1 && yStride == 1) {
         val tv = DoubleVector.broadcast(SPECIES, t)
         val bound = SPECIES.loopBound(columns)
-        if (beta == 0.0) {
-            while (c < bound) {
+        when (beta) {
+            0.0 -> while (c < bound) {
                 DoubleVector.fromArray(SPECIES, a, aOffset + c).mul(tv).intoArray(y, yOffset + c)
                 c += LANE
             }
-        } else {
-            val bv = DoubleVector.broadcast(SPECIES, beta)
-            while (c < bound) {
+
+            1.0 -> while (c < bound) {
                 multiplyAdd(
                     DoubleVector.fromArray(SPECIES, a, aOffset + c),
                     tv,
-                    DoubleVector.fromArray(SPECIES, y, yOffset + c).mul(bv),
+                    DoubleVector.fromArray(SPECIES, y, yOffset + c),
                 ).intoArray(y, yOffset + c)
                 c += LANE
+            }
+
+            else -> {
+                val bv = DoubleVector.broadcast(SPECIES, beta)
+                while (c < bound) {
+                    multiplyAdd(
+                        DoubleVector.fromArray(SPECIES, a, aOffset + c),
+                        tv,
+                        DoubleVector.fromArray(SPECIES, y, yOffset + c).mul(bv),
+                    ).intoArray(y, yOffset + c)
+                    c += LANE
+                }
             }
         }
     }

@@ -42,17 +42,21 @@ internal fun coupledFour(
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
-        val v0 = DoubleVector.fromArray(SPECIES, a, aOffset + i)
-        val v1 = DoubleVector.fromArray(SPECIES, a, a1 + i)
-        val v2 = DoubleVector.fromArray(SPECIES, a, a2 + i)
-        val v3 = DoubleVector.fromArray(SPECIES, a, a3 + i)
         val xv = DoubleVector.fromArray(SPECIES, x, xOffset + i)
+        var y0 = DoubleVector.fromArray(SPECIES, y, yOffset + i)
+        val v0 = DoubleVector.fromArray(SPECIES, a, aOffset + i)
         d0 = multiplyAdd(v0, xv, d0)
+        y0 = multiplyAdd(v0, c0, y0)
+        val v1 = DoubleVector.fromArray(SPECIES, a, a1 + i)
         d1 = multiplyAdd(v1, xv, d1)
+        var y1 = v1.mul(c1)
+        val v2 = DoubleVector.fromArray(SPECIES, a, a2 + i)
         d2 = multiplyAdd(v2, xv, d2)
+        y0 = multiplyAdd(v2, c2, y0)
+        val v3 = DoubleVector.fromArray(SPECIES, a, a3 + i)
         d3 = multiplyAdd(v3, xv, d3)
-        val low = multiplyAdd(v1, c1, multiplyAdd(v0, c0, DoubleVector.fromArray(SPECIES, y, yOffset + i)))
-        multiplyAdd(v3, c3, multiplyAdd(v2, c2, low)).intoArray(y, yOffset + i)
+        y1 = multiplyAdd(v3, c3, y1)
+        y0.add(y1).intoArray(y, yOffset + i)
         i += LANE
     }
     var s0 = d0.reduceLanes(VectorOperators.ADD)
@@ -99,25 +103,26 @@ internal fun coupledTwo(
     val c1 = DoubleVector.broadcast(SPECIES, t1)
     var d0 = DoubleVector.zero(SPECIES)
     var d1 = DoubleVector.zero(SPECIES)
+    val a1 = aOffset + lda
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
         val a0 = DoubleVector.fromArray(SPECIES, a, aOffset + i)
-        val a1 = DoubleVector.fromArray(SPECIES, a, aOffset + i + lda)
+        val a1v = DoubleVector.fromArray(SPECIES, a, a1 + i)
         var acc = DoubleVector.fromArray(SPECIES, y, yOffset + i)
         acc = multiplyAdd(a0, c0, acc)
-        acc = multiplyAdd(a1, c1, acc)
+        acc = multiplyAdd(a1v, c1, acc)
         acc.intoArray(y, yOffset + i)
         val xv = DoubleVector.fromArray(SPECIES, x, xOffset + i)
         d0 = multiplyAdd(a0, xv, d0)
-        d1 = multiplyAdd(a1, xv, d1)
+        d1 = multiplyAdd(a1v, xv, d1)
         i += LANE
     }
     var s0 = d0.reduceLanes(VectorOperators.ADD)
     var s1 = d1.reduceLanes(VectorOperators.ADD)
     while (i < rows) {
         val v0 = a[aOffset + i]
-        val v1 = a[aOffset + i + lda]
+        val v1 = a[a1 + i]
         y[yOffset + i] += t0 * v0 + t1 * v1
         val xi = x[xOffset + i]
         s0 += v0 * xi
@@ -181,6 +186,7 @@ internal fun symmetricTwo(
     val yt0 = DoubleVector.broadcast(SPECIES, t0)
     val xs1 = DoubleVector.broadcast(SPECIES, s1)
     val yt1 = DoubleVector.broadcast(SPECIES, t1)
+    val a1 = aOffset + lda
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
@@ -188,15 +194,15 @@ internal fun symmetricTwo(
         val yv = DoubleVector.fromArray(SPECIES, y, yOffset + i)
         multiplyAdd(yv, yt0, multiplyAdd(xv, xs0, DoubleVector.fromArray(SPECIES, a, aOffset + i)))
             .intoArray(a, aOffset + i)
-        multiplyAdd(yv, yt1, multiplyAdd(xv, xs1, DoubleVector.fromArray(SPECIES, a, aOffset + i + lda)))
-            .intoArray(a, aOffset + i + lda)
+        multiplyAdd(yv, yt1, multiplyAdd(xv, xs1, DoubleVector.fromArray(SPECIES, a, a1 + i)))
+            .intoArray(a, a1 + i)
         i += LANE
     }
     while (i < rows) {
         val xi = x[xOffset + i]
         val yi = y[yOffset + i]
         a[aOffset + i] += s0 * xi + t0 * yi
-        a[aOffset + i + lda] += s1 * xi + t1 * yi
+        a[a1 + i] += s1 * xi + t1 * yi
         i++
     }
 }

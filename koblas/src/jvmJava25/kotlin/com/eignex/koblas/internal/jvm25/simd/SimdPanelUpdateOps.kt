@@ -43,16 +43,16 @@ internal inline fun updateEight(
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
-        var acc = DoubleVector.fromArray(SPECIES, y, yOffset + i)
-        acc = multiplyAdd(c0, DoubleVector.fromArray(SPECIES, a, aOffset + i), acc)
-        acc = multiplyAdd(c1, DoubleVector.fromArray(SPECIES, a, a1 + i), acc)
-        acc = multiplyAdd(c2, DoubleVector.fromArray(SPECIES, a, a2 + i), acc)
-        acc = multiplyAdd(c3, DoubleVector.fromArray(SPECIES, a, a3 + i), acc)
-        acc = multiplyAdd(c4, DoubleVector.fromArray(SPECIES, a, a4 + i), acc)
-        acc = multiplyAdd(c5, DoubleVector.fromArray(SPECIES, a, a5 + i), acc)
-        acc = multiplyAdd(c6, DoubleVector.fromArray(SPECIES, a, a6 + i), acc)
-        acc = multiplyAdd(c7, DoubleVector.fromArray(SPECIES, a, a7 + i), acc)
-        acc.intoArray(y, yOffset + i)
+        var acc0 = DoubleVector.fromArray(SPECIES, y, yOffset + i)
+        acc0 = multiplyAdd(c0, DoubleVector.fromArray(SPECIES, a, aOffset + i), acc0)
+        var acc1 = c1.mul(DoubleVector.fromArray(SPECIES, a, a1 + i))
+        acc0 = multiplyAdd(c2, DoubleVector.fromArray(SPECIES, a, a2 + i), acc0)
+        acc1 = multiplyAdd(c3, DoubleVector.fromArray(SPECIES, a, a3 + i), acc1)
+        acc0 = multiplyAdd(c4, DoubleVector.fromArray(SPECIES, a, a4 + i), acc0)
+        acc1 = multiplyAdd(c5, DoubleVector.fromArray(SPECIES, a, a5 + i), acc1)
+        acc0 = multiplyAdd(c6, DoubleVector.fromArray(SPECIES, a, a6 + i), acc0)
+        acc1 = multiplyAdd(c7, DoubleVector.fromArray(SPECIES, a, a7 + i), acc1)
+        acc0.add(acc1).intoArray(y, yOffset + i)
         i += LANE
     }
     while (i < rows) {
@@ -91,12 +91,15 @@ internal fun updateFour(
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
-        var acc = DoubleVector.fromArray(SPECIES, y, yOffset + i)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i), c0, acc)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a1 + i), c1, acc)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a2 + i), c2, acc)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a3 + i), c3, acc)
-        acc.intoArray(y, yOffset + i)
+        var acc0 = multiplyAdd(
+            DoubleVector.fromArray(SPECIES, a, aOffset + i),
+            c0,
+            DoubleVector.fromArray(SPECIES, y, yOffset + i),
+        )
+        var acc1 = DoubleVector.fromArray(SPECIES, a, a1 + i).mul(c1)
+        acc0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a2 + i), c2, acc0)
+        acc1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a3 + i), c3, acc1)
+        acc0.add(acc1).intoArray(y, yOffset + i)
         i += LANE
     }
     while (i < rows) {
@@ -216,10 +219,13 @@ internal fun shortQuad(
     var o2 = 0.0
     var o3 = 0.0
     var c = 0
+    var xi = xOffset
+    var at = aOffset
+    val xStep2 = 2 * xStride
+    val aStep2 = 2 * lda
     while (c + 2 <= columns) {
-        val t0 = x[xOffset + c * xStride]
-        val t1 = x[xOffset + (c + 1) * xStride]
-        val at = aOffset + c * lda
+        val t0 = x[xi]
+        val t1 = x[xi + xStride]
         val bt = at + lda
         e0 += a[at] * t0
         e1 += a[at + 1] * t0
@@ -229,11 +235,12 @@ internal fun shortQuad(
         o1 += a[bt + 1] * t1
         o2 += a[bt + 2] * t1
         o3 += a[bt + 3] * t1
+        xi += xStep2
+        at += aStep2
         c += 2
     }
     if (c < columns) {
-        val t0 = x[xOffset + c * xStride]
-        val at = aOffset + c * lda
+        val t0 = x[xi]
         e0 += a[at] * t0
         e1 += a[at + 1] * t0
         e2 += a[at + 2] * t0
@@ -263,20 +270,25 @@ internal fun shortPair(
     var o0 = 0.0
     var o1 = 0.0
     var c = 0
+    var xi = xOffset
+    var at = aOffset
+    val xStep2 = 2 * xStride
+    val aStep2 = 2 * lda
     while (c + 2 <= columns) {
-        val t0 = x[xOffset + c * xStride]
-        val t1 = x[xOffset + (c + 1) * xStride]
-        val at = aOffset + c * lda
+        val t0 = x[xi]
+        val t1 = x[xi + xStride]
         e0 += a[at] * t0
         e1 += a[at + 1] * t0
         o0 += a[at + lda] * t1
         o1 += a[at + lda + 1] * t1
+        xi += xStep2
+        at += aStep2
         c += 2
     }
     if (c < columns) {
-        val t0 = x[xOffset + c * xStride]
-        e0 += a[aOffset + c * lda] * t0
-        e1 += a[aOffset + c * lda + 1] * t0
+        val t0 = x[xi]
+        e0 += a[at] * t0
+        e1 += a[at + 1] * t0
     }
     y[yOffset] += alpha * (e0 + o0)
     y[yOffset + 1] += alpha * (e1 + o1)
@@ -307,44 +319,71 @@ internal fun columnUpdateResident(
     var even1 = DoubleVector.zero(SPECIES)
     var odd1 = DoubleVector.zero(SPECIES)
     var c = 0
+    var xi = xOffset
+    var at = aOffset
     if (two) {
+        val xStep2 = 2 * xStride
+        val aStep2 = 2 * lda
         while (c + 2 <= columns) {
-            val t0 = DoubleVector.broadcast(SPECIES, x[xOffset + c * xStride])
-            val t1 = DoubleVector.broadcast(SPECIES, x[xOffset + (c + 1) * xStride])
-            val at = aOffset + c * lda
+            val t0 = DoubleVector.broadcast(SPECIES, x[xi])
+            val t1 = DoubleVector.broadcast(SPECIES, x[xi + xStride])
             even0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at), t0, even0)
             even1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + LANE), t0, even1)
             odd0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + lda), t1, odd0)
             odd1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + lda + LANE), t1, odd1)
+            xi += xStep2
+            at += aStep2
             c += 2
         }
         if (c < columns) {
-            val t0 = DoubleVector.broadcast(SPECIES, x[xOffset + c * xStride])
-            even0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + c * lda), t0, even0)
-            even1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + c * lda + LANE), t0, even1)
+            val t0 = DoubleVector.broadcast(SPECIES, x[xi])
+            even0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at), t0, even0)
+            even1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + LANE), t0, even1)
         }
     } else {
-        while (c + 2 <= columns) {
-            val at = aOffset + c * lda
+        val xStep4 = 4 * xStride
+        val aStep4 = 4 * lda
+        val aStep2 = 2 * lda
+        val aStep3 = 3 * lda
+        val xStep2 = 2 * xStride
+        val xStep3 = 3 * xStride
+        while (c + 4 <= columns) {
             even0 = multiplyAdd(
                 DoubleVector.fromArray(SPECIES, a, at),
-                DoubleVector.broadcast(SPECIES, x[xOffset + c * xStride]),
+                DoubleVector.broadcast(SPECIES, x[xi]),
                 even0,
             )
             odd0 = multiplyAdd(
                 DoubleVector.fromArray(SPECIES, a, at + lda),
-                DoubleVector.broadcast(SPECIES, x[xOffset + (c + 1) * xStride]),
+                DoubleVector.broadcast(SPECIES, x[xi + xStride]),
                 odd0,
             )
-            c += 2
+            even1 = multiplyAdd(
+                DoubleVector.fromArray(SPECIES, a, at + aStep2),
+                DoubleVector.broadcast(SPECIES, x[xi + xStep2]),
+                even1,
+            )
+            odd1 = multiplyAdd(
+                DoubleVector.fromArray(SPECIES, a, at + aStep3),
+                DoubleVector.broadcast(SPECIES, x[xi + xStep3]),
+                odd1,
+            )
+            xi += xStep4
+            at += aStep4
+            c += 4
         }
-        if (c < columns) {
+        while (c < columns) {
             even0 = multiplyAdd(
-                DoubleVector.fromArray(SPECIES, a, aOffset + c * lda),
-                DoubleVector.broadcast(SPECIES, x[xOffset + c * xStride]),
+                DoubleVector.fromArray(SPECIES, a, at),
+                DoubleVector.broadcast(SPECIES, x[xi]),
                 even0,
             )
+            xi += xStride
+            at += lda
+            c++
         }
+        even0 = even0.add(even1)
+        odd0 = odd0.add(odd1)
     }
     val scale = DoubleVector.broadcast(SPECIES, alpha)
     multiplyAdd(even0.add(odd0), scale, DoubleVector.fromArray(SPECIES, y, yOffset)).intoArray(y, yOffset)
@@ -354,9 +393,8 @@ internal fun columnUpdateResident(
             .intoArray(y, yOffset + LANE)
         i = 2 * LANE
     }
-    while (i < rows) {
-        y[yOffset + i] += alpha * stridedDot(a, aOffset + i, lda, x, xOffset, xStride, columns)
-        i++
+    if (i < rows) {
+        columnUpdateShort(alpha, a, aOffset + i, lda, x, xOffset, xStride, rows - i, columns, y, yOffset + i)
     }
 }
 
@@ -375,15 +413,27 @@ internal fun stridedDot(
     var s2 = 0.0
     var s3 = 0.0
     var c = 0
+    var ai = aOffset
+    var xi = xOffset
+    val aStep2 = 2 * aStride
+    val aStep3 = 3 * aStride
+    val aStep4 = 4 * aStride
+    val xStep2 = 2 * xStride
+    val xStep3 = 3 * xStride
+    val xStep4 = 4 * xStride
     while (c + 4 <= length) {
-        s0 += a[aOffset + c * aStride] * x[xOffset + c * xStride]
-        s1 += a[aOffset + (c + 1) * aStride] * x[xOffset + (c + 1) * xStride]
-        s2 += a[aOffset + (c + 2) * aStride] * x[xOffset + (c + 2) * xStride]
-        s3 += a[aOffset + (c + 3) * aStride] * x[xOffset + (c + 3) * xStride]
+        s0 += a[ai] * x[xi]
+        s1 += a[ai + aStride] * x[xi + xStride]
+        s2 += a[ai + aStep2] * x[xi + xStep2]
+        s3 += a[ai + aStep3] * x[xi + xStep3]
+        ai += aStep4
+        xi += xStep4
         c += 4
     }
     while (c < length) {
-        s0 += a[aOffset + c * aStride] * x[xOffset + c * xStride]
+        s0 += a[ai] * x[xi]
+        ai += aStride
+        xi += xStride
         c++
     }
     return (s0 + s1) + (s2 + s3)

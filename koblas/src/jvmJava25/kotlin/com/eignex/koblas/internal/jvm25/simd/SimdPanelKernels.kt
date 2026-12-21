@@ -245,17 +245,15 @@ internal object SimdPanelKernels : PanelKernels {
             return
         }
         var c = 0
-        if (LANE <= 2) {
-            while (c + WIDE_GROUP <= columns) {
-                rankFour(
-                    a, aOffset + c * lda, lda, x, xOffset, rows,
-                    alpha * coefficients[coefficientOffset + c * coefficientStride],
-                    alpha * coefficients[coefficientOffset + (c + 1) * coefficientStride],
-                    alpha * coefficients[coefficientOffset + (c + 2) * coefficientStride],
-                    alpha * coefficients[coefficientOffset + (c + 3) * coefficientStride],
-                )
-                c += WIDE_GROUP
-            }
+        while (c + WIDE_GROUP <= columns) {
+            rankFour(
+                a, aOffset + c * lda, lda, x, xOffset, rows,
+                alpha * coefficients[coefficientOffset + c * coefficientStride],
+                alpha * coefficients[coefficientOffset + (c + 1) * coefficientStride],
+                alpha * coefficients[coefficientOffset + (c + 2) * coefficientStride],
+                alpha * coefficients[coefficientOffset + (c + 3) * coefficientStride],
+            )
+            c += WIDE_GROUP
         }
         while (c + NARROW_GROUP <= columns) {
             rankTwo(
