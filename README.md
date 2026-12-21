@@ -24,6 +24,11 @@ desktop JVM, without bundling native binaries or loading a host library. For lar
 optional bindings can call an installed LP64 CBLAS library (Accelerate, oneMKL, OpenBLAS, AOCL or
 ArmPL) when enabled.
 
+> [!NOTE]
+> The Vector API is still incubating. When it leaves incubation, that JDK version will become the
+> minimum for SIMD, while scalar Kotlin stays on JDK 17+ (including Android). No user changes will
+> be needed.
+
 ## Setup
 
 Koblas is published to Maven Central for JVM, Android and Kotlin/Native targets. Add the dependency
