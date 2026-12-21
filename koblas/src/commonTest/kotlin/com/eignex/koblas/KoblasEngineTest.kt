@@ -396,8 +396,6 @@ class KoblasEngineTest {
         )
     }
 
-    // Kotlin/Native can still compose whole host calls over the owned matrix backends, which is checked
-    // separately; the desktop JVM default with the Vector API is checked by JvmBackendTest.
     @Test
     fun `without the Vector API the owned matrix backends are portable`() {
         if (KoblasEngine.simd != null) return
@@ -405,7 +403,6 @@ class KoblasEngineTest {
         assertEquals(ScalarPanelKernels.name, koblas.panelProvider.implementationFor(PanelWork.RankUpdate, WIDE, 4))
     }
 
-    /** Below any arm's threshold the call overhead outweighs the arithmetic, so the portable loop runs. */
     @Test
     fun `a single entry call stays with the portable kernels`() {
         assertEquals(ScalarVectorKernels.name, koblas.implementationFor(EngineImplementation.Dot, 1))
@@ -447,7 +444,6 @@ class KoblasEngineTest {
         assertEquals(first.host?.libraryPath, second.host?.libraryPath)
         assertEquals(first.host?.implementations, second.host?.implementations)
 
-        // Using one must not disturb the other: both compute the same answer from the same operands.
         val x = DenseVector.wrap(doubleArrayOf(1.0, 2.0, 3.0, 4.0))
         assertEquals(
             first.vectors.dot(x.values, 0, x.values, 0, x.size),
@@ -493,8 +489,6 @@ class KoblasEngineTest {
     fun `the owned and automatic rot kernel agrees with the portable one`() =
         selectableDefaults.forEach(::assertRotKernelAgreesWithReference)
 
-    // The KoblasEngine.axpy contract: a zero alpha returns without evaluating the products, so infinity
-    // times zero never reaches the destination.
     @Test
     fun `a zero alpha axpy evaluates no product`() {
         val x = DoubleArray(64) { Double.POSITIVE_INFINITY }
@@ -505,10 +499,6 @@ class KoblasEngineTest {
         assertContentEquals(DoubleArray(64), y, "zero axpy evaluated infinity times zero")
     }
 
-    /**
-     * A caller walking a matrix reaches its last row or column with an empty tail, so every routine here is
-     * called with a zero length. Each must read nothing and return the identity.
-     */
     @Test
     fun `every default kernel accepts a zero length run`() {
         val v = doubleArrayOf(1.0, 2.0, 3.0)
@@ -528,7 +518,6 @@ class KoblasEngineTest {
         assertEquals(listOf(1.0, 2.0, 3.0), v.toList(), "a zero-length write touched the vector")
     }
 
-    /** Equal runs are staged before the vendor call, without changing arithmetic providers. */
     @Test
     fun `an aliased rotation stays on the selected vendor`() {
         val arm = automatic.implementationFor(EngineImplementation.Rot, LONG_COLUMN)
@@ -547,16 +536,13 @@ class KoblasEngineTest {
     }
 
     private companion object {
-        /** Wider than any arm's crossover, so the accelerated one is reached if there is one. */
         const val WIDE = 1 shl 16
 
-        /** Past the Native Level 1 crossover, so a contiguous rotation could reach the library. */
         const val LONG_COLUMN = 256
 
-        /** Opened once, since each selection looks up and admits a host library again. */
+        // Reuse the binding to avoid repeating library admission for every test.
         val automatic: KoblasEngine = KoblasEngine.select("auto")
 
-        /** The default and the vendor-composing selection, which share owned kernels below every cutoff. */
         val selectableDefaults: List<KoblasEngine> = listOf(koblas, automatic)
     }
 }

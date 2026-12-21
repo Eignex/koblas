@@ -11,14 +11,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * The CBLAS layer against the scalar oracle: direct Level 1 calls on one installed vendor, and composed
- * Level 2 and 3 calls on every installed vendor. A host without a library reports the coverage it skipped.
- *
- * Real bindings expose operand, stride and flag translation, which is what these check. A loose tolerance
- * admits the library's accumulation order while catching incorrect translation, and the composed fixtures
- * admit every size so translation is isolated from the platform cutoffs, which EngineTuningTest covers.
- */
+// Admit vendors at every size to isolate CBLAS argument translation from dispatch thresholds.
 class CblasTest {
     private val scalar = KoblasEngine.scalar
 
@@ -238,8 +231,6 @@ class CblasTest {
         }
     }
 
-    // Composed Level 2 and 3 calls, through each installed vendor admitted at every size.
-
     @Test
     fun `host GER agrees with the reference on shrinking supports and extreme finite inputs`() =
         withHost("GER shrinking supports") { blas ->
@@ -300,8 +291,7 @@ class CblasTest {
         assertClose(expected, actual, "ger", TOLERANCE)
     }
 
-    // A NaN on an implied diagonal makes the unit-diagonal flag observable: a library reading the stored
-    // diagonal comes back all NaN rather than slightly wrong.
+    // A NaN on the implicit diagonal exposes an ignored unit-diagonal flag.
     @Test
     fun `the triangular vector routines cover all eight traversals`() =
         withHost("the triangular vector routines") { blas ->
@@ -423,7 +413,6 @@ class CblasTest {
             }
         }
 
-    /** Each installed vendor behind the portable composition, admitted at every size. */
     private inline fun withHost(what: String, block: (KoblasEngine) -> Unit) {
         val hosts = Vendor.entries.mapNotNull { KoblasEngine.exactVendor(it) }
         if (hosts.isEmpty()) {
@@ -492,8 +481,6 @@ class CblasTest {
             )
         }
 
-        // Direct KoblasEngine calls bypass the native engine crossover even for these six-entry windows. The
-        // widest strides put consecutive entries pages apart in either direction.
         val MULTI_ENTRY_STRIDES = intArrayOf(1, 2, -1, -2, 4099, -4099)
         val STRIDES = intArrayOf(Int.MIN_VALUE, -3, -1, 1, 3, Int.MAX_VALUE)
 
@@ -505,7 +492,6 @@ class CblasTest {
         const val ALPHA = 0.75
         const val BETA = -0.5
 
-        /** Loose enough for another accumulation order, far tighter than any mistranslated flag. */
         const val TOLERANCE = 1e-9
     }
 }

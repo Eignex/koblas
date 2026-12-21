@@ -10,11 +10,6 @@ import kotlin.test.assertTrue
 
 private val selectedBackend = KoblasEngine.simd ?: KoblasEngine.scalar
 
-/**
- * Checks per-operation routing on the Vector API arm. Reductions and AXPY use explicit vector kernels;
- * other elementwise operations use Kotlin loops that HotSpot vectorises. Routes distinguish these bodies
- * even when their numerical results agree.
- */
 class SimdVectorKernelsTest {
     private val kernels = selectedBackend
 
@@ -128,7 +123,6 @@ class SimdVectorKernelsTest {
     }
 
     private companion object {
-        /** Wider than any crossover here, so a kernel that exists is reached. */
         const val WIDE = 1024
     }
 

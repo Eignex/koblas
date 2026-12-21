@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // a product block carries two packed panels, its extents and its scaling
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.dense
 
@@ -9,25 +9,17 @@ import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// Independent packing from the contract's index formula prevents packer and kernel errors from cancelling.
-// Extents include partial tiles for every implementation.
-
-/** Guard entries around and inside the destination buffer, so an implementation that overruns fails. */
 private const val GUARD = 3
 
-/** Row counts that straddle a lane block, a tile and the boundary between them. */
 private val BLOCK_ROWS = intArrayOf(1, 2, 3, 4, 5, 7, 8, 9, 16, 17)
 
-/** Column counts, including one, a tail beside every tile width, and one wider than any of them. */
 private val BLOCK_COLUMNS = intArrayOf(1, 2, 3, 4, 5, 9)
 
-/** Depths, including none at all and one that is not a multiple of anything. */
 private val BLOCK_DEPTHS = intArrayOf(0, 1, 2, 3, 5, 17)
 
-/** The scalings that matter: overwrite, accumulate, and a general pair. */
 private val SCALINGS = listOf(1.0 to 0.0, 1.0 to 1.0, 0.875 to -0.25, -1.5 to 1.0)
 
-/** Packs a left operand from the index formula in the contract, independently of the production packer. */
+// Pack both fixtures independently so packer and kernel indexing errors cannot cancel.
 private fun packedLeftFixture(rows: Int, depth: Int, group: Int, entry: (Int, Int) -> Double): DoubleArray {
     val groups = (rows + group - 1) / group
     val panel = DoubleArray(groups * depth * group)
@@ -37,7 +29,6 @@ private fun packedLeftFixture(rows: Int, depth: Int, group: Int, entry: (Int, In
     return panel
 }
 
-/** Packs a right operand from the index formula in the contract, independently of the production packer. */
 private fun packedRightFixture(depth: Int, columns: Int, group: Int, entry: (Int, Int) -> Double): DoubleArray {
     val groups = (columns + group - 1) / group
     val panel = DoubleArray(groups * depth * group)
@@ -47,7 +38,6 @@ private fun packedRightFixture(depth: Int, columns: Int, group: Int, entry: (Int
     return panel
 }
 
-/** That [kernels] computes `alpha · A · B + beta · C` over every extent and writes nowhere else. */
 internal fun assertProductBlockAgreesWithReference(kernels: PackedProductKernels) {
     val rng = Random(20261003)
     for (rows in BLOCK_ROWS) {
@@ -95,7 +85,6 @@ private fun assertOneProductBlock(
     assertUntouchedOutside(original, c, rows, columns, ldc, context)
 }
 
-/** Every entry the window does not select, still holding what it held. */
 private fun assertUntouchedOutside(
     original: DoubleArray,
     c: DoubleArray,
@@ -126,7 +115,6 @@ internal fun assertEmptyProductBlockReadsNothing(kernels: PackedProductKernels) 
     }
 }
 
-/** That a zero beta overwrites rather than multiplies, which `0.0 * NaN` would not. */
 internal fun assertZeroBetaOverwritesPoison(kernels: PackedProductKernels) {
     val rows = kernels.tileRows + 1
     val columns = kernels.tileColumns + 1
@@ -150,9 +138,6 @@ internal fun assertZeroBetaOverwritesPoison(kernels: PackedProductKernels) {
     }
 }
 
-/**
- * Freshly packed depth blocks must agree with one whole product, applying beta only to the first block.
- */
 internal fun assertDepthBlocksAccumulate(kernels: PackedProductKernels) {
     val rng = Random(20261004)
     val rows = kernels.tileRows + 3

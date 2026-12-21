@@ -8,11 +8,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * A call with no products to form, either because its multiplier is zero or because its depth is, scales the
- * destination and reads neither operand nor, over an empty depth, the multiplier. Both are poisoned here, and
- * the oracle is handed zero operands and a zero multiplier, which leave it the same beta term.
- */
 class Level3SchedulingTest {
     @Test
     fun `no work products scale the destination without reading operands or multiplier`() =
@@ -73,7 +68,7 @@ class Level3SchedulingTest {
         }
     }
 
-    @Suppress("LongParameterList") // the operation, its triangle and scaling, and the two calls compared
+    @Suppress("LongParameterList")
     private fun assertNoWorkTriangle(
         operation: String,
         rng: Random,
@@ -117,7 +112,7 @@ class Level3SchedulingTest {
         }
     }
 
-    @Suppress("CyclomaticComplexMethod", "LongParameterList") // one loop variable per flag the routine carries
+    @Suppress("CyclomaticComplexMethod", "LongParameterList")
     private fun checkSyrk(
         blas: KoblasEngine,
         rng: Random,
@@ -130,8 +125,6 @@ class Level3SchedulingTest {
         val n = if (transpose) a.cols else a.rows
         val term = DenseMatrix(n, n)
         ReferenceBlas.syrk(1.0, a, transpose, 0.0, term, lower)
-        // The output is NaN where a zero beta must overwrite without reading, and the unselected triangle
-        // stays NaN.
         val c = DenseMatrix(n, n)
         val c0 = DenseMatrix(n, n)
         for (i in 0 until n) {
@@ -159,14 +152,13 @@ class Level3SchedulingTest {
         }
     }
 
-    /** A matrix of [rows] by [cols] whose every entry is NaN, so any read of it shows in the result. */
     private fun poisoned(rows: Int, cols: Int): DenseMatrix =
         DenseMatrix.wrap(rows, cols, DoubleArray(rows * cols) { Double.NaN })
 
     private fun zerosLike(a: DenseMatrix): DenseMatrix = DenseMatrix.zero(a.rows, a.cols)
 
     private companion object {
-        /** A zero multiplier over a real depth, and an unreadable multiplier over no depth at all. */
+        // With zero depth, even a NaN multiplier must leave only the beta term.
         val NO_WORK = listOf(0.0 to 3, Double.NaN to 0)
     }
 }

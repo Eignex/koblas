@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // a product carries both operands, both transpose flags and three extents
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.scheduling
 
@@ -8,29 +8,15 @@ import com.eignex.koblas.internal.storage.borrow
 import com.eignex.koblas.internal.storage.selectedRowEnd
 import com.eignex.koblas.internal.storage.selectedRowStart
 
-/*
- * Shared scheduling for `C = alpha * op(A) * op(B) + beta * C`.
- * Large windows pack cache blocks for [PackedProductKernels.productBlock]; small or thin ones use Level 2 panels.
- * Beta applies once per destination window, on the first depth block or unpacked column writeback.
- * Offsets and leading dimensions let structured routines pass strips and blocks without copying.
- * `lower == null` writes the full destination; `true` writes the lower triangle; `false` writes the upper triangle.
- */
-
-/** Destination rows one cache block covers. */
 internal const val PRODUCT_BLOCK_ROWS: Int = 128
-
-/** Destination columns one cache block covers. */
 internal const val PRODUCT_BLOCK_COLUMNS: Int = 256
 
-/**
- * Depth accumulated before touching the destination again. Deeper blocks trade fewer destination passes
- * for larger packed panels. Cache geometry is independent of the backend's register tile.
- */
+// Deeper blocks trade larger packed panels for fewer passes over the destination.
 internal const val PRODUCT_BLOCK_DEPTH: Int = 128
 
 /**
- * Executes the path selected by this window's extents, including strips passed by structured routines.
- * Packing must amortize both operand copies; other windows use panels over the original storage.
+ * Apply beta only on the first depth block or the unpacked column writeback. A null [lower] selects the full
+ * destination.
  */
 internal fun productWindow(
     kernels: KernelSet,
@@ -74,7 +60,6 @@ internal fun productWindow(
     }
 }
 
-/** Transient cache-block packing, with a tile-sized merge buffer for a selected triangle. */
 private fun blockedProduct(
     kernels: PackedProductKernels,
     alpha: Double,
@@ -115,18 +100,14 @@ private fun blockedProduct(
     }
 }
 
-/** The destination rows one block covers, rounded to whole tiles. */
 internal fun productBlockRows(kernels: PackedProductKernels, m: Int): Int =
     blockExtent(PRODUCT_BLOCK_ROWS, kernels.tileRows, m)
 
-/** The destination columns one block covers, rounded to whole tiles. */
 internal fun productBlockColumns(kernels: PackedProductKernels, n: Int): Int =
     blockExtent(PRODUCT_BLOCK_COLUMNS, kernels.tileColumns, n)
 
-/** The shared-dimension steps one block accumulates, which needs no rounding. */
 internal fun productBlockDepth(k: Int): Int = minOf(PRODUCT_BLOCK_DEPTH, k)
 
-/** Whether the destination window lies wholly outside the selected triangle. */
 internal fun outsideTriangle(
     row: Int,
     rowCount: Int,
@@ -139,7 +120,6 @@ internal fun outsideTriangle(
     false -> row > column + columnCount - 1
 }
 
-/** Whether every entry of a destination window is selected, so the window is written as an ordinary one. */
 internal fun insideTriangle(
     row: Int,
     rowCount: Int,
@@ -500,7 +480,6 @@ private fun reducedProduct(
     }
 }
 
-/** An unselected column needs neither a coefficient gather nor a destination update. */
 private inline fun forEachProductColumn(
     m: Int,
     n: Int,
@@ -514,7 +493,6 @@ private inline fun forEachProductColumn(
     }
 }
 
-/** Destination rows from which a gathered coefficient column is measurably worth the pass it costs. */
 internal const val DIRECT_GATHER_MINIMUM_ROWS: Int = 8
 
 /** Round only reusable panels so shrinking windows can share storage across successive products. */

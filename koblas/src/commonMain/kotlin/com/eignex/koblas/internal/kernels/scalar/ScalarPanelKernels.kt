@@ -1,11 +1,10 @@
-@file:Suppress("LongParameterList") // Primitive windows carry arrays, offsets, strides and extents.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.kernels.scalar
 
 import com.eignex.koblas.internal.kernels.PanelKernels
 import com.eignex.koblas.internal.kernels.PanelWork
 
-/** Portable panel arithmetic. */
 internal object ScalarPanelKernels : PanelKernels {
     override val name: String = "scalar"
     override val id: String = "portable"
@@ -47,7 +46,6 @@ internal object ScalarPanelKernels : PanelKernels {
         }
     }
 
-    /** One walk of the shared vector feeds four independent sums. */
     private fun panelDotFour(
         a: DoubleArray,
         aOffset: Int,
@@ -482,13 +480,10 @@ internal object ScalarPanelKernels : PanelKernels {
     }
 }
 
-/** `y = alpha · sum + beta · y`, where a zero beta overwrites without reading the destination. */
 internal fun panelStore(y: DoubleArray, at: Int, alpha: Double, sum: Double, beta: Double) {
     y[at] = if (beta == 0.0) alpha * sum else alpha * sum + beta * y[at]
 }
 
-/** Columns sharing each loaded vector entry. */
 private const val PANEL_WIDE_GROUP = 4
 
-/** Columns held by each coupled or rank-update body. */
 private const val PANEL_NARROW_GROUP = 2

@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Panels address independent array windows.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.jvm25.simd
 
@@ -68,7 +68,7 @@ internal inline fun updateEight(
     }
 }
 
-/** `y += t0 · a0 + … + t3 · a3` over four lines [lda] apart; [lda] may be negative, as [dotFour]'s may. */
+// Triangular groups may pass a negative lda.
 internal fun updateFour(
     a: DoubleArray,
     aOffset: Int,
@@ -108,7 +108,6 @@ internal fun updateFour(
     }
 }
 
-/** `y += t · a` over one contiguous run, shared by every single-column update and scatter. */
 internal fun updateOne(a: DoubleArray, aOffset: Int, rows: Int, y: DoubleArray, yOffset: Int, t: Double) {
     val coefficient = DoubleVector.broadcast(SPECIES, t)
     var i = 0
@@ -155,10 +154,6 @@ internal fun updateTwo(
     }
 }
 
-/**
- * Short [SimdPanelKernels.columnUpdate] panels arrive whole from [SimdPanelKernels.executionGroup].
- * One row runs as a dot; more rows stay in scalar registers across every column, four or two at a time.
- */
 internal fun columnUpdateShort(
     alpha: Double,
     a: DoubleArray,
@@ -193,11 +188,7 @@ internal fun columnUpdateShort(
     if (r < rows) y[yOffset + r] += alpha * stridedDot(a, aOffset + r, lda, x, xOffset, xStride, columns)
 }
 
-/**
- * Four rows of a short column update in scalar registers across every column, two chains per row over
- * the even and the odd columns. Written back per column pair, the destination was a chain through
- * memory that left a wide panel of a few rows several times behind the vendors.
- */
+// Separate even and odd columns into independent sums to avoid a dependency through memory.
 internal fun shortQuad(
     alpha: Double,
     a: DoubleArray,
@@ -252,7 +243,6 @@ internal fun shortQuad(
     y[yOffset + 3] += alpha * (e3 + o3)
 }
 
-/** The two-row counterpart of [shortQuad]. */
 internal fun shortPair(
     alpha: Double,
     a: DoubleArray,
@@ -294,12 +284,7 @@ internal fun shortPair(
     y[yOffset + 1] += alpha * (e1 + o1)
 }
 
-/**
- * A column update over one or two lane blocks of rows, with the destination held in registers across
- * every column. On a panel this short each group of columns is a single vector iteration, and a group
- * reloading what the previous one stored makes the whole call one dependency chain through memory; here
- * two chains per block run across the columns and the destination is written once.
- */
+// Keep the destination in registers across column groups to avoid a store and reload per group.
 internal fun columnUpdateResident(
     alpha: Double,
     a: DoubleArray,
@@ -398,7 +383,6 @@ internal fun columnUpdateResident(
     }
 }
 
-/** A dot whose operands are both strided, with four sums so the additions do not wait on each other. */
 internal fun stridedDot(
     a: DoubleArray,
     aOffset: Int,

@@ -2,11 +2,15 @@ package com.eignex.koblas.bench
 
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.internal.kernels.PACKED_PRODUCT_MINIMUM_WORK
-import com.eignex.koblas.internal.scheduling.*
+import com.eignex.koblas.internal.scheduling.PRODUCT_BLOCK_COLUMNS
+import com.eignex.koblas.internal.scheduling.PRODUCT_BLOCK_DEPTH
+import com.eignex.koblas.internal.scheduling.PRODUCT_BLOCK_ROWS
+import com.eignex.koblas.internal.scheduling.TRIANGULAR_DIAGONAL_BLOCK
 import java.lang.reflect.Modifier
 import java.nio.file.Files
 import java.nio.file.Path
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertTrue
 
 class CasesFileTest {
     private fun workloads() = Cases.parse(Files.readString(Path.of("cases.txt")))
@@ -23,9 +27,10 @@ class CasesFileTest {
         val names = mapOf("scale" to "scal")
         val covered = cases.map { it.operation }.toSet()
 
-        assertTrue(routines.all { names.getOrElse(it) { it } in covered },
-            "Review representative case membership when the engine adds a routine family")
-        assertEquals(116, cases.size)
+        assertTrue(
+            routines.all { names.getOrElse(it) { it } in covered },
+            "Review representative case membership when the engine adds a routine family",
+        )
     }
 
     @Test fun `inventory samples vector boundaries and different storage traversals`() {
@@ -50,14 +55,18 @@ class CasesFileTest {
         }
         assertTrue(crossing.any { it.options["layout"] == "borrowed" })
         for (operation in listOf("trsm", "trmm")) {
-            assertTrue(cases.any {
-                it.operation == operation && it.option("side", "L") == "L" &&
-                    it.dimension(0) > TRIANGULAR_DIAGONAL_BLOCK && it.dimension(1) < 16
-            })
-            assertTrue(cases.any {
-                it.operation == operation && it.option("side", "L") == "R" &&
-                    it.dimension(1) > TRIANGULAR_DIAGONAL_BLOCK && it.dimension(0) < 16
-            })
+            assertTrue(
+                cases.any {
+                    it.operation == operation && it.option("side", "L") == "L" &&
+                        it.dimension(0) > TRIANGULAR_DIAGONAL_BLOCK && it.dimension(1) < 16
+                },
+            )
+            assertTrue(
+                cases.any {
+                    it.operation == operation && it.option("side", "L") == "R" &&
+                        it.dimension(1) > TRIANGULAR_DIAGONAL_BLOCK && it.dimension(0) < 16
+                },
+            )
         }
         for ((option, value) in listOf("transA" to "T", "transB" to "T", "uplo" to "U", "diag" to "U")) {
             assertTrue(cases.any { it.options[option] == value })

@@ -10,9 +10,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// The sixteen flag combinations between them decide which entry is a coefficient, which direction the
-// substitution runs and which operand of the product between blocks is the triangle, so the sweep is the
-// whole of it. The orders cross the diagonal block, below which a call is one substitution and no product.
 class TriangularSchedulingTest {
     private val rng = Random(20261103)
 
@@ -26,8 +23,7 @@ class TriangularSchedulingTest {
         forEachCase(triangularShapes()) { order, sides, flags -> assertMultiplies(blas, order, sides, flags) }
     }
 
-    // Two full diagonal blocks and a tail, with a partial right-hand-side group. The diagonal mode alternates
-    // with the transpose, since it decides only what the substitution reads and the shorter shapes sweep it.
+    // The smaller cases cover every flag combination, so alternate diagonal modes for the larger shapes.
     @Test
     fun `trsm agrees with the oracle over three diagonal blocks`() = withEngines { blas ->
         forEachThreeBlockCase { order, sides, flags -> assertSolves(blas, order, sides, flags) }
@@ -40,8 +36,7 @@ class TriangularSchedulingTest {
 
     private fun assertSolves(blas: KoblasEngine, order: Int, sides: Int, flags: Flags) {
         val (triangle, _) = poisonedTriangle(rng, order, flags.lower, flags.unitDiag)
-        // Keep the larger unit-diagonal fixtures well conditioned so error in constructing the right-hand
-        // sides cannot dominate the scheduling comparison.
+        // Keep large unit-diagonal systems well conditioned to limit error in the generated right-hand sides.
         if (order > 2 * TRIANGULAR_DIAGONAL_BLOCK) {
             for (column in 0 until order) {
                 for (row in 0 until order) {
@@ -50,8 +45,6 @@ class TriangularSchedulingTest {
             }
         }
         val solution = randomMatrix(if (flags.right) sides else order, if (flags.right) order else sides, rng)
-        // The right-hand sides come from the reference multiply, so the check does not depend on the
-        // solve it is checking.
         val b = solution.copyOf()
         ReferenceBlas.trmm(triangle, b, flags.lower, flags.transpose, flags.unitDiag, flags.right, 1.0 / ALPHA)
 
@@ -72,7 +65,6 @@ class TriangularSchedulingTest {
         assertClose(expected.values, actual.values, "trmm order=$order sides=$sides $flags", TOLERANCE)
     }
 
-    /** A zero multiplier writes zeros over the whole block and reads no coefficient at all. */
     @Test
     fun `a zero alpha fills the block without reading the triangle`() = withEngines { blas ->
         val order = TRIANGULAR_DIAGONAL_BLOCK + 3
@@ -116,7 +108,6 @@ class TriangularSchedulingTest {
         }
     }
 
-    // Under a recorder, so the claim is checked against the diagonal blocks the schedule handed over.
     @Test
     fun `triangular calls substitute diagonal blocks covering the order`() =
         withBackends { panels, products, triangles ->
@@ -164,17 +155,14 @@ class TriangularSchedulingTest {
         }
     }
 
-    /** The steps of the order the recorded diagonal blocks covered between them, which must be all of them. */
     private fun coveredOrder(recorded: RecordingTriangles): Int {
         val covered = HashSet<Int>()
         for (block in recorded.blocks) for (step in block.start until block.start + block.size) covered.add(step)
         return covered.size
     }
 
-    /** The four flags of a triangular call, which with its shape identify a case. */
     private data class Flags(val lower: Boolean, val transpose: Boolean, val unitDiag: Boolean, val right: Boolean)
 
-    /** Every side, triangle, transpose and diagonal mode at each of [shapes]. */
     private inline fun forEachCase(shapes: List<Pair<Int, Int>>, body: (order: Int, sides: Int, flags: Flags) -> Unit) {
         for ((order, sides) in shapes) {
             for (right in booleanArrayOf(false, true)) {
@@ -189,7 +177,6 @@ class TriangularSchedulingTest {
         }
     }
 
-    /** Every side, triangle and transpose over three diagonal blocks, with both diagonal modes among them. */
     private inline fun forEachThreeBlockCase(body: (order: Int, sides: Int, flags: Flags) -> Unit) {
         for (right in booleanArrayOf(false, true)) {
             for (lower in booleanArrayOf(false, true)) {
@@ -201,10 +188,6 @@ class TriangularSchedulingTest {
         }
     }
 
-    /**
-     * A single entry with grouped sides, one full block, and one block past it with a short tail, which is
-     * the first order whose product between blocks runs.
-     */
     private fun triangularShapes(): List<Pair<Int, Int>> = listOf(
         1 to VECTOR_SIDES + 3,
         TRIANGULAR_DIAGONAL_BLOCK to 1,
@@ -215,7 +198,6 @@ class TriangularSchedulingTest {
         const val ALPHA = 0.875
         const val TOLERANCE = 1e-9
 
-        /** A solve over several blocks accumulates the substitution's error, so its bound is looser. */
         const val SOLVE_TOLERANCE = 1e-7
     }
 }

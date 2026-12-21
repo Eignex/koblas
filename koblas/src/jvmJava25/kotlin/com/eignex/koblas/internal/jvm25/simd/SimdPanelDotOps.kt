@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Panels address independent array windows.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.jvm25.simd
 
@@ -9,10 +9,7 @@ import jdk.incubator.vector.VectorOperators
 private val SPECIES = SIMD_SPECIES
 private val LANE = SPECIES.length()
 
-/**
- * Eight columns per pass over the shared vector, which halves its reloads against four and gives every
- * column a chain of its own: eight chains cover the FMA latency without pairing.
- */
+// Eight independent sums hide FMA latency and share each load of x.
 internal fun dotEight(
     alpha: Double,
     a: DoubleArray,
@@ -85,10 +82,7 @@ internal fun dotEight(
     panelStore(y, yOffset + 7 * yStride, alpha, s7, beta)
 }
 
-/**
- * Four columns per pass over the shared vector, one chain each. [lda] and [yStride] may be negative,
- * which is how a triangular group walks its lines from the far end.
- */
+// Triangular groups can walk backwards with negative lda and yStride.
 internal fun dotFour(
     alpha: Double,
     a: DoubleArray,
@@ -187,10 +181,7 @@ internal fun dotTwo(
     panelStore(y, yOffset + yStride, alpha, s1, beta)
 }
 
-/**
- * Short [SimdPanelKernels.multiDot] panels run along one row or reduce a few rows with shared x registers.
- * Masked lane blocks would stay inside the window, but their masks allocate on the measured runtime.
- */
+// Masked loads allocated on the measured JVM, so short panels use a separate path.
 internal fun multiDotShort(
     alpha: Double,
     a: DoubleArray,
@@ -209,9 +200,7 @@ internal fun multiDotShort(
         scaledRow(alpha * x[xOffset], a, aOffset, lda, columns, beta, y, yOffset, yStride)
         return
     }
-    // The first rows' x stays in registers across every column, and a column's products sum as a tree so
-    // neighbouring columns overlap; reloading x and chaining the sum per column made a wide panel of a
-    // few rows several times slower than the vendors.
+    // Keep x in registers across columns and use a tree reduction to shorten the dependency chain.
     val x0 = x[xOffset]
     val x1 = x[xOffset + 1]
     if (rows >= 4) {
@@ -233,7 +222,6 @@ internal fun multiDotShort(
     }
 }
 
-/** `y(c) = t · a(0, c) + beta · y(c)` along one stored row. */
 internal fun scaledRow(
     t: Double,
     a: DoubleArray,

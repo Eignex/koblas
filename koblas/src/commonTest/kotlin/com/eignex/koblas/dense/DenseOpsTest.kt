@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // a product case is its shape, its two transposes and its operand layout
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.dense
 
@@ -14,8 +14,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class DenseOpsTest {
-    // A destination of one row or one column is a matrix-vector product, which reads the vector operand along a
-    // stored row as often as along a stored column, so the padding of a view decides the stride it is read at.
+    // For single-row or single-column results, padding determines the stride of the vector passed to GEMV.
     @Test
     fun `gemm agrees with the oracle at every shape transpose and scaling on contiguous and view operands`() =
         withRegionEngines { blas ->
@@ -44,7 +43,6 @@ class DenseOpsTest {
         for (alpha in doubleArrayOf(0.0, 1.0, -2.0)) {
             for (beta in doubleArrayOf(0.0, 1.0, 0.5)) {
                 val c = operand(m, n, 3, view)
-                // A zero beta overwrites without reading, so the destination starts poisoned.
                 if (beta == 0.0) for (j in 0 until n) for (i in 0 until m) c[i, j] = Double.NaN
                 val before = c.values.copyOf()
                 val expected = contiguousCopy(c)
@@ -81,14 +79,12 @@ class DenseOpsTest {
     fun `full gemv agrees with the scalar oracle across alpha beta and transpose`() = withEngines { blas ->
         val rng = Random(20260727)
         for (n in intArrayOf(1, 4, 17)) {
-            // Not square, so a row and column mixup cannot pass.
             val m = n + 3
             val a = randomMatrix(m, n, rng)
             for (transpose in booleanArrayOf(false, true)) {
                 for (alpha in doubleArrayOf(0.0, 1.0, -1.5)) {
                     for (beta in doubleArrayOf(0.0, 1.0, 0.5)) {
                         val x = DoubleArray(if (transpose) m else n) { rng.nextDouble(-2.0, 2.0) }
-                        // A zero beta overwrites without reading, so the output starts poisoned.
                         val start = DoubleArray(if (transpose) n else m) {
                             if (beta == 0.0) Double.NaN else rng.nextDouble(-2.0, 2.0)
                         }
@@ -471,10 +467,6 @@ class DenseOpsTest {
         }
     }
 
-    /**
-     * A square operand is the whole of what a symmetric routine can mean, so the rejection is the contract.
-     * The shape is checked before anything reaches a library.
-     */
     @Test
     fun `symv refuses a non square matrix`() {
         val n = 17
@@ -498,8 +490,7 @@ class DenseOpsTest {
         }
     }
 
-    // Scaling C is part of the operation, so a call that cannot go through must not have done it. C matches
-    // B, so the shape that fails is A against B: too few columns from the right, too few rows from the left.
+    // Keep C compatible with B so only the shape of A fails validation.
     @Test
     fun `symm leaves C alone when the operands do not line up`() {
         for (right in booleanArrayOf(true, false)) {
@@ -611,7 +602,6 @@ class DenseOpsTest {
     }
 
     private companion object {
-        /** Tall, wide, single row, single column and single entry results, with and without a unit depth. */
         val GEMM_SHAPES = listOf(
             Triple(5, 7, 4),
             Triple(3, 7, 6),

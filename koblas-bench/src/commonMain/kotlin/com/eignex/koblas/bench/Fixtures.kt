@@ -1,9 +1,9 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.*
-import com.eignex.koblas.internal.storage.entryCount
+import kotlin.math.abs
 
 internal const val FIXTURE_SEED: Long = 0x243f6a8885a308d3L
+private const val REFERENCE_TOLERANCE: Double = 1e-9
 
 internal class PortableRandom(seed: Long) {
     private var state = seed
@@ -18,31 +18,50 @@ internal class PortableRandom(seed: Long) {
 
 internal object Fixtures {
     fun stream(operand: Int): PortableRandom = PortableRandom(
-        FIXTURE_SEED xor (operand.toLong() * -7046029254386353131L))
+        FIXTURE_SEED xor (operand.toLong() * -7046029254386353131L),
+    )
 
     fun vector(size: Int, operand: Int): DoubleArray = DoubleArray(size).also { values ->
         val random = stream(operand)
         for (i in values.indices) values[i] = random.nextDouble()
     }
 
-    fun matrix(rows: Int, cols: Int, operand: Int): DenseMatrix =
-        DenseMatrix(rows, cols, vector(entryCount(rows, cols), operand))
+    fun matrix(rows: Int, cols: Int, operand: Int): DoubleArray = vector(entryCount(rows, cols), operand)
 
-    fun triangular(order: Int, operand: Int, lower: Boolean): DenseMatrix {
-        val matrix = matrix(order, order, operand)
+    fun triangular(order: Int, operand: Int, lower: Boolean): DoubleArray {
+        val values = matrix(order, order, operand)
         for (j in 0 until order) {
             for (i in 0 until order) {
+                val at = i + j * order
                 if ((lower && i < j) || (!lower && i > j)) {
-                    matrix[i, j] = 0.0
+                    values[at] = 0.0
                 } else if (i != j) {
                     // Bound the off-diagonal row norm even with an implicit unit diagonal. Otherwise large
                     // solves amplify legal accumulation differences beyond the reference comparison's bound.
-                    matrix[i, j] /= 2.0 * maxOf(1, order)
+                    values[at] /= 2.0 * maxOf(1, order)
                 }
             }
         }
-        for (i in 0 until order) matrix[i, i] = 2.0 + kotlin.math.abs(matrix[i, i])
-        return matrix
+        for (i in 0 until order) {
+            val diag = i + i * order
+            values[diag] = 2.0 + abs(values[diag])
+        }
+        return values
+    }
+}
+
+internal fun entryCount(rows: Int, cols: Int): Int {
+    val count = rows.toLong() * cols.toLong()
+    require(count in 0..Int.MAX_VALUE) { "matrix shape ${rows}x$cols exceeds array capacity" }
+    return count.toInt()
+}
+
+/** Fails when [actual] differs from [expected] anywhere in the whole buffer. */
+internal fun checkClose(expected: DoubleArray, actual: DoubleArray, what: String) {
+    check(expected.size == actual.size) { "$what: ${actual.size} entries, expected ${expected.size}" }
+    for (i in expected.indices) {
+        val bound = REFERENCE_TOLERANCE * maxOf(1.0, abs(expected[i]))
+        check(abs(expected[i] - actual[i]) <= bound) { "$what at $i: ${actual[i]}, expected ${expected[i]}" }
     }
 }
 
@@ -52,16 +71,4 @@ private fun mix(input: Long): Long {
     z = (z xor (z ushr 30)) * -4658895280553007687L
     z = (z xor (z ushr 27)) * -7723592293110705685L
     return z xor (z ushr 31)
-}
-
-internal fun digest(values: DoubleArray): String {
-    var hash = -3750763034362895579L
-    for (value in values) {
-        var bits = value.toBits()
-        repeat(8) {
-            hash = (hash xor (bits and 0xffL)) * 1099511628211L
-            bits = bits ushr 8
-        }
-    }
-    return hash.toULong().toString(16).padStart(16, '0')
 }

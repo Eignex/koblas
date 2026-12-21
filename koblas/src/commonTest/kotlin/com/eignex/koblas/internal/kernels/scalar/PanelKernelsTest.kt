@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // test panels implement the array window seam
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.kernels.scalar
 
@@ -8,12 +8,6 @@ import com.eignex.koblas.koblas
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/**
- * The panel contract, on the portable backend and on whichever one this platform selected.
- *
- * The two are checked against the same written-out definitions rather than against each other, so a backend
- * that agrees with the portable one only because it delegates to it still has to be right.
- */
 class PanelKernelsTest {
     @Test
     fun `each panel implementation agrees with the scalar oracle`() = withPanelKernels {
@@ -52,7 +46,6 @@ class PanelKernelsTest {
         assertExecutionGroupIsUsable(it)
     }
 
-    /** A valid dense zero shortcut. */
     private class ZeroSkippingPanels : PanelKernels by ScalarPanelKernels {
         override val name = "zero-skipping"
         var skippedCoefficients: Int = 0

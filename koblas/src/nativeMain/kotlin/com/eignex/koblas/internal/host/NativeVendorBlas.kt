@@ -1,5 +1,5 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-@file:Suppress("TooManyFunctions", "LongParameterList") // the CBLAS double-precision surface
+@file:Suppress("TooManyFunctions", "LongParameterList")
 
 package com.eignex.koblas.internal.host
 
@@ -50,13 +50,7 @@ private typealias ToIntFn = CFunction<() -> Int>
 @kotlin.native.concurrent.ThreadLocal
 private var heldVendors: Int = 0
 
-/**
- * Vendor BLAS reached through the platform loader and typed function pointers.
- *
- * Resolve symbols once from the library's own handle so another loaded BLAS cannot supply them.
- * Pinned operands reach caller storage directly, requiring no transfer adapter in the route, and a borrowed
- * region is pinned at its first entry with its parent's column spacing, so it needs no packing either.
- */
+// Resolve symbols on the library handle so another loaded BLAS cannot supply them.
 internal class NativeVendorBlas private constructor(
     override val vendor: Vendor,
     override val candidate: String,
@@ -100,7 +94,6 @@ internal class NativeVendorBlas private constructor(
         if (threadSetter != null && heldVendors and (1 shl vendor.ordinal) == 0) holdThisThread()
     }
 
-    /** Set once at load by [admit], and never again. */
     override var threadEvidence: ThreadEvidence = ThreadEvidence.Unconfirmed
         private set
 

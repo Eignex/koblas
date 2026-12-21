@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Primitive BLAS windows are forwarded without allocating call descriptions.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.engine
 
@@ -7,7 +7,6 @@ import com.eignex.koblas.internal.host.HostBlas
 import com.eignex.koblas.internal.kernels.VectorKernels
 import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 
-/** Dispatches Level 1 operations across owned SIMD, portable scalar, and optional host vector leaves. */
 internal class VectorDispatch(
     override val name: String,
     private val leaf: VectorKernels,

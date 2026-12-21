@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Independent windows and extents.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.scheduling
 
@@ -6,21 +6,11 @@ import com.eignex.koblas.internal.kernels.KernelSet
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrow
 
-/*
- * Symmetric products use shared product scheduling over diagonal blocks and stored off-diagonal strips.
- * Each strip serves both halves, once directly and once transposed; only diagonal blocks expand into scratch.
- * Nothing outside the stored triangle is read. Beta applies once to the full destination before accumulation.
- */
+// Each off-diagonal strip contributes twice, once directly and once transposed. Only diagonal blocks need
+// expansion into scratch.
 
-/**
- * Diagonal block order, independent of register tiles, panel groups and cache blocks.
- * It bounds the expanded scratch square and trades copy size against the number of strip products.
- */
 internal const val SYMMETRIC_BLOCK: Int = 64
 
-/**
- * `C = alpha · A · B + beta · C`, or the same with the operands the other way round when [right].
- */
 internal fun KernelSet.scheduleSymm(
     alpha: Double,
     a: DoubleArray,
@@ -83,7 +73,6 @@ internal fun KernelSet.scheduleSymm(
     }
 }
 
-/** Walk the stored triangle once sequentially and mirror each off-diagonal entry into both halves. */
 private fun expandSymmetric(
     a: DoubleArray,
     lda: Int,

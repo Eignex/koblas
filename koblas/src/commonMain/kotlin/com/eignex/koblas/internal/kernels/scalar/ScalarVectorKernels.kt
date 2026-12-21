@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList") // Primitive windows carry arrays, offsets, strides and extents.
+@file:Suppress("LongParameterList")
 
 package com.eignex.koblas.internal.kernels.scalar
 
@@ -6,14 +6,12 @@ import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.kernels.VectorKernels
 import kotlin.math.abs
 
-/** Portable arithmetic for strided vector windows. */
 internal object ScalarVectorKernels : VectorKernels {
     override val name: String = "scalar"
     override val id: String = "portable"
     override val implementations: Set<EngineImplementation> =
         EngineImplementation.entries.filterTo(mutableSetOf()) { it.vector }
 
-    /** First index of the largest magnitude in the run, ignoring NaNs and retaining the first tie. */
     override fun iamax(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Int {
         if (len == 0) return -1
         var best = 0
@@ -40,7 +38,6 @@ internal object ScalarVectorKernels : VectorKernels {
         return best
     }
 
-    /** `a · b` over [len] elements of each run. */
     override fun dot(
         a: DoubleArray,
         aOff: Int,
@@ -94,7 +91,6 @@ internal object ScalarVectorKernels : VectorKernels {
         return s
     }
 
-    /** Exchange the two runs over [len] elements. */
     override fun swap(
         a: DoubleArray,
         aOff: Int,
@@ -123,7 +119,6 @@ internal object ScalarVectorKernels : VectorKernels {
         }
     }
 
-    /** `y += alpha * x` over [len] elements. A zero [alpha] leaves y alone rather than adding zeroes. */
     override fun axpy(
         y: DoubleArray,
         yOff: Int,
@@ -148,7 +143,6 @@ internal object ScalarVectorKernels : VectorKernels {
         }
     }
 
-    /** `v *= alpha` over [len] elements. A unit [alpha] leaves v alone. */
     override fun scale(v: DoubleArray, vOff: Int, alpha: Double, len: Int, vStride: Int) {
         if (alpha == 1.0) return
         if (vStride == 1) {
@@ -162,7 +156,6 @@ internal object ScalarVectorKernels : VectorKernels {
         }
     }
 
-    /** Apply the plane rotation `(c, s, -s, c)` to [len] elements of each run, loading each pair before storing. */
     override fun rot(
         x: DoubleArray,
         xOff: Int,
@@ -195,7 +188,6 @@ internal object ScalarVectorKernels : VectorKernels {
         }
     }
 
-    /** Copy a vector window, preserving its logical strides. */
     override fun copy(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int, aStride: Int, bStride: Int) {
         if (aStride == 1 && bStride == 1) {
             a.copyInto(b, bOff, aOff, aOff + len)
@@ -210,7 +202,6 @@ internal object ScalarVectorKernels : VectorKernels {
         }
     }
 
-    /** Sum of absolute values over the strided run (BLAS `dasum`). */
     override fun asum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
         if (vStride == 1) {
             var s0 = 0.0

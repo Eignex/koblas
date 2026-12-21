@@ -9,9 +9,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// Shared conformance assertions cover owned kernels and Native host bindings.
-
-/** Copy windows with varied lengths and offsets, checking padding and the untouched source buffer. */
 internal fun assertCopyAgreesWithReference(engine: KoblasEngine) {
     val lengths = intArrayOf(
         0, 1, 2, 3, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129,
@@ -33,14 +30,7 @@ internal fun assertCopyAgreesWithReference(engine: KoblasEngine) {
     }
 }
 
-/**
- * The level-1 kernels against the explicit scalar oracle, at a non-zero offset so an implementation that ignores
- * the offset fails.
- *
- * The lengths straddle every boundary an arm can have: a lane width, whatever unrolling a vectorised body
- * does, and the width at which the vendor arm crosses to the library. 600 clears an unrolled body on a
- * wide-lane host, whose own threshold scales with the lane count and so sits above the shorter lengths here.
- */
+// Include 600 entries to cross the unrolling threshold even on wide vectors.
 internal fun assertLevel1KernelsAgreeWithReference(engine: KoblasEngine) {
     val kernels = engine.vectors
     val rng = Random(20260731)
@@ -67,10 +57,6 @@ internal fun assertLevel1KernelsAgreeWithReference(engine: KoblasEngine) {
     }
 }
 
-/**
- * Plane rotation agreement with the portable kernel for every implementation, with the two operands at
- * different offsets so a kernel that addresses both through one offset fails.
- */
 internal fun assertRotKernelAgreesWithReference(engine: KoblasEngine) {
     val kernels = engine.vectors
     // The rotation BLAS drotg(3, 4) produces, written out because koblas exposes no generator.
@@ -92,10 +78,6 @@ internal fun assertRotKernelAgreesWithReference(engine: KoblasEngine) {
     }
 }
 
-/**
- * Exchange, at a non-zero offset in both operands and at lengths that straddle a lane boundary, so a kernel
- * that swaps whole vectors is checked for leaving the padding either side untouched.
- */
 internal fun assertSwapAgreesWithReference(engine: KoblasEngine) {
     val kernels = engine.vectors
     val rng = Random(20260826)
@@ -114,10 +96,6 @@ internal fun assertSwapAgreesWithReference(engine: KoblasEngine) {
     }
 }
 
-/**
- * The reductions at scales whose squares leave the exponent range, which is what forces `nrm2` to rescale
- * rather than sum squares directly, plus the zero run both must report as zero exactly.
- */
 internal fun assertReductionsAgreeWithReference(engine: KoblasEngine) {
     val kernels = engine.vectors
     val rng = Random(20260951)
@@ -144,12 +122,7 @@ internal fun assertReductionsAgreeWithReference(engine: KoblasEngine) {
     assertEquals(0.0, kernels.asum(zeros, 0, 80), "asum of zeros")
 }
 
-/**
- * Finite IAMAX inputs select an in-range maximum without fixing which tied position wins.
- *
- * The lengths straddle a lane block, the unrolled body at every lane count and the host crossovers up to
- * 512 entries.
- */
+// Any index attaining the maximum is valid on ties.
 internal fun assertIamaxHonoursItsContract(engine: KoblasEngine) {
     val kernels = engine.vectors
     val rng = Random(20260912)
@@ -183,7 +156,6 @@ internal fun assertIamaxHonoursItsContract(engine: KoblasEngine) {
     }
 }
 
-/** Finite scaling accuracy and untouched padding, without fixing exceptional results or signed zeros. */
 internal fun assertScaleAgreesWithReference(engine: KoblasEngine) {
     val kernels = engine.vectors
     forEachScaleFixture { off, len, alpha, expected, actual ->
@@ -199,11 +171,7 @@ internal fun assertScaleAgreesWithReference(engine: KoblasEngine) {
     }
 }
 
-/**
- * Finite inputs and multipliers at tail boundaries, with poisoned padding. The offset rotates with the
- * length, so every alignment is reached without running every length at each of them; 4097 is past the
- * host crossover for scaling.
- */
+// Rotate offsets to cover alignments. The longest case crosses the host scaling cutoff.
 private inline fun forEachScaleFixture(body: (Int, Int, Double, DoubleArray, DoubleArray) -> Unit) {
     val finite = doubleArrayOf(0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 1e200, -1e200, 1e-200, -1e-200)
     val lengths = intArrayOf(
@@ -225,7 +193,6 @@ private inline fun forEachScaleFixture(body: (Int, Int, Double, DoubleArray, Dou
     }
 }
 
-/** Norms whose components square outside the exponent range, compared with the scalar oracle. */
 internal fun assertNormExtremesAgreeWithReference(engine: KoblasEngine) {
     val kernels = engine.vectors
     val pair = doubleArrayOf(3e200, 4e200)
@@ -251,7 +218,6 @@ internal fun assertNormExtremesAgreeWithReference(engine: KoblasEngine) {
     }
 }
 
-/** Offset windows and empty tails compared with the scalar oracle. */
 internal fun assertNormWindowsAgreeWithReference(engine: KoblasEngine) {
     val kernels = engine.vectors
     val rng = Random(20260815)

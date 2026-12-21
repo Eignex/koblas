@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions", "LongParameterList") // the CBLAS double-precision surface
+@file:Suppress("TooManyFunctions", "LongParameterList")
 
 package com.eignex.koblas.dense
 
@@ -7,7 +7,6 @@ import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.host.HostBlas
 import com.eignex.koblas.internal.host.ThreadEvidence
 
-/** The routine that reached the host and the matrices it was handed, so tests can tell caller storage from copies. */
 internal class BlasCall(val operation: EngineImplementation, val matrices: List<DenseMatrix> = emptyList()) {
     override fun toString(): String = buildString {
         append(operation.name.lowercase())
@@ -15,10 +14,7 @@ internal class BlasCall(val operation: EngineImplementation, val matrices: List<
     }
 }
 
-/**
- * Records [KoblasEngine] host calls without computing, so a test can tell which routines a composition sent
- * across and whether the matrices they received are the caller's storage or staged copies.
- */
+// Keep array references so tests can distinguish caller storage from staged copies.
 internal open class RecordingBlas(
     override val implementations: Set<EngineImplementation> = EngineImplementation.entries.filter {
         it.entryPoint.isNotEmpty()
@@ -27,10 +23,8 @@ internal open class RecordingBlas(
 ) : HostBlas {
     private val recorded = mutableListOf<BlasCall>()
 
-    /** Every call received so far, in order. */
     val calls: List<BlasCall> get() = recorded
 
-    /** The one call received, failing when the count is anything else. */
     fun single(): BlasCall = recorded.single()
 
     private fun record(operation: EngineImplementation, vararg matrices: DenseMatrix) {

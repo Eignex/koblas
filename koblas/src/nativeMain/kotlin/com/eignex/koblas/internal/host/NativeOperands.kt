@@ -12,7 +12,6 @@ import kotlinx.cinterop.usePinned
 /** Pinned in place of an operand with no entries, so a zero extent has an address to carry. */
 private val EMPTY_OPERAND = DoubleArray(1)
 
-/** Pin [values] in place and pass the pointer to its lowest vector entry (or a placeholder when empty). */
 internal inline fun <T> withPinnedVector(
     values: DoubleArray,
     offset: Int,
@@ -25,7 +24,6 @@ internal inline fun <T> withPinnedVector(
     return storage.usePinned { pinned -> block(pinned.addressOf(index)) }
 }
 
-/** Pin [values] in place and pass the pointer to its first matrix entry and effective leading dimension. */
 @Suppress("LongParameterList")
 internal inline fun <T> withPinnedMatrix(
     values: DoubleArray,
@@ -40,7 +38,6 @@ internal inline fun <T> withPinnedMatrix(
     return storage.usePinned { pinned -> block(pinned.addressOf(index), maxOf(1, leadingDimension)) }
 }
 
-/** The address of a raw run's lowest entry, once the whole run is checked to lie inside the pinned array. */
 internal fun Pinned<DoubleArray>.runAddress(offset: Int, stride: Int, size: Int): CPointer<DoubleVar> {
     requireVectorWindow(get().size, offset, size, stride, "vector")
     return addressOf(baseIndex(offset, stride, size))

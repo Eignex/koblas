@@ -1,18 +1,31 @@
 package com.eignex.koblas.bench
 
-import com.eignex.lab.bench.*
-import kotlinx.serialization.json.*
-import kotlin.test.*
+import com.eignex.lab.bench.BenchMetric
+import com.eignex.lab.bench.BenchRequest
+import com.eignex.lab.bench.BenchStatus
+import com.eignex.lab.bench.MetricDirection
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class LabAdapterTest {
     private val tags = setOf("platform:linux", "arch:x86_64")
     private val id = "dot+4096+uniform"
-    private val settings = Settings("jvm-owned", Cases.parse(id).single(), mapOf("samples" to "2"))
+    private val settings = Settings(BenchMode.parse("jvm-owned"), Cases.parseSingle(id), mapOf("samples" to "2"))
     private val record = buildJsonObject {
         put("os", "Linux")
         put("arch", "X86_64")
         put("case", id)
-        put("mode", settings.mode)
+        put("mode", settings.mode.raw)
         put("provider", "jvm-simd")
         put("kernel", "owned/dot")
         put("timing", "arithmetic")
@@ -20,13 +33,23 @@ class LabAdapterTest {
     }
 
     @Test fun `engine arms share workload identity and inputs on each architecture`() {
-        for ((platform, arch, target) in listOf(
-            Triple("linux", "arm64", "linuxArm64"), Triple("linux", "x86_64", "linuxX64"),
-            Triple("mac", "arm64", "macosArm64"), Triple("windows", "x86_64", "mingwX64"),
-        )) {
-            fun plan(mode: String) = KoblasLabSuite.plan(BenchRequest(mapOf(
-                "platform" to platform, "arch" to arch, "operation" to "dot", "mode" to mode,
-            )))
+        val hosts = listOf(
+            Triple("linux", "arm64", "linuxArm64"),
+            Triple("linux", "x86_64", "linuxX64"),
+            Triple("mac", "arm64", "macosArm64"),
+            Triple("windows", "x86_64", "mingwX64"),
+        )
+        for ((platform, arch, target) in hosts) {
+            fun plan(mode: String) = KoblasLabSuite.plan(
+                BenchRequest(
+                    mapOf(
+                        "platform" to platform,
+                        "arch" to arch,
+                        "operation" to "dot",
+                        "mode" to mode,
+                    ),
+                ),
+            )
             val baseline = plan("jvm-owned")
             val candidate = plan("native")
 
@@ -53,12 +76,18 @@ class LabAdapterTest {
     }
 
     @Test fun `incompatible platforms and ambiguous requests fail during planning`() {
-        for (parameters in listOf(
-            mapOf("mode" to "jvm-vendor-accelerate"), mapOf("mode" to "jvm-vendor-armpl"),
-            mapOf("mode" to "native-vendor-onemkl", "arch" to "arm64"), mapOf("mode" to "jvm-simd,jvm-scalar"),
-            mapOf("case" to id, "operation" to "dot"), mapOf("case" to id, "cases" to "koblas-bench/cases.txt"),
-            mapOf("cases" to "../cases"), mapOf("case-timeout" to "7201"), mapOf("operation" to "missing"),
-        )) {
+        val invalidRequests = listOf(
+            mapOf("mode" to "jvm-vendor-accelerate"),
+            mapOf("mode" to "jvm-vendor-armpl"),
+            mapOf("mode" to "native-vendor-onemkl", "arch" to "arm64"),
+            mapOf("mode" to "jvm-simd,jvm-scalar"),
+            mapOf("case" to id, "operation" to "dot"),
+            mapOf("case" to id, "cases" to "koblas-bench/cases.txt"),
+            mapOf("cases" to "../cases"),
+            mapOf("case-timeout" to "7201"),
+            mapOf("operation" to "missing"),
+        )
+        for (parameters in invalidRequests) {
             assertFailsWith<IllegalArgumentException>(parameters.toString()) {
                 KoblasLabSuite.plan(BenchRequest(parameters))
             }
@@ -80,22 +109,38 @@ class LabAdapterTest {
     }
 
     @Test fun `invalid or mismatched measurements cannot produce a timing`() {
-        for (change in listOf("case" to JsonPrimitive("dot+64+uniform"), "mode" to JsonPrimitive("jvm-scalar"),
-            "samplesNs" to JsonArray(emptyList()), "samplesNs" to JsonArray(List(4) { JsonPrimitive(0) }),
-            "kernel" to JsonNull, "provider" to JsonNull)) {
-            assertFailsWith<IllegalArgumentException> { KoblasLabSuite.result(settings, JsonObject(record + change), tags) }
+        val mutations = listOf(
+            "case" to JsonPrimitive("dot+64+uniform"),
+            "mode" to JsonPrimitive("jvm-scalar"),
+            "samplesNs" to JsonArray(emptyList()),
+            "samplesNs" to JsonArray(List(4) { JsonPrimitive(0) }),
+            "kernel" to JsonNull,
+            "provider" to JsonNull,
+        )
+        for (change in mutations) {
+            assertFailsWith<IllegalArgumentException> {
+                KoblasLabSuite.result(settings, JsonObject(record + change), tags)
+            }
         }
     }
 
     @Test fun `unsupported vendor workloads are untimed`() {
-        val vendor = Settings("native-vendor-openblas", Cases.parse("ger-window-shrinking+6+uniform").single(), emptyMap())
-        val result = KoblasLabSuite.result(vendor, buildJsonObject {
-            put("os", "Linux")
-            put("arch", "X86_64")
-            put("case", vendor.case.id)
-            put("mode", vendor.mode)
-            put("unsupported", "No vendor entry point")
-        }, tags)
+        val vendor = Settings(
+            BenchMode.parse("native-vendor-openblas"),
+            Cases.parseSingle("gemmt+16x16+uniform+uplo=L+transA=N+transB=N"),
+            emptyMap(),
+        )
+        val result = KoblasLabSuite.result(
+            vendor,
+            buildJsonObject {
+                put("os", "Linux")
+                put("arch", "X86_64")
+                put("case", vendor.case.id)
+                put("mode", vendor.mode.raw)
+                put("unsupported", "Backend does not supply Gemmt")
+            },
+            tags,
+        )
 
         assertEquals(BenchStatus.SKIPPED, result.status)
         assertTrue(result.metrics.isEmpty())

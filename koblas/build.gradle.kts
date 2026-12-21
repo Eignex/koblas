@@ -26,7 +26,7 @@ eignexPublish {
     description.set("Portable dense BLAS for Kotlin Multiplatform with JVM SIMD and optional host bindings.")
     githubRepo.set("Eignex/koblas")
     dokkaSourceLinkRef.set("main")
-    // Kotlin/Native has no Linux ARM64 host, so the multiplatform publication is never created there. Releases
+    // Kotlin/Native cannot publish from Linux ARM64. Skip publication so JVM builds can still configure there.
     // are built elsewhere; skipping publication lets ARM benchmark workers configure the JVM build.
     publish.set(
         !(System.getProperty("os.name").startsWith("Linux") && System.getProperty("os.arch") in setOf("aarch64", "arm64")),
@@ -75,7 +75,6 @@ val packagedDesktopClasspath = with(kotlin.targets.getByName("jvm") as KotlinJvm
     compilations.matching { it.name == "java25" }.all {
         productionOutputs.from(output.allOutputs)
         compileTaskProvider.configure {
-            // Ordinary null checks supply JIT facts; the packaged pass localizes only backend expression and cast checks.
             compilerOptions.freeCompilerArgs.add("-Xadd-modules=jdk.incubator.vector")
         }
         desktopTest.associateWith(this)
@@ -103,7 +102,6 @@ val packagedDesktopClasspath = with(kotlin.targets.getByName("jvm") as KotlinJvm
     desktopClasspath
 }
 
-/** Each profile is a separate uninstrumented process with its own fixed runtime policy. */
 data class JvmCheckProfile(
     val name: String,
     val main: String,

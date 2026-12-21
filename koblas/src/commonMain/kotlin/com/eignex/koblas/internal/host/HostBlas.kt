@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList", "TooManyFunctions") // the CBLAS double-precision Level 2 and 3 surface
+@file:Suppress("LongParameterList", "TooManyFunctions")
 
 package com.eignex.koblas.internal.host
 
@@ -7,10 +7,8 @@ import com.eignex.koblas.internal.engine.EngineImplementation
 import com.eignex.koblas.internal.kernels.VectorKernels
 
 /**
- * A host library's Level 1–3 routines, checked and staged before its CBLAS call.
- *
- * A binding supplies the calls themselves, which receive operands already validated and free of overlap with
- * their destination. A routine the library does not export fails before any operand is touched.
+ * Callers validate windows and stage destructive overlap before dispatch. Missing exports must fail before
+ * touching operands.
  */
 internal interface HostBlas : VectorKernels {
     val vendor: Vendor
@@ -95,7 +93,6 @@ internal interface HostBlas : VectorKernels {
         lower: Boolean,
     )
 
-    /** `cblas_dtrsv` or `cblas_dtrmv`, as [operation] names, which share one signature. */
     fun cblasTriangularVector(
         operation: EngineImplementation,
         a: DoubleArray,
@@ -182,7 +179,6 @@ internal interface HostBlas : VectorKernels {
         lower: Boolean,
     )
 
-    /** `cblas_dtrsm` or `cblas_dtrmm`, as [operation] names, which share one signature. */
     fun cblasTriangularMatrix(
         operation: EngineImplementation,
         alpha: Double,

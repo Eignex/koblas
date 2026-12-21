@@ -8,26 +8,16 @@ import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_DOUBLE
 import kotlin.math.abs
 
-/**
- * Operands copied into native memory for one call.
- *
- * Non-critical downcalls cannot accept heap segments, so measured vendor calls include this copy.
- * A confined arena closes even on exceptions; concurrent calls share no segments.
- */
+// Non-critical downcalls require native segments, so each call stages its operands in a confined arena.
 internal class NativeVector(
-    /** The native copy handed to BLAS. */
     val segment: MemorySegment,
-    /** The packed BLAS increment, which keeps the vector's sign except for a singleton. */
     val increment: Int,
     private val values: DoubleArray,
     private val size: Int,
     private val stride: Int,
     private val base: Int,
 ) {
-    /**
-     * Write back only the vector's entries. Copying gaps in a strided span could overwrite another
-     * interleaved operand's result with its pre-call snapshot. Unit strides allow a bulk copy.
-     */
+    // Writing gaps could restore stale values over an interleaved operand's result.
     fun writeBack() {
         if (size == 0) return
         val step = if (size == 1) 1 else abs(stride)
@@ -45,13 +35,9 @@ internal class NativeVector(
     }
 }
 
-/** Packed BLAS increment matching [stageVectorSegment]'s ascending physical layout. */
 internal fun packedIncrement(size: Int, stride: Int): Int = if (size <= 1 || stride > 0) 1 else -1
 
-/**
- * Packs only the addressed entries of the vector window into native memory in ascending physical order,
- * returning the segment directly for read-only operands without allocating a write-back wrapper.
- */
+// Pack in ascending address order. The sign of the increment preserves logical order.
 internal fun Arena.stageVectorSegment(
     values: DoubleArray,
     offset: Int,
@@ -76,7 +62,6 @@ internal fun Arena.stageVectorSegment(
     return segment
 }
 
-/** Packs a mutable vector window with a write-back handle. */
 internal fun Arena.stageVector(
     values: DoubleArray,
     offset: Int,
@@ -92,7 +77,6 @@ internal fun Arena.stageVector(
     baseIndex(offset, stride, size),
 )
 
-/** A logical matrix region copied to one call's native arena. */
 internal class NativeMatrix(
     val segment: MemorySegment,
     val leadingDimension: Int,
@@ -104,7 +88,6 @@ internal class NativeMatrix(
     private val lower: Boolean?,
     private val unitDiag: Boolean,
 ) {
-    /** Writes only selected logical entries, preserving padding and the other triangle, using bulk segment copies. */
     fun writeBack() {
         if (rows == 0 || columns == 0) return
         if (lower == null && sourceLeadingDimension == rows) {
@@ -130,7 +113,6 @@ internal class NativeMatrix(
     }
 }
 
-/** Packs a read-only matrix region using bulk segment copies without allocating a write-back wrapper. */
 @Suppress("LongParameterList")
 internal fun Arena.stageMatrixSegment(
     values: DoubleArray,
@@ -169,7 +151,7 @@ internal fun Arena.stageMatrixSegment(
     return segment
 }
 
-/** Packs a mutable matrix region; [lower] and [unitDiag] control both transfer and writeback. */
+/** The triangle and unit diagonal restrictions apply to both transfer and writeback. */
 @Suppress("LongParameterList")
 internal fun Arena.stageMatrix(
     values: DoubleArray,
