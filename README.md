@@ -105,6 +105,6 @@ Kotlin block traversal and packing over reusable bounded scratch buffers.
 
 | Level | Routines | Execution |
 | --- | --- | --- |
-| Level 1 (vector-vector) | dot, nrm2, asum, iamax, scale, axpy, copy, swap, rot | Direct scalar or SIMD vector kernels |
-| Level 2 (matrix-vector) | gemv, symv, ger, syr, syr2, trsv, trmv | Shared Kotlin traversal over panel kernels |
-| Level 3 (matrix-matrix) | gemm, gemmt, symm, syrk, syr2k, trsm, trmm | Shared Kotlin block packing over product and triangular kernels |
+| Level 1 (vector-vector) | dot, nrm2, asum, iamax, scale, axpy, copy, swap, rot | Scalar or SIMD vector kernels |
+| Level 2 (matrix-vector) | gemv, symv, ger, syr, syr2, trsv, trmv | Shared Kotlin traversal over scalar or SIMD panel kernels |
+| Level 3 (matrix-matrix) | gemm, gemmt, symm, syrk, syr2k, trsm, trmm | Shared Kotlin block packing over scalar or SIMD product and triangular kernels |
