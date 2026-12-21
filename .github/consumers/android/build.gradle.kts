@@ -1,4 +1,8 @@
-plugins { id("com.android.application") version "9.4.1" }
+plugins {
+    id("com.android.application") version "9.4.1"
+    // AGP's built-in Kotlin defaults to 2.2.0; put Kotlin 2.5 on the classpath to read 2.5 metadata.
+    kotlin("jvm") version "2.5.0" apply false
+}
 
 val consumerVersion = providers.gradleProperty("consumer.version").orElse("0.0.0-consumer")
 
