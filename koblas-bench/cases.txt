@@ -8,7 +8,6 @@ iamax+64+uniform
 rot+64+uniform
 swap+64+uniform
 copy+64+uniform
-sum+64+uniform
 dot+4096+uniform
 axpy+4096+uniform
 scal+4096+uniform
@@ -18,7 +17,6 @@ iamax+4096+uniform
 rot+4096+uniform
 swap+4096+uniform
 copy+4096+uniform
-sum+4096+uniform
 gemv+32x32+uniform
 symv+32+uniform+uplo=L
 ger+32x32+uniform
@@ -60,7 +58,6 @@ copy+17+uniform+stride=2
 swap+65+uniform+stride=-1
 rot+33+uniform+stride=-2
 axpy+4097+uniform+stride=2
-sum+4097+uniform+stride=-1
 # Rectangles and alternate matrix orientations.
 gemv+63x257+uniform
 gemv+63x257+uniform+transA=T
@@ -91,7 +88,6 @@ trmm+9x129+triangular+side=R+uplo=L+transA=N+diag=U
 # Larger working sets and a few additional crossover and storage cases.
 dot+1048577+uniform
 copy+1048577+uniform
-sum+1048577+uniform
 nrm2+1048577+uniform
 asum+1048577+uniform
 iamax+1048577+uniform

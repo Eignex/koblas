@@ -1,7 +1,5 @@
 package com.eignex.koblas.internal.storage
 
-import com.eignex.koblas.*
-
 /**
  * A vector window of [count] entries from [offset], [stride] apart, which a routine reads or writes as
  * `values[offset + i * stride]`. Both ends are checked, so a negative stride is accepted when it stays inside.
@@ -12,19 +10,35 @@ internal fun requireVectorWindow(
     count: Int,
     stride: Int,
     what: String,
-    operand: String = "",
 ) {
-    requireShape(count >= 0) { "${windowLabel(what, operand)}: negative length $count" }
-    require(stride != 0) { "${windowLabel(what, operand)}: stride must not be zero" }
-    requireShape(offset in 0..bufferSize) { "${windowLabel(what, operand)}: offset $offset outside [0, $bufferSize]" }
+    if (stride == 1 && count >= 0 && offset >= 0 && count <= bufferSize - offset) return
+    requireVectorWindowSlow(bufferSize, offset, count, stride, what)
+}
+
+private fun requireVectorWindowSlow(
+    bufferSize: Int,
+    offset: Int,
+    count: Int,
+    stride: Int,
+    what: String,
+) {
+    require(count >= 0) { "$what: negative length $count" }
+    require(stride != 0) { "$what: stride must not be zero" }
+    require(offset in 0..bufferSize) { "$what: offset $offset outside [0, $bufferSize]" }
     if (count == 0) return
     val last = offset.toLong() + (count - 1).toLong() * stride
     val first = minOf(offset.toLong(), last)
     val end = maxOf(offset.toLong(), last)
-    requireShape(first >= 0 && end < bufferSize) {
-        "${windowLabel(what, operand)}: $count entries from $offset with stride $stride " +
-            "address [$first, $end] outside length $bufferSize"
+    require(first >= 0 && end < bufferSize) {
+        "$what: $count entries from $offset with stride $stride address [$first, $end] outside length $bufferSize"
     }
+}
+
+/** Fast contiguous vector check from index 0 with unit stride. */
+internal fun requireContiguousVector(bufferSize: Int, count: Int, what: String) {
+    if (count in 0..bufferSize) return
+    require(count >= 0) { "$what: negative length $count" }
+    throw IllegalArgumentException("$what: $count entries from 0 with stride 1 exceed length $bufferSize")
 }
 
 /** Validates a column-major matrix window of [rows] x [cols] starting at [offset] with spacing [lda]. */
@@ -36,39 +50,45 @@ internal fun requireMatrixWindow(
     cols: Int,
     lda: Int,
     what: String,
-    operand: String = "",
+) {
+    if (rows >= 0 && cols >= 0 && offset >= 0 && offset <= bufferSize && lda >= rows &&
+        (rows == 0 || cols == 0 || offset.toLong() + (cols - 1).toLong() * lda + rows <= bufferSize)
+    ) {
+        return
+    }
+    requireMatrixWindowSlow(bufferSize, offset, rows, cols, lda, what)
+}
+
+@Suppress("LongParameterList")
+private fun requireMatrixWindowSlow(
+    bufferSize: Int,
+    offset: Int,
+    rows: Int,
+    cols: Int,
+    lda: Int,
+    what: String,
 ) {
     requireNonNegativeShape(rows, cols)
-    requireShape(offset in 0..bufferSize) { "${windowLabel(what, operand)}: offset $offset outside [0, $bufferSize]" }
-    requireShape(lda >= rows) {
-        "${windowLabel(what, operand)}: leading dimension $lda must be at least row count $rows"
-    }
+    require(offset in 0..bufferSize) { "$what: offset $offset outside [0, $bufferSize]" }
+    require(lda >= rows) { "$what: leading dimension $lda must be at least row count $rows" }
     if (rows == 0 || cols == 0) return
     val end = offset.toLong() + (cols - 1).toLong() * lda + rows
-    requireShape(end <= bufferSize) {
-        "${windowLabel(what, operand)}: ${rows}x$cols window at offset $offset with lda=$lda " +
-            "exceeds buffer length $bufferSize"
+    require(end <= bufferSize) {
+        "$what: ${rows}x$cols window at offset $offset with lda=$lda exceeds buffer length $bufferSize"
     }
 }
 
-private fun windowLabel(what: String, operand: String): String = if (operand.isEmpty()) what else "$what $operand"
-
-/** Entry count for a matrix shape, validated so negative or overflowing extents report a shape error. */
+/** Entry count for a matrix shape, validated so negative or overflowing extents report an argument error. */
 internal fun entryCount(rows: Int, cols: Int): Int {
     requireNonNegativeShape(rows, cols)
     val count = rows.toLong() * cols
-    requireShape(count <= Int.MAX_VALUE) {
+    require(count <= Int.MAX_VALUE) {
         "shape ${rows}x$cols needs $count entries, more than one array can hold"
     }
     return count.toInt()
 }
 
-/** `require` for a shape check, throwing [DimensionMismatch] instead of a bare `IllegalArgumentException`. */
-internal inline fun requireShape(condition: Boolean, message: () -> String) {
-    if (!condition) throw DimensionMismatch(message())
-}
-
 /** Rejects a shape no storage can hold, before an allocation turns it into an arithmetic error. */
 internal fun requireNonNegativeShape(rows: Int, cols: Int) {
-    requireShape(rows >= 0 && cols >= 0) { "negative shape: ${rows}x$cols" }
+    require(rows >= 0 && cols >= 0) { "negative shape: ${rows}x$cols" }
 }

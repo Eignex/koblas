@@ -131,12 +131,6 @@ internal fun assertReductionsAgreeWithReference(engine: KoblasEngine) {
                 doubleArrayOf(kernels.nrm2(v, pad, len)),
                 context = "nrm2 $ctx",
             )
-            val expectedSum = ScalarVectorKernels.sum(v, pad, len)
-            assertClose(
-                doubleArrayOf(expectedSum),
-                doubleArrayOf(kernels.sum(v, pad, len)),
-                context = "sum $ctx",
-            )
             val expectedAsum = ScalarVectorKernels.asum(v, pad, len)
             assertClose(
                 doubleArrayOf(expectedAsum),

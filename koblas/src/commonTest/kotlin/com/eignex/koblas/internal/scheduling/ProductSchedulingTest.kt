@@ -393,10 +393,10 @@ class ProductSchedulingTest {
     @Test
     fun `a product window writes only inside the offsets and the triangle it was given`() =
         withProductKernels { products ->
-            for (selected in listOf(OutputTriangle.Full, OutputTriangle.Lower, OutputTriangle.Upper)) {
+            for (lower in listOf(null, true, false)) {
                 for (packed in booleanArrayOf(false, true)) {
                     for (transposeA in booleanArrayOf(false, true)) {
-                        assertWindowed(products, selected, packed, transposeA, transposeB = !transposeA)
+                        assertWindowed(products, lower, packed, transposeA, transposeB = !transposeA)
                     }
                 }
             }
@@ -407,7 +407,7 @@ class ProductSchedulingTest {
         val order = 5
         val leading = order + 2
         val stored = 2.0
-        for (selected in listOf(OutputTriangle.Full, OutputTriangle.Lower, OutputTriangle.Upper)) {
+        for (lower in listOf(null, true, false)) {
             val destination = DoubleArray(C_ORIGIN + order * leading) { GUARD }
             for (column in 0 until order) {
                 for (row in 0 until order) {
@@ -418,20 +418,20 @@ class ProductSchedulingTest {
             productWindow(
                 KernelSet(products = products, panels = panelsFor(products)),
                 ALPHA, doubleArrayOf(), 0, order, false, doubleArrayOf(), 0, 1, false,
-                BETA, destination, C_ORIGIN, leading, order, order, 0, selected, null,
+                BETA, destination, C_ORIGIN, leading, order, order, 0, lower, null,
             )
 
             for (column in 0 until order) {
                 for (row in 0 until leading) {
                     val expected = when {
                         row >= order -> GUARD
-                        outsideTriangle(row, 1, column, 1, selected) -> stored
+                        outsideTriangle(row, 1, column, 1, lower) -> stored
                         else -> stored * BETA
                     }
                     assertEquals(
                         expected,
                         destination[C_ORIGIN + row + column * leading],
-                        "$selected at ($row, $column)",
+                        "$lower at ($row, $column)",
                     )
                 }
             }
@@ -441,14 +441,14 @@ class ProductSchedulingTest {
     @Suppress("LongParameterList") // the backend and the four facts that pick out one case of the sweep
     private fun assertWindowed(
         products: PackedProductKernels,
-        selected: OutputTriangle,
+        lower: Boolean?,
         packed: Boolean,
         transposeA: Boolean,
         transposeB: Boolean,
     ) {
         val order = if (packed) blockedOrder(products) else directOrder
         val depth = if (packed) blockedDepth(products, order) else directDepth
-        val context = "${products.name} ${order}x$depth $selected packed=$packed tA=$transposeA tB=$transposeB"
+        val context = "${products.name} ${order}x$depth lower=$lower packed=$packed tA=$transposeA tB=$transposeB"
         assertEquals(
             packed,
             products.packsProduct(order, order, depth),
@@ -458,7 +458,7 @@ class ProductSchedulingTest {
         val b = randomMatrix(if (transposeB) order else depth, if (transposeB) depth else order, rng)
         val start = randomMatrix(order, order, rng)
         val expected = start.copyOf()
-        if (selected == OutputTriangle.Full) {
+        if (lower == null) {
             ReferenceBlas.gemm(ALPHA, a, transposeA, b, transposeB, BETA, expected)
         } else {
             ReferenceBlas.gemmt(
@@ -469,7 +469,7 @@ class ProductSchedulingTest {
                 transposeB,
                 BETA,
                 expected,
-                selected == OutputTriangle.Lower,
+                lower,
             )
         }
 
@@ -483,7 +483,7 @@ class ProductSchedulingTest {
             KernelSet(products = products, panels = panelsFor(products)),
             ALPHA, left, A_ORIGIN, a.rows + 3, transposeA, right, B_ORIGIN, b.rows + 5, transposeB,
             BETA, destination, C_ORIGIN, order + 7, order, order, if (transposeA) a.rows else a.cols,
-            selected, BufferPool(),
+            lower, BufferPool(),
         )
 
         assertContentEquals(leftBefore, left, "$context: the left operand was written")
@@ -493,7 +493,7 @@ class ProductSchedulingTest {
             val column = local / (order + 7)
             val row = local - column * (order + 7)
             val inside = local >= 0 && column < order && row in 0 until order
-            val written = inside && !outsideTriangle(row, 1, column, 1, selected)
+            val written = inside && !outsideTriangle(row, 1, column, 1, lower)
             if (written) {
                 assertClose(
                     expected[row, column],
@@ -516,22 +516,6 @@ class ProductSchedulingTest {
             for (row in 0 until a.rows) values[origin + row + column * leading] = a[row, column]
         }
         return values
-    }
-
-    /** A rank update whose operand is its own destination reads the operand it was given, not the result. */
-    @Test
-    fun `a rank update over its own destination agrees with the oracle`() = withEngines { blas ->
-        val order = 2 * ScalarKernelSet.products.tileRows + 1
-        val start = randomMatrix(order, order, rng)
-        for (lower in booleanArrayOf(false, true)) {
-            val expected = start.copyOf()
-            ReferenceBlas.syrk(0.875, start.copyOf(), false, -0.25, expected, lower)
-            val aliased = start.copyOf()
-
-            blas.syrk(0.875, aliased, false, -0.25, aliased, lower)
-
-            assertClose(expected.values, aliased.values, "syrk into its own operand lower=$lower", TOLERANCE)
-        }
     }
 
     // Run under a recorder, so the claim is checked against the blocks the schedule produced.

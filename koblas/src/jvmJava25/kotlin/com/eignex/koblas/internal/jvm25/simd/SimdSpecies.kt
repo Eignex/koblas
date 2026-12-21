@@ -22,5 +22,7 @@ internal val SIMD_SPECIES: VectorSpecies<Double> = DoubleVector.SPECIES_PREFERRE
 }
 
 /** The vector width [SIMD_SPECIES] takes on architecture [osArch] whose preferred width is [preferredBits]. */
-internal fun simdBitSizeFor(osArch: String, preferredBits: Int): Int =
-    if (osArch in setOf("amd64", "x86_64", "x64") && preferredBits > 256) 256 else preferredBits
+internal fun simdBitSizeFor(osArch: String, preferredBits: Int): Int = when (osArch) {
+    "amd64", "x86_64", "x64" -> if (preferredBits > 256) 256 else preferredBits
+    else -> preferredBits
+}

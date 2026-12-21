@@ -47,8 +47,9 @@ internal class BufferPool {
         for (i in idle.lastIndex downTo 0) if (idle[i].size == oldest) idle.removeAt(i)
     }
 
+    /** Search from the end for LIFO cache warmth and minimal list shifting. */
     private fun idleWithSize(size: Int): Int {
-        for (i in idle.indices) if (idle[i].size == size) return i
+        for (i in idle.lastIndex downTo 0) if (idle[i].size == size) return i
         return -1
     }
 }

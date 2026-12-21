@@ -131,7 +131,7 @@ class EngineSelectionTest {
             assertProductAgreesWithReference(expectedProduct.values, product.values)
         }
         assertEquals(2, hostCalls)
-        assertFailsWith<UnsupportedOperationException> { exact.sum(x) }
+        assertFailsWith<UnsupportedOperationException> { exact.asum(x) }
         assertFailsWith<UnsupportedOperationException> {
             exact.gemm(1.5, a, false, a, false, 0.0, DenseMatrix.zero(2, 2))
         }
@@ -180,7 +180,7 @@ class EngineSelectionTest {
             }
             assertLevel1KernelsAgreeWithReference(programmatic)
             assertEquals(provider.name, engine.implementationFor(EngineImplementation.Copy, 16))
-            assertEquals(ScalarVectorKernels.name, engine.implementationFor(EngineImplementation.Sum, 16))
+            assertEquals(ScalarVectorKernels.name, engine.implementationFor(EngineImplementation.Asum, 16))
             assertLevel1KernelsAgreeWithReference(engine)
         }
     }

@@ -4,6 +4,7 @@ package com.eignex.koblas.internal.jvm25.simd
 
 import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.ScalarPanelKernels
+import com.eignex.koblas.internal.kernels.scalar.panelStore
 
 /**
  * Vector API panels with [ScalarPanelKernels] fallbacks. Lanes run down rows independently of column grouping;
@@ -55,6 +56,8 @@ internal object SimdPanelKernels : PanelKernels {
             ScalarPanelKernels.implementationFor(work, rows, columns, contiguous)
         }
 
+    override fun gathersMultiDot(rows: Int): Boolean = vectorizes(rows, true) || isShort(rows)
+
     override fun multiDot(
         alpha: Double,
         a: DoubleArray,
@@ -94,7 +97,7 @@ internal object SimdPanelKernels : PanelKernels {
             c += NARROW_GROUP
         }
         while (c < columns) {
-            store(y, yOffset + c * yStride, alpha, SimdVectorOps.dot(a, aOffset + c * lda, x, xOffset, rows), beta)
+            panelStore(y, yOffset + c * yStride, alpha, SimdVectorOps.dot(a, aOffset + c * lda, x, xOffset, rows), beta)
             c++
         }
     }
@@ -154,14 +157,8 @@ internal object SimdPanelKernels : PanelKernels {
             c += WIDE_GROUP
         }
         while (c + NARROW_GROUP <= columns) {
-            val at = aOffset + c * lda
-            indexedUpdateTwo(
-                a,
-                at,
-                at + lda,
-                rows,
-                y,
-                yOffset,
+            updateTwo(
+                a, aOffset + c * lda, lda, rows, y, yOffset,
                 alpha * x[xOffset + c * xStride],
                 alpha * x[xOffset + (c + 1) * xStride],
             )
@@ -261,14 +258,8 @@ internal object SimdPanelKernels : PanelKernels {
             }
         }
         while (c + NARROW_GROUP <= columns) {
-            val at = aOffset + c * lda
-            rankTwoAt(
-                a,
-                at,
-                at + lda,
-                x,
-                xOffset,
-                rows,
+            rankTwo(
+                a, aOffset + c * lda, lda, x, xOffset, rows,
                 alpha * coefficients[coefficientOffset + c * coefficientStride],
                 alpha * coefficients[coefficientOffset + (c + 1) * coefficientStride],
             )

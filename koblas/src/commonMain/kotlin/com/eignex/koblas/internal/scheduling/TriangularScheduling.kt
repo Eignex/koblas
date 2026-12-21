@@ -4,7 +4,6 @@ package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.internal.kernels.KernelSet
 import com.eignex.koblas.internal.kernels.TriangularKernels
-import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrow
 
@@ -156,14 +155,14 @@ private fun triangularUpdate(
             kernels, coefficient, b, bOffset + sourceStart * ldb, ldb, false,
             t, triangleOffset, order, !transposed, 1.0,
             b, bOffset + targetStart * ldb, ldb, sides, targetCount, sourceCount,
-            OutputTriangle.Full, arrays,
+            null, arrays,
         )
     } else {
         productWindow(
             kernels, coefficient, t, triangleOffset, order, transposed,
             b, bOffset + sourceStart, ldb, false, 1.0,
             b, bOffset + targetStart, ldb, targetCount, sides, sourceCount,
-            OutputTriangle.Full, arrays,
+            null, arrays,
         )
     }
 }

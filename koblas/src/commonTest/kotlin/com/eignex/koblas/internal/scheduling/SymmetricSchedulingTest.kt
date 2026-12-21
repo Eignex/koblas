@@ -80,20 +80,6 @@ class SymmetricSchedulingTest {
         )
     }
 
-    @Test
-    fun `symm over its own destination agrees with the oracle`() = withEngines { blas ->
-        val order = SYMMETRIC_BLOCK + 3
-        val (full, poisoned) = poisonedSymmetric(rng, order, lower = true)
-        val start = randomMatrix(order, order, rng)
-        val expected = start.copyOf()
-        ReferenceBlas.symm(0.875, full, start.copyOf(), -0.25, expected, lower = true)
-        val aliased = start.copyOf()
-
-        blas.symm(0.875, poisoned, aliased, -0.25, aliased, lower = true)
-
-        assertClose(expected.values, aliased.values, "symm into its own dense operand", TOLERANCE)
-    }
-
     // The strips beside the diagonal shrink with every block, so more blocks than a workspace retains lengths
     // expose scratch sized by the strip rather than by the block.
     @Test

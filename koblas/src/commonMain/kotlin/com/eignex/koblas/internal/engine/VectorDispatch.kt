@@ -12,42 +12,53 @@ internal class VectorDispatch(
     override val name: String,
     private val leaf: VectorKernels,
     private val host: HostBlas? = null,
-    private val tuning: EngineTuning? = null,
+    tuning: EngineTuning? = null,
 ) : VectorKernels {
     override val implementations: Set<EngineImplementation> = ScalarVectorKernels.implementations
 
-    private val owned: Array<VectorKernels> = EngineImplementation.entries.map { operation ->
-        if (operation in leaf.implementations) leaf else ScalarVectorKernels
-    }.toTypedArray()
-
-    private val minimums = IntArray(owned.size) { i ->
-        val operation = EngineImplementation.entries[i]
-        maxOf(owned[i].minimumLength(operation), tuning?.simdMinimum(operation) ?: 0)
-    }
-
-    private val hostAdjacent = IntArray(owned.size) { hostMinimum(EngineImplementation.entries[it], true) }
-    private val hostStrided = IntArray(owned.size) { hostMinimum(EngineImplementation.entries[it], false) }
-    private val hostMaximums = IntArray(owned.size) {
-        tuning?.hostMaximum(EngineImplementation.entries[it]) ?: Int.MAX_VALUE
-    }
-
-    private fun hostMinimum(operation: EngineImplementation, contiguous: Boolean): Int =
-        if (host == null || operation !in host.implementations) {
-            -1
+    private val ownedAdjacentMin = IntArray(EngineImplementation.VECTOR_COUNT) { i ->
+        val op = EngineImplementation.entries[i]
+        if (leaf !== ScalarVectorKernels && op in leaf.implementations) {
+            maxOf(leaf.minimumLength(op), tuning?.simdMinimum(op) ?: 0)
         } else {
-            tuning?.hostMinimum(operation, contiguous) ?: 0
+            -1
         }
+    }
+
+    private val ownedStridedMin = IntArray(EngineImplementation.VECTOR_COUNT) { i ->
+        val op = EngineImplementation.entries[i]
+        if (ownedAdjacentMin[i] >= 0 && !leaf.requiresUnitStride(op)) ownedAdjacentMin[i] else -1
+    }
+
+    private val hostAdjacent: IntArray? = host?.let { h ->
+        IntArray(EngineImplementation.VECTOR_COUNT) { i ->
+            val op = EngineImplementation.entries[i]
+            if (op in h.implementations) tuning?.hostMinimum(op, true) ?: 0 else -1
+        }
+    }
+
+    private val hostStrided: IntArray? = host?.let { h ->
+        IntArray(EngineImplementation.VECTOR_COUNT) { i ->
+            val op = EngineImplementation.entries[i]
+            if (op in h.implementations) tuning?.hostMinimum(op, false) ?: 0 else -1
+        }
+    }
+
+    private val hostMaximums: IntArray? = host?.let {
+        IntArray(EngineImplementation.VECTOR_COUNT) { i ->
+            tuning?.hostMaximum(EngineImplementation.entries[i]) ?: Int.MAX_VALUE
+        }
+    }
 
     fun providerFor(operation: EngineImplementation, length: Int, contiguous: Boolean): VectorKernels {
         val i = operation.ordinal
-        val limit = (if (contiguous) hostAdjacent else hostStrided)[i]
-        if (limit >= 0 && length >= limit && length <= hostMaximums[i]) return requireNotNull(host)
-        val candidate = owned[i]
-        return if (length >= minimums[i] && (contiguous || !candidate.requiresUnitStride(operation))) {
-            candidate
-        } else {
-            ScalarVectorKernels
+        val h = host
+        if (h != null) {
+            val limit = (if (contiguous) hostAdjacent!! else hostStrided!!)[i]
+            if (limit >= 0 && length >= limit && length <= hostMaximums!![i]) return h
         }
+        val min = (if (contiguous) ownedAdjacentMin else ownedStridedMin)[i]
+        return if (min >= 0 && length >= min) leaf else ScalarVectorKernels
     }
 
     /** A constant scalar receiver keeps short portable calls inlineable. */
@@ -72,9 +83,6 @@ internal class VectorDispatch(
     ): Double = withVector(Dot, len, aStride == 1 && bStride == 1) {
         it.dot(a, aOff, b, bOff, len, aStride, bStride)
     }
-
-    override fun sum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double =
-        withVector(Sum, len, vStride == 1) { it.sum(v, vOff, len, vStride) }
 
     override fun nrm2(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double =
         withVector(Nrm2, len, vStride == 1) { it.nrm2(v, vOff, len, vStride) }

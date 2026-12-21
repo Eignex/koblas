@@ -105,11 +105,5 @@ internal fun assertTriangleProductStaysInTriangle(
 private fun unselectedWindow(block: ProductBlockCall, n: Int, lower: Boolean): Boolean {
     val row = block.destination % n
     val column = block.destination / n
-    return !insideTriangle(
-        row,
-        block.rows,
-        column,
-        block.columns,
-        if (lower) OutputTriangle.Lower else OutputTriangle.Upper,
-    )
+    return !insideTriangle(row, block.rows, column, block.columns, lower)
 }

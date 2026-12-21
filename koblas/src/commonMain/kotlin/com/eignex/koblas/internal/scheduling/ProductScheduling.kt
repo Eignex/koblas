@@ -3,7 +3,6 @@
 package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrow
 import com.eignex.koblas.internal.storage.selectedRowEnd
@@ -14,6 +13,7 @@ import com.eignex.koblas.internal.storage.selectedRowStart
  * Large windows pack cache blocks for [PackedProductKernels.productBlock]; small or thin ones use Level 2 panels.
  * Beta applies once per destination window, on the first depth block or unpacked column writeback.
  * Offsets and leading dimensions let structured routines pass strips and blocks without copying.
+ * `lower == null` writes the full destination; `true` writes the lower triangle; `false` writes the upper triangle.
  */
 
 /** Destination rows one cache block covers. */
@@ -27,21 +27,6 @@ internal const val PRODUCT_BLOCK_COLUMNS: Int = 256
  * for larger packed panels. Cache geometry is independent of the backend's register tile.
  */
 internal const val PRODUCT_BLOCK_DEPTH: Int = 128
-
-/**
- * The writable destination region. The opposite triangle is neither read nor written:
- * blocks outside it are skipped, and blocks crossing its diagonal merge only selected entries.
- */
-internal enum class OutputTriangle(val lower: Boolean?) {
-    /** Every entry of the destination window is written. */
-    Full(null),
-
-    /** Only entries on or below the diagonal of the destination window are written. */
-    Lower(true),
-
-    /** Only entries on or above the diagonal of the destination window are written. */
-    Upper(false),
-}
 
 /**
  * Executes the path selected by this window's extents, including strips passed by structured routines.
@@ -65,12 +50,12 @@ internal fun productWindow(
     m: Int,
     n: Int,
     k: Int,
-    selected: OutputTriangle,
+    lower: Boolean?,
     arrays: BufferPool?,
 ) {
     if (m <= 0 || n <= 0) return
     if (k <= 0) {
-        scaleRegion(c, cOffset, m, n, ldc, beta, selected.lower)
+        scaleRegion(c, cOffset, m, n, ldc, beta, lower)
         return
     }
     val products = kernels.products
@@ -78,13 +63,13 @@ internal fun productWindow(
         blockedProduct(
             products, alpha, a, aOffset, lda, transposeA,
             b, bOffset, ldb, transposeB,
-            beta, c, cOffset, ldc, m, n, k, selected, arrays,
+            beta, c, cOffset, ldc, m, n, k, lower, arrays,
         )
     } else {
         directProduct(
             kernels.panels, alpha, a, aOffset, lda, transposeA,
             b, bOffset, ldb, transposeB,
-            beta, c, cOffset, ldc, m, n, k, selected, arrays,
+            beta, c, cOffset, ldc, m, n, k, lower, arrays,
         )
     }
 }
@@ -108,7 +93,7 @@ private fun blockedProduct(
     m: Int,
     n: Int,
     k: Int,
-    selected: OutputTriangle,
+    lower: Boolean?,
     arrays: BufferPool?,
 ) {
     val blockRows = productBlockRows(kernels, m)
@@ -116,14 +101,14 @@ private fun blockedProduct(
     val blockDepth = productBlockDepth(k)
     val leftSize = arrays.scratchCapacity(blockRows * blockDepth)
     val rightSize = arrays.scratchCapacity(blockColumns * blockDepth)
-    val edgeSize = if (selected == OutputTriangle.Full) 0 else kernels.tileRows * kernels.tileColumns
+    val edgeSize = if (lower == null) 0 else kernels.tileRows * kernels.tileColumns
     arrays.borrow(leftSize) { left ->
         arrays.borrow(rightSize) { right ->
             arrays.borrow(edgeSize) { edge ->
                 blockedProductCore(
                     kernels, alpha, a, aOffset, lda, transposeA, left,
                     b, bOffset, ldb, transposeB, right,
-                    beta, c, cOffset, ldc, m, n, k, blockRows, blockColumns, blockDepth, selected, edge,
+                    beta, c, cOffset, ldc, m, n, k, blockRows, blockColumns, blockDepth, lower, edge,
                 )
             }
         }
@@ -147,11 +132,11 @@ internal fun outsideTriangle(
     rowCount: Int,
     column: Int,
     columnCount: Int,
-    selected: OutputTriangle,
-): Boolean = when (selected) {
-    OutputTriangle.Full -> false
-    OutputTriangle.Lower -> row + rowCount - 1 < column
-    OutputTriangle.Upper -> row > column + columnCount - 1
+    lower: Boolean?,
+): Boolean = when (lower) {
+    null -> false
+    true -> row + rowCount - 1 < column
+    false -> row > column + columnCount - 1
 }
 
 /** Whether every entry of a destination window is selected, so the window is written as an ordinary one. */
@@ -160,11 +145,11 @@ internal fun insideTriangle(
     rowCount: Int,
     column: Int,
     columnCount: Int,
-    selected: OutputTriangle,
-): Boolean = when (selected) {
-    OutputTriangle.Full -> true
-    OutputTriangle.Lower -> row >= column + columnCount - 1
-    OutputTriangle.Upper -> row + rowCount - 1 <= column
+    lower: Boolean?,
+): Boolean = when (lower) {
+    null -> true
+    true -> row >= column + columnCount - 1
+    false -> row + rowCount - 1 <= column
 }
 
 /** Pack the right panel once per column and depth block, then reuse it across selected row blocks. */
@@ -191,22 +176,22 @@ private fun blockedProductCore(
     blockRows: Int,
     blockColumns: Int,
     blockDepth: Int,
-    selected: OutputTriangle,
+    lower: Boolean?,
     edge: DoubleArray,
 ) {
     val tileRows = kernels.tileRows
     val tileColumns = kernels.tileColumns
     forEachPanel(n, blockColumns) columns@{ column, columnCount ->
-        if (outsideTriangle(0, m, column, columnCount, selected)) return@columns
+        if (outsideTriangle(0, m, column, columnCount, lower)) return@columns
         forEachPanel(k, blockDepth) { step, depth ->
             packLeftPanel(b, bOffset, ldb, !transposeB, column, step, columnCount, depth, right, 0, tileColumns)
             val leftStride = depth * tileRows
             val rightStride = depth * tileColumns
             val blockBeta = if (step == 0) beta else 1.0
             forEachPanel(m, blockRows) rows@{ row, rowCount ->
-                if (outsideTriangle(row, rowCount, column, columnCount, selected)) return@rows
+                if (outsideTriangle(row, rowCount, column, columnCount, lower)) return@rows
                 packLeftPanel(a, aOffset, lda, transposeA, row, step, rowCount, depth, left, 0, tileRows)
-                if (insideTriangle(row, rowCount, column, columnCount, selected)) {
+                if (insideTriangle(row, rowCount, column, columnCount, lower)) {
                     kernels.productBlock(
                         alpha, left, 0, leftStride, right, 0, rightStride,
                         rowCount, columnCount, depth, blockBeta, c, cOffset + row + column * ldc, ldc,
@@ -214,7 +199,7 @@ private fun blockedProductCore(
                 } else {
                     selectedBlock(
                         kernels, alpha, left, leftStride, right, rightStride,
-                        row, rowCount, column, columnCount, depth, blockBeta, c, cOffset, ldc, selected, edge,
+                        row, rowCount, column, columnCount, depth, blockBeta, c, cOffset, ldc, lower!!, edge,
                     )
                 }
             }
@@ -239,31 +224,34 @@ private fun selectedBlock(
     c: DoubleArray,
     cOffset: Int,
     ldc: Int,
-    selected: OutputTriangle,
+    lower: Boolean,
     edge: DoubleArray,
 ) {
     val tileRows = kernels.tileRows
+    var rightTile = 0
     forEachPanel(columnCount, kernels.tileColumns) { tileColumn, columns ->
         val from = column + tileColumn
-        val rightTile = tileColumn / kernels.tileColumns * rightStride
+        var leftTile = 0
         forEachPanel(rowCount, tileRows) tiles@{ tileRow, rows ->
             val at = row + tileRow
-            if (outsideTriangle(at, rows, from, columns, selected)) return@tiles
-            val leftTile = tileRow / tileRows * leftStride
-            val target = cOffset + at + from * ldc
-            if (insideTriangle(at, rows, from, columns, selected)) {
-                kernels.productBlock(
-                    alpha, leftPanel, leftTile, leftStride, rightPanel, rightTile, rightStride,
-                    rows, columns, depth, beta, c, target, ldc,
-                )
-            } else {
-                kernels.productBlock(
-                    alpha, leftPanel, leftTile, leftStride, rightPanel, rightTile, rightStride,
-                    rows, columns, depth, 0.0, edge, 0, tileRows,
-                )
-                mergeSelected(edge, tileRows, rows, columns, beta, c, target, ldc, at, from, selected)
+            if (!outsideTriangle(at, rows, from, columns, lower)) {
+                val target = cOffset + at + from * ldc
+                if (insideTriangle(at, rows, from, columns, lower)) {
+                    kernels.productBlock(
+                        alpha, leftPanel, leftTile, leftStride, rightPanel, rightTile, rightStride,
+                        rows, columns, depth, beta, c, target, ldc,
+                    )
+                } else {
+                    kernels.productBlock(
+                        alpha, leftPanel, leftTile, leftStride, rightPanel, rightTile, rightStride,
+                        rows, columns, depth, 0.0, edge, 0, tileRows,
+                    )
+                    mergeSelected(edge, tileRows, rows, columns, beta, c, target, ldc, at, from, lower)
+                }
             }
+            leftTile += leftStride
         }
+        rightTile += rightStride
     }
 }
 
@@ -278,24 +266,19 @@ private fun mergeSelected(
     ldc: Int,
     rowOrigin: Int,
     columnOrigin: Int,
-    selected: OutputTriangle,
+    lower: Boolean,
 ) {
     for (column in 0 until columns) {
+        val globalColumn = columnOrigin + column
+        val first = if (lower) maxOf(0, globalColumn - rowOrigin) else 0
+        val end = if (lower) rows else minOf(rows, globalColumn - rowOrigin + 1)
+        if (first >= end) continue
         val target = at + column * ldc
         val source = column * tileRows
-        for (row in 0 until rows) {
-            val keep = if (selected == OutputTriangle.Lower) {
-                rowOrigin + row >= columnOrigin + column
-            } else {
-                rowOrigin + row <= columnOrigin + column
-            }
-            if (!keep) continue
-            val value = edge[source + row]
-            c[target + row] = when (beta) {
-                0.0 -> value
-                1.0 -> c[target + row] + value
-                else -> value + beta * c[target + row]
-            }
+        when (beta) {
+            0.0 -> for (row in first until end) c[target + row] = edge[source + row]
+            1.0 -> for (row in first until end) c[target + row] += edge[source + row]
+            else -> for (row in first until end) c[target + row] = edge[source + row] + beta * c[target + row]
         }
     }
 }
@@ -318,7 +301,7 @@ private fun directProduct(
     m: Int,
     n: Int,
     k: Int,
-    selected: OutputTriangle,
+    lower: Boolean?,
     arrays: BufferPool?,
 ) {
     val columnStride = if (transposeB) 1 else ldb
@@ -326,14 +309,14 @@ private fun directProduct(
     if (transposeA) {
         reducedProduct(
             panels, alpha, a, aOffset, lda, b, bOffset, columnStride, coefficientStride,
-            beta, c, cOffset, ldc, m, n, k, selected, arrays,
+            beta, c, cOffset, ldc, m, n, k, lower, arrays,
         )
         return
     }
     val chunk = minOf(m, PRODUCT_BLOCK_ROWS)
     val group = panels.executionGroup(PanelWork.ColumnUpdate, chunk, k)
     arrays.borrow(arrays.scratchCapacity(chunk)) { accumulated ->
-        forEachProductColumn(m, n, selected) { column, first, rows ->
+        forEachProductColumn(m, n, lower) { column, first, rows ->
             val coefficients = bOffset + column * columnStride
             forEachPanel(rows, chunk) { offset, height ->
                 val row = first + offset
@@ -368,20 +351,22 @@ private fun reducedProduct(
     m: Int,
     n: Int,
     k: Int,
-    selected: OutputTriangle,
+    lower: Boolean?,
     arrays: BufferPool?,
 ) {
     val group = panels.executionGroup(PanelWork.MultiDot, k, m)
-    val gathers = coefficientStride != 1 && m >= DIRECT_GATHER_MINIMUM_ROWS &&
-        panels.implementationFor(PanelWork.MultiDot, k, group, contiguous = true) !=
-        panels.implementationFor(PanelWork.MultiDot, k, group, contiguous = false)
+    val gathers = coefficientStride != 1 && m >= DIRECT_GATHER_MINIMUM_ROWS && panels.gathersMultiDot(k)
     arrays.borrow(if (gathers) arrays.scratchCapacity(k) else 0) { gathered ->
         val values = if (gathers) gathered else b
         val stride = if (gathers) 1 else coefficientStride
-        forEachProductColumn(m, n, selected) { column, first, rows ->
+        forEachProductColumn(m, n, lower) { column, first, rows ->
             val coefficients = bOffset + column * columnStride
             if (gathers) {
-                for (p in 0 until k) gathered[p] = b[coefficients + p * coefficientStride]
+                var from = coefficients
+                for (p in 0 until k) {
+                    gathered[p] = b[from]
+                    from += coefficientStride
+                }
             }
             forEachPanel(rows, group) { offset, width ->
                 val row = first + offset
@@ -399,12 +384,12 @@ private fun reducedProduct(
 private inline fun forEachProductColumn(
     m: Int,
     n: Int,
-    selected: OutputTriangle,
+    lower: Boolean?,
     action: (column: Int, first: Int, rows: Int) -> Unit,
 ) {
     for (column in 0 until n) {
-        val first = selectedRowStart(column, m, selected.lower)
-        val end = selectedRowEnd(column, m, selected.lower)
+        val first = selectedRowStart(column, m, lower)
+        val end = selectedRowEnd(column, m, lower)
         if (first < end) action(column, first, end - first)
     }
 }
@@ -439,11 +424,4 @@ internal fun blockExtent(preferred: Int, tile: Int, extent: Int): Int {
     val whole = ((extent.toLong() + tile - 1) / tile * tile).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     val block = preferred / tile * tile
     return minOf(maxOf(block, tile), whole)
-}
-
-/** The part of a square destination a selected-triangle routine writes. */
-internal fun selectedTriangle(lower: Boolean?): OutputTriangle = when (lower) {
-    null -> OutputTriangle.Full
-    true -> OutputTriangle.Lower
-    false -> OutputTriangle.Upper
 }

@@ -6,12 +6,12 @@ import com.eignex.koblas.internal.kernels.KernelSet
 import com.eignex.koblas.internal.storage.BufferPool
 
 /*
- * Every entry point here runs inside its routine's preparation, which has already settled an empty
+ * Every entry point here runs after entry validation has already settled an empty
  * destination, an empty shared dimension and a zero alpha, so each one starts at the arithmetic.
  */
 
 /**
- * The product itself, over operands already staged against an overlap with the destination.
+ * The product itself over validated operands.
  *
  * [lower] selects a triangle for GEMMT. A full destination with one column or row uses [scheduleGemv].
  */
@@ -53,7 +53,7 @@ internal fun KernelSet.scheduleGemm(
     }
     productWindow(
         this, alpha, a, aOffset, lda, transposeA, b, bOffset, ldb, transposeB,
-        beta, c, cOffset, ldc, rows, columns, depth, selectedTriangle(lower), arrays,
+        beta, c, cOffset, ldc, rows, columns, depth, lower, arrays,
     )
 }
 
@@ -75,7 +75,7 @@ internal fun KernelSet.scheduleSyrk(
 ) {
     productWindow(
         this, alpha, a, aOffset, lda, transpose, a, aOffset, lda, !transpose,
-        beta, c, cOffset, ldc, rows, columns, depth, selectedTriangle(lower), arrays,
+        beta, c, cOffset, ldc, rows, columns, depth, lower, arrays,
     )
 }
 
@@ -96,15 +96,14 @@ internal fun KernelSet.scheduleSyr2k(
     rows: Int,
     columns: Int,
     lower: Boolean,
-    arrays: BufferPool = BufferPool(),
+    arrays: BufferPool? = if (products.packsProduct(rows, columns, depth) || !transpose) BufferPool() else null,
 ) {
-    val selected = selectedTriangle(lower)
     productWindow(
         this, alpha, a, aOffset, lda, transpose, b, bOffset, ldb, !transpose,
-        beta, c, cOffset, ldc, rows, columns, depth, selected, arrays,
+        beta, c, cOffset, ldc, rows, columns, depth, lower, arrays,
     )
     productWindow(
         this, alpha, b, bOffset, ldb, transpose, a, aOffset, lda, !transpose,
-        1.0, c, cOffset, ldc, rows, columns, depth, selected, arrays,
+        1.0, c, cOffset, ldc, rows, columns, depth, lower, arrays,
     )
 }

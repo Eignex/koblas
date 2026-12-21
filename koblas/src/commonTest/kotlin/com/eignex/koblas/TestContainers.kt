@@ -4,7 +4,6 @@ package com.eignex.koblas
 
 import com.eignex.koblas.internal.storage.entryCount
 import com.eignex.koblas.internal.storage.requireMatrixWindow
-import com.eignex.koblas.internal.storage.requireShape
 import com.eignex.koblas.internal.storage.requireVectorWindow
 
 /** Test-only dense vector window bridging existing conformance suites onto the DoubleArray BLAS API. */
@@ -61,7 +60,7 @@ internal class DenseVector(
         fun of(values: DoubleArray): DenseVector = DenseVector(values.copyOf(), 0, values.size, 1)
 
         fun zero(size: Int): DenseVector {
-            requireShape(size >= 0) { "negative size: $size" }
+            require(size >= 0) { "negative size: $size" }
             return DenseVector(DoubleArray(size), 0, size, 1)
         }
 
@@ -182,17 +181,17 @@ internal class DenseMatrix(
 // Test-only forwarding bridges so dense conformance suites exercise the DoubleArray BLAS API directly.
 
 internal fun KoblasEngine.dot(a: DenseVector, b: DenseVector): Double {
-    requireShape(a.size == b.size) { "dot: sizes differ, ${a.size} and ${b.size}" }
+    require(a.size == b.size) { "dot: sizes differ, ${a.size} and ${b.size}" }
     return dot(a.size, a.values, b.values, a.offset, a.stride, b.offset, b.stride)
 }
 
 internal fun KoblasEngine.copy(a: DenseVector, b: DenseVector) {
-    requireShape(a.size == b.size) { "copy: sizes differ, ${a.size} and ${b.size}" }
+    require(a.size == b.size) { "copy: sizes differ, ${a.size} and ${b.size}" }
     copy(a.size, a.values, b.values, a.offset, a.stride, b.offset, b.stride)
 }
 
 internal fun KoblasEngine.axpy(alpha: Double, x: DenseVector, y: DenseVector) {
-    requireShape(x.size == y.size) { "axpy: sizes differ, ${x.size} and ${y.size}" }
+    require(x.size == y.size) { "axpy: sizes differ, ${x.size} and ${y.size}" }
     axpy(x.size, alpha, x.values, y.values, x.offset, x.stride, y.offset, y.stride)
 }
 
@@ -205,19 +204,16 @@ internal fun KoblasEngine.nrm2(v: DenseVector): Double =
 internal fun KoblasEngine.asum(v: DenseVector): Double =
     asum(v.size, v.values, v.offset, v.stride)
 
-internal fun KoblasEngine.sum(v: DenseVector): Double =
-    sum(v.size, v.values, v.offset, v.stride)
-
 internal fun KoblasEngine.iamax(v: DenseVector): Int =
     iamax(v.size, v.values, v.offset, v.stride)
 
 internal fun KoblasEngine.rot(x: DenseVector, y: DenseVector, c: Double, s: Double) {
-    requireShape(x.size == y.size) { "rot: sizes differ, ${x.size} and ${y.size}" }
+    require(x.size == y.size) { "rot: sizes differ, ${x.size} and ${y.size}" }
     rot(x.size, x.values, y.values, c, s, x.offset, x.stride, y.offset, y.stride)
 }
 
 internal fun KoblasEngine.swap(a: DenseVector, b: DenseVector) {
-    requireShape(a.size == b.size) { "swap: sizes differ, ${a.size} and ${b.size}" }
+    require(a.size == b.size) { "swap: sizes differ, ${a.size} and ${b.size}" }
     swap(a.size, a.values, b.values, a.offset, a.stride, b.offset, b.stride)
 }
 
@@ -231,7 +227,7 @@ internal fun KoblasEngine.gemv(
 ) {
     val expectedX = if (transpose) a.rows else a.cols
     val expectedY = if (transpose) a.cols else a.rows
-    requireShape(x.size == expectedX && y.size == expectedY) {
+    require(x.size == expectedX && y.size == expectedY) {
         "gemv: ${a.rows}x${a.cols} with transpose=$transpose needs x=$expectedX and y=$expectedY"
     }
     gemv(
@@ -249,7 +245,7 @@ internal fun KoblasEngine.symv(
     y: DenseVector,
     lower: Boolean = true,
 ) {
-    requireShape(a.rows == a.cols && x.size == a.rows && y.size == a.rows) {
+    require(a.rows == a.cols && x.size == a.rows && y.size == a.rows) {
         "symv: shape mismatch"
     }
     symv(
@@ -260,7 +256,7 @@ internal fun KoblasEngine.symv(
 }
 
 internal fun KoblasEngine.ger(alpha: Double, x: DenseVector, y: DenseVector, a: DenseMatrix) {
-    requireShape(x.size == a.rows && y.size == a.cols) { "ger: shape mismatch" }
+    require(x.size == a.rows && y.size == a.cols) { "ger: shape mismatch" }
     ger(
         a.rows, a.cols, alpha, x.values, y.values, a.values,
         xOffset = x.offset, xStride = x.stride, yOffset = y.offset, yStride = y.stride,
@@ -269,7 +265,7 @@ internal fun KoblasEngine.ger(alpha: Double, x: DenseVector, y: DenseVector, a: 
 }
 
 internal fun KoblasEngine.syr(alpha: Double, x: DenseVector, a: DenseMatrix, lower: Boolean = true) {
-    requireShape(a.rows == a.cols && x.size == a.rows) { "syr: shape mismatch" }
+    require(a.rows == a.cols && x.size == a.rows) { "syr: shape mismatch" }
     syr(
         a.rows, alpha, x.values, a.values, lower = lower,
         xOffset = x.offset, xStride = x.stride, aOffset = a.offset, lda = a.leadingDimension,
@@ -277,7 +273,7 @@ internal fun KoblasEngine.syr(alpha: Double, x: DenseVector, a: DenseMatrix, low
 }
 
 internal fun KoblasEngine.syr2(alpha: Double, x: DenseVector, y: DenseVector, a: DenseMatrix, lower: Boolean = true) {
-    requireShape(a.rows == a.cols && x.size == a.rows && y.size == a.rows) { "syr2: shape mismatch" }
+    require(a.rows == a.cols && x.size == a.rows && y.size == a.rows) { "syr2: shape mismatch" }
     syr2(
         a.rows, alpha, x.values, y.values, a.values, lower = lower,
         xOffset = x.offset, xStride = x.stride, yOffset = y.offset, yStride = y.stride,
@@ -292,7 +288,7 @@ internal fun KoblasEngine.trsv(
     transpose: Boolean = false,
     unitDiag: Boolean = false,
 ) {
-    requireShape(a.rows == a.cols && x.size == a.rows) { "trsv: shape mismatch" }
+    require(a.rows == a.cols && x.size == a.rows) { "trsv: shape mismatch" }
     trsv(
         a.rows, a.values, x.values, lower = lower, transpose = transpose, unitDiag = unitDiag,
         aOffset = a.offset, lda = a.leadingDimension, xOffset = x.offset, xStride = x.stride,
@@ -306,7 +302,7 @@ internal fun KoblasEngine.trmv(
     transpose: Boolean = false,
     unitDiag: Boolean = false,
 ) {
-    requireShape(a.rows == a.cols && x.size == a.rows) { "trmv: shape mismatch" }
+    require(a.rows == a.cols && x.size == a.rows) { "trmv: shape mismatch" }
     trmv(
         a.rows, a.values, x.values, lower = lower, transpose = transpose, unitDiag = unitDiag,
         aOffset = a.offset, lda = a.leadingDimension, xOffset = x.offset, xStride = x.stride,
@@ -326,7 +322,7 @@ internal fun KoblasEngine.gemm(
     val k = if (transposeA) a.rows else a.cols
     val kb = if (transposeB) b.cols else b.rows
     val n = if (transposeB) b.rows else b.cols
-    requireShape(k == kb && c.rows == m && c.cols == n) { "gemm: shape mismatch" }
+    require(k == kb && c.rows == m && c.cols == n) { "gemm: shape mismatch" }
     gemm(
         m, n, k, alpha, a.values, transposeA, b.values, transposeB, beta, c.values,
         aOffset = a.offset, lda = a.leadingDimension,
@@ -349,7 +345,7 @@ internal fun KoblasEngine.gemmt(
     val k = if (transposeA) a.rows else a.cols
     val kb = if (transposeB) b.cols else b.rows
     val n = if (transposeB) b.rows else b.cols
-    requireShape(k == kb && m == n && c.rows == n && c.cols == n) { "gemmt: shape mismatch" }
+    require(k == kb && m == n && c.rows == n && c.cols == n) { "gemmt: shape mismatch" }
     gemmt(
         n, k, alpha, a.values, transposeA, b.values, transposeB, beta, c.values,
         lower = lower,
@@ -369,7 +365,7 @@ internal fun KoblasEngine.symm(
     right: Boolean = false,
 ) {
     val order = if (right) c.cols else c.rows
-    requireShape(a.rows == a.cols && a.rows == order && b.rows == c.rows && b.cols == c.cols) {
+    require(a.rows == a.cols && a.rows == order && b.rows == c.rows && b.cols == c.cols) {
         "symm: shape mismatch"
     }
     symm(
@@ -391,7 +387,7 @@ internal fun KoblasEngine.syrk(
 ) {
     val n = if (transpose) a.cols else a.rows
     val k = if (transpose) a.rows else a.cols
-    requireShape(c.rows == n && c.cols == n) { "syrk: shape mismatch" }
+    require(c.rows == n && c.cols == n) { "syrk: shape mismatch" }
     syrk(
         n, k, alpha, a.values, transpose, beta, c.values,
         lower = lower, aOffset = a.offset, lda = a.leadingDimension,
@@ -410,7 +406,7 @@ internal fun KoblasEngine.syr2k(
 ) {
     val n = if (transpose) a.cols else a.rows
     val k = if (transpose) a.rows else a.cols
-    requireShape(a.rows == b.rows && a.cols == b.cols && c.rows == n && c.cols == n) { "syr2k: shape mismatch" }
+    require(a.rows == b.rows && a.cols == b.cols && c.rows == n && c.cols == n) { "syr2k: shape mismatch" }
     syr2k(
         n, k, alpha, a.values, b.values, transpose, beta, c.values,
         lower = lower,
@@ -430,7 +426,7 @@ internal fun KoblasEngine.trsm(
     alpha: Double = 1.0,
 ) {
     val order = if (right) b.cols else b.rows
-    requireShape(a.rows == a.cols && a.rows == order) { "trsm: shape mismatch" }
+    require(a.rows == a.cols && a.rows == order) { "trsm: shape mismatch" }
     trsm(
         b.rows, b.cols, a.values, b.values, lower = lower, transpose = transpose, unitDiag = unitDiag,
         right = right, alpha = alpha,
@@ -448,7 +444,7 @@ internal fun KoblasEngine.trmm(
     alpha: Double = 1.0,
 ) {
     val order = if (right) b.cols else b.rows
-    requireShape(a.rows == a.cols && a.rows == order) { "trmm: shape mismatch" }
+    require(a.rows == a.cols && a.rows == order) { "trmm: shape mismatch" }
     trmm(
         b.rows, b.cols, a.values, b.values, lower = lower, transpose = transpose, unitDiag = unitDiag,
         right = right, alpha = alpha,

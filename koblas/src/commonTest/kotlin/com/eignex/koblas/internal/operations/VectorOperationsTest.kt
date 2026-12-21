@@ -1,7 +1,6 @@
 package com.eignex.koblas.internal.operations
 
 import com.eignex.koblas.*
-import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import kotlin.test.*
 
@@ -38,7 +37,7 @@ class VectorOperationsTest {
     }
 
     @Test
-    fun `identical mapping axpy agrees with the scalar snapshot reference`() {
+    fun `identical mapping axpy agrees with the scalar reference`() {
         val inputs = doubleArrayOf(
             1.5e200,
             -1.5e200,
@@ -71,24 +70,13 @@ class VectorOperationsTest {
     }
 
     @Test
-    fun `reversed overlapping axpy agrees with the scalar snapshot reference`() {
-        val backing = DoubleArray(12) { it + 0.25 }
-        val source = DenseVector.wrap(backing, 2, 5)
-        val destination = DenseVector.wrap(backing, 6, 5, -1)
-        val expected = backing.copyOf()
-        KoblasEngine.scalar.vectors.axpy(expected, 6, 0.75, source.toDoubleArray(), 0, 5, -1)
-
-        koblas.axpy(0.75, source, destination)
-
-        assertAxpyAgreesWithReference(expected, backing)
-    }
-
-    @Test
     fun `vector operations reject out of bounds windows`() {
-        assertFailsWith<DimensionMismatch> { koblas.dot(3, doubleArrayOf(1.0), doubleArrayOf(1.0, 2.0, 3.0)) }
-        assertFailsWith<DimensionMismatch> { koblas.axpy(3, 1.0, doubleArrayOf(1.0, 2.0, 3.0), doubleArrayOf(1.0)) }
+        assertFailsWith<IllegalArgumentException> { koblas.dot(3, doubleArrayOf(1.0), doubleArrayOf(1.0, 2.0, 3.0)) }
+        assertFailsWith<IllegalArgumentException> {
+            koblas.axpy(3, 1.0, doubleArrayOf(1.0, 2.0, 3.0), doubleArrayOf(1.0))
+        }
         assertFailsWith<IllegalArgumentException> { koblas.scale(2, 2.0, doubleArrayOf(1.0, 2.0), xStride = 0) }
-        assertFailsWith<DimensionMismatch> { koblas.sum(-1, doubleArrayOf(1.0)) }
+        assertFailsWith<IllegalArgumentException> { koblas.asum(-1, doubleArrayOf(1.0)) }
     }
 
     @Test

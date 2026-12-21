@@ -34,6 +34,9 @@ internal open class RecordingBlas(
     fun single(): BlasCall = recorded.single()
 
     private fun record(operation: EngineImplementation, vararg matrices: DenseMatrix) {
+        if (operation !in implementations) {
+            throw UnsupportedOperationException("${operation.entryPoint} is not exported by $vendor")
+        }
         recorded += BlasCall(operation, matrices.toList())
     }
 

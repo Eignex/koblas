@@ -11,13 +11,11 @@ import kotlinx.cinterop.CFunction
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.DoubleVar
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.get
 import kotlinx.cinterop.invoke
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.plus
 import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import platform.posix.getenv
@@ -99,7 +97,7 @@ internal class NativeVendorBlas private constructor(
     private val threadSetter = vendor.threadControl.setter?.let(library::symbol)?.reinterpret<IntToUnitFn>()
 
     private fun holdCallingThread() {
-        if (heldVendors and (1 shl vendor.ordinal) == 0) holdThisThread()
+        if (threadSetter != null && heldVendors and (1 shl vendor.ordinal) == 0) holdThisThread()
     }
 
     /** Set once at load by [admit], and never again. */
@@ -110,31 +108,35 @@ internal class NativeVendorBlas private constructor(
 
     private fun probeDot(): Boolean {
         val fn = library.symbol(EngineImplementation.Dot.entryPoint)?.reinterpret<DotFn>() ?: return false
-        return withPins { pins ->
-            val x = AbiProbe.x
-            val y = AbiProbe.y
-            fn(x.size, pins.pointer(x, 0), 1, pins.pointer(y, 0), 1) == AbiProbe.DOT
+        val x = AbiProbe.x
+        val y = AbiProbe.y
+        return x.usePinned { px ->
+            y.usePinned { py ->
+                fn(x.size, px.addressOf(0), 1, py.addressOf(0), 1) == AbiProbe.DOT
+            }
         }
     }
 
     private fun probeGemm(): Boolean {
         val fn = library.symbol(EngineImplementation.Gemm.entryPoint)?.reinterpret<GemmFn>() ?: return false
-        return withPins { pins ->
-            val a = AbiProbe.identity
-            val b = AbiProbe.operand
-            val c = DoubleArray(b.size)
-            fn(
-                Cblas.COL_MAJOR, Cblas.NO_TRANS, Cblas.NO_TRANS, 2, 2, 2, 1.0,
-                pins.pointer(a, 0), 2, pins.pointer(b, 0), 2, 0.0, pins.pointer(c, 0), 2,
-            )
-            c.indices.all { c[it] == b[it] }
+        val a = AbiProbe.identity
+        val b = AbiProbe.operand
+        val c = DoubleArray(b.size)
+        a.usePinned { pa ->
+            b.usePinned { pb ->
+                c.usePinned { pc ->
+                    fn(
+                        Cblas.COL_MAJOR, Cblas.NO_TRANS, Cblas.NO_TRANS, 2, 2, 2, 1.0,
+                        pa.addressOf(0), 2, pb.addressOf(0), 2, 0.0, pc.addressOf(0), 2,
+                    )
+                }
+            }
         }
+        return c.indices.all { c[it] == b[it] }
     }
 
     private val entryPoints: Array<COpaquePointer?> =
-        Array(
-            EngineImplementation.entries.size,
-        ) { EngineImplementation.entries[it].entryPoint.takeIf { it.isNotEmpty() }?.let(library::symbol) }
+        Array(EngineImplementation.entries.size) { library.symbol(EngineImplementation.entries[it].entryPoint) }
 
     override val implementations: Set<EngineImplementation> =
         EngineImplementation.entries.filterTo(mutableSetOf()) { entryPoints[it.ordinal] != null }
@@ -312,15 +314,16 @@ internal class NativeVendorBlas private constructor(
     ) {
         val xSize = if (transpose) rows else columns
         val ySize = if (transpose) columns else rows
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, rows, columns, lda)
-            val px = pins.stageVector(x, xOffset, xSize, xStride)
-            val py = pins.stageVector(y, yOffset, ySize, yStride)
-            val fn = symbol(EngineImplementation.Gemv).reinterpret<GemvFn>()
-            fn(
-                Cblas.COL_MAJOR, transposeFor(transpose), rows, columns, alpha,
-                pa.pointer, pa.leadingDimension, px.pointer, px.increment, beta, py.pointer, py.increment,
-            )
+        val fn = symbol(EngineImplementation.Gemv).reinterpret<GemvFn>()
+        withPinnedMatrix(a, aOffset, rows, columns, lda) { pa, lpa ->
+            withPinnedVector(x, xOffset, xSize, xStride) { px ->
+                withPinnedVector(y, yOffset, ySize, yStride) { py ->
+                    fn(
+                        Cblas.COL_MAJOR, transposeFor(transpose), rows, columns, alpha,
+                        pa, lpa, px, xStride, beta, py, yStride,
+                    )
+                }
+            }
         }
     }
 
@@ -339,15 +342,16 @@ internal class NativeVendorBlas private constructor(
         yOffset: Int,
         yStride: Int,
     ) {
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, order, order, lda)
-            val px = pins.stageVector(x, xOffset, order, xStride)
-            val py = pins.stageVector(y, yOffset, order, yStride)
-            val fn = symbol(EngineImplementation.Symv).reinterpret<SymvFn>()
-            fn(
-                Cblas.COL_MAJOR, uploFor(lower), order, alpha,
-                pa.pointer, pa.leadingDimension, px.pointer, px.increment, beta, py.pointer, py.increment,
-            )
+        val fn = symbol(EngineImplementation.Symv).reinterpret<SymvFn>()
+        withPinnedMatrix(a, aOffset, order, order, lda) { pa, lpa ->
+            withPinnedVector(x, xOffset, order, xStride) { px ->
+                withPinnedVector(y, yOffset, order, yStride) { py ->
+                    fn(
+                        Cblas.COL_MAJOR, uploFor(lower), order, alpha,
+                        pa, lpa, px, xStride, beta, py, yStride,
+                    )
+                }
+            }
         }
     }
 
@@ -365,15 +369,13 @@ internal class NativeVendorBlas private constructor(
         columns: Int,
         lda: Int,
     ) {
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, rows, columns, lda)
-            val px = pins.stageVector(x, xOffset, rows, xStride)
-            val py = pins.stageVector(y, yOffset, columns, yStride)
-            val fn = symbol(EngineImplementation.Ger).reinterpret<GerFn>()
-            fn(
-                Cblas.COL_MAJOR, rows, columns, alpha,
-                px.pointer, px.increment, py.pointer, py.increment, pa.pointer, pa.leadingDimension,
-            )
+        val fn = symbol(EngineImplementation.Ger).reinterpret<GerFn>()
+        withPinnedMatrix(a, aOffset, rows, columns, lda) { pa, lpa ->
+            withPinnedVector(x, xOffset, rows, xStride) { px ->
+                withPinnedVector(y, yOffset, columns, yStride) { py ->
+                    fn(Cblas.COL_MAJOR, rows, columns, alpha, px, xStride, py, yStride, pa, lpa)
+                }
+            }
         }
     }
 
@@ -388,14 +390,11 @@ internal class NativeVendorBlas private constructor(
         lda: Int,
         lower: Boolean,
     ) {
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, order, order, lda)
-            val px = pins.stageVector(x, xOffset, order, xStride)
-            val fn = symbol(EngineImplementation.Syr).reinterpret<SyrFn>()
-            fn(
-                Cblas.COL_MAJOR, uploFor(lower), order, alpha,
-                px.pointer, px.increment, pa.pointer, pa.leadingDimension,
-            )
+        val fn = symbol(EngineImplementation.Syr).reinterpret<SyrFn>()
+        withPinnedMatrix(a, aOffset, order, order, lda) { pa, lpa ->
+            withPinnedVector(x, xOffset, order, xStride) { px ->
+                fn(Cblas.COL_MAJOR, uploFor(lower), order, alpha, px, xStride, pa, lpa)
+            }
         }
     }
 
@@ -413,15 +412,13 @@ internal class NativeVendorBlas private constructor(
         lda: Int,
         lower: Boolean,
     ) {
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, order, order, lda)
-            val px = pins.stageVector(x, xOffset, order, xStride)
-            val py = pins.stageVector(y, yOffset, order, yStride)
-            val fn = symbol(EngineImplementation.Syr2).reinterpret<GerFn>()
-            fn(
-                Cblas.COL_MAJOR, uploFor(lower), order, alpha,
-                px.pointer, px.increment, py.pointer, py.increment, pa.pointer, pa.leadingDimension,
-            )
+        val fn = symbol(EngineImplementation.Syr2).reinterpret<GerFn>()
+        withPinnedMatrix(a, aOffset, order, order, lda) { pa, lpa ->
+            withPinnedVector(x, xOffset, order, xStride) { px ->
+                withPinnedVector(y, yOffset, order, yStride) { py ->
+                    fn(Cblas.COL_MAJOR, uploFor(lower), order, alpha, px, xStride, py, yStride, pa, lpa)
+                }
+            }
         }
     }
 
@@ -438,14 +435,14 @@ internal class NativeVendorBlas private constructor(
         xOffset: Int,
         xStride: Int,
     ) {
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, order, order, lda)
-            val px = pins.stageVector(x, xOffset, order, xStride)
-            val fn = symbol(operation).reinterpret<TriangularVectorFn>()
-            fn(
-                Cblas.COL_MAJOR, uploFor(lower), transposeFor(transpose), diagFor(unitDiag),
-                order, pa.pointer, pa.leadingDimension, px.pointer, px.increment,
-            )
+        val fn = symbol(operation).reinterpret<TriangularVectorFn>()
+        withPinnedMatrix(a, aOffset, order, order, lda) { pa, lpa ->
+            withPinnedVector(x, xOffset, order, xStride) { px ->
+                fn(
+                    Cblas.COL_MAJOR, uploFor(lower), transposeFor(transpose), diagFor(unitDiag),
+                    order, pa, lpa, px, xStride,
+                )
+            }
         }
     }
 
@@ -474,24 +471,23 @@ internal class NativeVendorBlas private constructor(
         val aCols = if (transposeA) m else k
         val bRows = if (transposeB) n else k
         val bCols = if (transposeB) k else n
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, aRows, aCols, lda)
-            val pb = pins.stageMatrix(b, bOffset, bRows, bCols, ldb)
-            val pc = pins.stageMatrix(c, cOffset, m, n, ldc)
-            if (lower == null) {
-                val fn = symbol(EngineImplementation.Gemm).reinterpret<GemmFn>()
-                fn(
-                    Cblas.COL_MAJOR, transposeFor(transposeA), transposeFor(transposeB), m, n, k, alpha,
-                    pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension, beta,
-                    pc.pointer, pc.leadingDimension,
-                )
-            } else {
-                val fn = symbol(EngineImplementation.Gemmt).reinterpret<GemmFn>()
-                fn(
-                    Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA), transposeFor(transposeB), n, k, alpha,
-                    pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension, beta,
-                    pc.pointer, pc.leadingDimension,
-                )
+        val fn = symbol(if (lower == null) EngineImplementation.Gemm else EngineImplementation.Gemmt)
+            .reinterpret<GemmFn>()
+        withPinnedMatrix(a, aOffset, aRows, aCols, lda) { pa, lpa ->
+            withPinnedMatrix(b, bOffset, bRows, bCols, ldb) { pb, lpb ->
+                withPinnedMatrix(c, cOffset, m, n, ldc) { pc, lpc ->
+                    if (lower == null) {
+                        fn(
+                            Cblas.COL_MAJOR, transposeFor(transposeA), transposeFor(transposeB), m, n, k, alpha,
+                            pa, lpa, pb, lpb, beta, pc, lpc,
+                        )
+                    } else {
+                        fn(
+                            Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA), transposeFor(transposeB),
+                            n, k, alpha, pa, lpa, pb, lpb, beta, pc, lpc,
+                        )
+                    }
+                }
             }
         }
     }
@@ -514,16 +510,16 @@ internal class NativeVendorBlas private constructor(
         rightSide: Boolean,
     ) {
         val order = if (rightSide) n else m
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, order, order, lda)
-            val pb = pins.stageMatrix(b, bOffset, m, n, ldb)
-            val pc = pins.stageMatrix(c, cOffset, m, n, ldc)
-            val fn = symbol(EngineImplementation.Symm).reinterpret<SymmFn>()
-            fn(
-                Cblas.COL_MAJOR, sideFor(rightSide), uploFor(lower), m, n, alpha,
-                pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension, beta,
-                pc.pointer, pc.leadingDimension,
-            )
+        val fn = symbol(EngineImplementation.Symm).reinterpret<SymmFn>()
+        withPinnedMatrix(a, aOffset, order, order, lda) { pa, lpa ->
+            withPinnedMatrix(b, bOffset, m, n, ldb) { pb, lpb ->
+                withPinnedMatrix(c, cOffset, m, n, ldc) { pc, lpc ->
+                    fn(
+                        Cblas.COL_MAJOR, sideFor(rightSide), uploFor(lower), m, n, alpha,
+                        pa, lpa, pb, lpb, beta, pc, lpc,
+                    )
+                }
+            }
         }
     }
 
@@ -543,15 +539,14 @@ internal class NativeVendorBlas private constructor(
     ) {
         val aRows = if (transposeA) k else n
         val aCols = if (transposeA) n else k
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, aRows, aCols, lda)
-            val pc = pins.stageMatrix(c, cOffset, n, n, ldc)
-            val fn = symbol(EngineImplementation.Syrk).reinterpret<SyrkFn>()
-            fn(
-                Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA),
-                n, k, alpha, pa.pointer, pa.leadingDimension, beta,
-                pc.pointer, pc.leadingDimension,
-            )
+        val fn = symbol(EngineImplementation.Syrk).reinterpret<SyrkFn>()
+        withPinnedMatrix(a, aOffset, aRows, aCols, lda) { pa, lpa ->
+            withPinnedMatrix(c, cOffset, n, n, ldc) { pc, lpc ->
+                fn(
+                    Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA),
+                    n, k, alpha, pa, lpa, beta, pc, lpc,
+                )
+            }
         }
     }
 
@@ -574,16 +569,16 @@ internal class NativeVendorBlas private constructor(
     ) {
         val aRows = if (transposeA) k else n
         val aCols = if (transposeA) n else k
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, aRows, aCols, lda)
-            val pb = pins.stageMatrix(b, bOffset, aRows, aCols, ldb)
-            val pc = pins.stageMatrix(c, cOffset, n, n, ldc)
-            val fn = symbol(EngineImplementation.Syr2k).reinterpret<SymmFn>()
-            fn(
-                Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA),
-                n, k, alpha, pa.pointer, pa.leadingDimension,
-                pb.pointer, pb.leadingDimension, beta, pc.pointer, pc.leadingDimension,
-            )
+        val fn = symbol(EngineImplementation.Syr2k).reinterpret<SymmFn>()
+        withPinnedMatrix(a, aOffset, aRows, aCols, lda) { pa, lpa ->
+            withPinnedMatrix(b, bOffset, aRows, aCols, ldb) { pb, lpb ->
+                withPinnedMatrix(c, cOffset, n, n, ldc) { pc, lpc ->
+                    fn(
+                        Cblas.COL_MAJOR, uploFor(lower), transposeFor(transposeA),
+                        n, k, alpha, pa, lpa, pb, lpb, beta, pc, lpc,
+                    )
+                }
+            }
         }
     }
 
@@ -604,15 +599,15 @@ internal class NativeVendorBlas private constructor(
         rightSide: Boolean,
     ) {
         val order = if (rightSide) n else m
-        withPins { pins ->
-            val pa = pins.stageMatrix(a, aOffset, order, order, lda)
-            val pb = pins.stageMatrix(b, bOffset, m, n, ldb)
-            val fn = symbol(operation).reinterpret<TriangularMatrixFn>()
-            fn(
-                Cblas.COL_MAJOR, sideFor(rightSide), uploFor(lower),
-                transposeFor(transposeA), diagFor(unitDiag), m, n, alpha,
-                pa.pointer, pa.leadingDimension, pb.pointer, pb.leadingDimension,
-            )
+        val fn = symbol(operation).reinterpret<TriangularMatrixFn>()
+        withPinnedMatrix(a, aOffset, order, order, lda) { pa, lpa ->
+            withPinnedMatrix(b, bOffset, m, n, ldb) { pb, lpb ->
+                fn(
+                    Cblas.COL_MAJOR, sideFor(rightSide), uploFor(lower),
+                    transposeFor(transposeA), diagFor(unitDiag), m, n, alpha,
+                    pa, lpa, pb, lpb,
+                )
+            }
         }
     }
 
@@ -627,7 +622,12 @@ internal class NativeVendorBlas private constructor(
             for (candidate in installed) {
                 val library = NativeLibrary.open(candidate) ?: continue
                 val blas = NativeVendorBlas(vendor, candidate, library)
-                blas.threadEvidence = blas.admit() ?: continue
+                val evidence = blas.admit()
+                if (evidence == null) {
+                    library.close()
+                    continue
+                }
+                blas.threadEvidence = evidence
                 return blas
             }
             return null

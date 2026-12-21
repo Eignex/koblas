@@ -1,7 +1,5 @@
 package com.eignex.koblas.internal.jvm25.simd
 
-import com.eignex.koblas.*
-import com.eignex.koblas.internal.kernels.*
 import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import jdk.incubator.vector.DoubleVector
 import jdk.incubator.vector.IntVector
@@ -35,24 +33,7 @@ internal object SimdVectorOps {
         if (len >= WIDE_AXPY_MIN) {
             axpyUnrolled(y, yOff, alpha, x, xOff, len)
         } else {
-            axpyShort(y, yOff, alpha, x, xOff, len)
-        }
-    }
-
-    /** One lane block per iteration below the streaming length, then a scalar remainder. */
-    @Suppress("LongParameterList") // two independently addressed vector windows and their multiplier
-    private fun axpyShort(y: DoubleArray, yOff: Int, alpha: Double, x: DoubleArray, xOff: Int, len: Int) {
-        val multiplier = DoubleVector.broadcast(SPECIES, alpha)
-        val bound = SPECIES.loopBound(len)
-        var i = 0
-        while (i < bound) {
-            DoubleVector.fromArray(SPECIES, x, xOff + i).mul(multiplier)
-                .add(DoubleVector.fromArray(SPECIES, y, yOff + i)).intoArray(y, yOff + i)
-            i += LANE
-        }
-        while (i < len) {
-            y[yOff + i] += alpha * x[xOff + i]
-            i++
+            updateOne(x, xOff, len, y, yOff, alpha)
         }
     }
 
@@ -63,17 +44,29 @@ internal object SimdVectorOps {
         val unrolled = len - len % (4 * LANE)
         var i = 0
         while (i < unrolled) {
-            DoubleVector.fromArray(SPECIES, x, xOff + i).mul(multiplier)
-                .add(DoubleVector.fromArray(SPECIES, y, yOff + i)).intoArray(y, yOff + i)
-            DoubleVector.fromArray(SPECIES, x, xOff + i + LANE).mul(multiplier)
-                .add(DoubleVector.fromArray(SPECIES, y, yOff + i + LANE)).intoArray(y, yOff + i + LANE)
-            DoubleVector.fromArray(SPECIES, x, xOff + i + 2 * LANE).mul(multiplier)
-                .add(DoubleVector.fromArray(SPECIES, y, yOff + i + 2 * LANE)).intoArray(y, yOff + i + 2 * LANE)
-            DoubleVector.fromArray(SPECIES, x, xOff + i + 3 * LANE).mul(multiplier)
-                .add(DoubleVector.fromArray(SPECIES, y, yOff + i + 3 * LANE)).intoArray(y, yOff + i + 3 * LANE)
+            multiplyAdd(
+                DoubleVector.fromArray(SPECIES, x, xOff + i),
+                multiplier,
+                DoubleVector.fromArray(SPECIES, y, yOff + i),
+            ).intoArray(y, yOff + i)
+            multiplyAdd(
+                DoubleVector.fromArray(SPECIES, x, xOff + i + LANE),
+                multiplier,
+                DoubleVector.fromArray(SPECIES, y, yOff + i + LANE),
+            ).intoArray(y, yOff + i + LANE)
+            multiplyAdd(
+                DoubleVector.fromArray(SPECIES, x, xOff + i + 2 * LANE),
+                multiplier,
+                DoubleVector.fromArray(SPECIES, y, yOff + i + 2 * LANE),
+            ).intoArray(y, yOff + i + 2 * LANE)
+            multiplyAdd(
+                DoubleVector.fromArray(SPECIES, x, xOff + i + 3 * LANE),
+                multiplier,
+                DoubleVector.fromArray(SPECIES, y, yOff + i + 3 * LANE),
+            ).intoArray(y, yOff + i + 3 * LANE)
             i += 4 * LANE
         }
-        axpyShort(y, yOff + i, alpha, x, xOff + i, len - i)
+        updateOne(x, xOff + i, len - i, y, yOff + i, alpha)
     }
 
     /** Run length for four accumulators, scaled by the machine's lane count. */
@@ -378,51 +371,12 @@ internal object SimdVectorOps {
         return 0
     }
 
-    /** Four chains above [UNROLL_MIN], one accumulator below it, and a scalar tail. */
-    fun sum(v: DoubleArray, vOff: Int, len: Int): Double {
-        var i = 0
-        var s = 0.0
-        if (len >= UNROLL_MIN) {
-            val quadBound = len - (len % (4 * LANE))
-            var a = DoubleVector.zero(SPECIES)
-            var b = DoubleVector.zero(SPECIES)
-            var c = DoubleVector.zero(SPECIES)
-            var d = DoubleVector.zero(SPECIES)
-            while (i < quadBound) {
-                a = a.add(DoubleVector.fromArray(SPECIES, v, vOff + i))
-                b = b.add(DoubleVector.fromArray(SPECIES, v, vOff + i + LANE))
-                c = c.add(DoubleVector.fromArray(SPECIES, v, vOff + i + 2 * LANE))
-                d = d.add(DoubleVector.fromArray(SPECIES, v, vOff + i + 3 * LANE))
-                i += 4 * LANE
-            }
-            s = a.add(b).add(c.add(d)).reduceLanes(VectorOperators.ADD)
-        }
-        val bound = SPECIES.loopBound(len)
-        var total = DoubleVector.zero(SPECIES)
-        while (i < bound) {
-            total = total.add(DoubleVector.fromArray(SPECIES, v, vOff + i))
-            i += LANE
-        }
-        s += total.reduceLanes(VectorOperators.ADD)
-        while (i < len) {
-            s += v[vOff + i]
-            i++
-        }
-        return s
-    }
-
     /**
      * A lane-wise absolute value, as a mask over the sign bit rather than a branch.
      *
      * Inline because a helper returning a [DoubleVector] the JIT declines to inline makes the vector a heap
-     * object, and the loop then allocates once per iteration. Kotlin's warning does not account for avoiding
-     * that allocation. Explicit species also let C2 eliminate the reinterpretation carrier arrays.
+     * object, and the loop then allocates once per iteration. Explicit species let C2 eliminate carrier arrays.
      */
-    @Suppress("NOTHING_TO_INLINE")
-    private inline fun signStripped(v: DoubleVector): DoubleVector = (v.reinterpretShape(LONG_SPECIES, 0) as LongVector)
-        .lanewise(VectorOperators.AND, SIGN_MASK).reinterpretShape(SPECIES, 0) as DoubleVector
-
-    /** Inline for the same carrier-allocation reason as the scalar-mask overload. */
     @Suppress("NOTHING_TO_INLINE")
     private inline fun signStripped(v: DoubleVector, mask: LongVector): DoubleVector =
         (v.reinterpretShape(LONG_SPECIES, 0) as LongVector).and(mask).reinterpretShape(SPECIES, 0) as DoubleVector
@@ -451,11 +405,12 @@ internal object SimdVectorOps {
     }
 
     private fun asumOneChain(v: DoubleArray, vOff: Int, len: Int): Double {
+        val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
         var i = 0
         val bound = SPECIES.loopBound(len)
         var sum = DoubleVector.zero(SPECIES)
         while (i < bound) {
-            sum = sum.add(signStripped(DoubleVector.fromArray(SPECIES, v, vOff + i)))
+            sum = sum.add(signStripped(DoubleVector.fromArray(SPECIES, v, vOff + i), mask))
             i += LANE
         }
         var s = sum.reduceLanes(VectorOperators.ADD)
@@ -474,21 +429,26 @@ internal object SimdVectorOps {
         var s1 = DoubleVector.zero(SPECIES)
         var s2 = DoubleVector.zero(SPECIES)
         var s3 = DoubleVector.zero(SPECIES)
-        var i = 0
-        val unrolled = len - len % (4 * LANE)
-        while (i < unrolled) {
-            s0 = s0.add(signStripped(DoubleVector.fromArray(SPECIES, v, vOff + i), mask))
-            s1 = s1.add(signStripped(DoubleVector.fromArray(SPECIES, v, vOff + i + LANE), mask))
-            s2 = s2.add(signStripped(DoubleVector.fromArray(SPECIES, v, vOff + i + 2 * LANE), mask))
-            s3 = s3.add(signStripped(DoubleVector.fromArray(SPECIES, v, vOff + i + 3 * LANE), mask))
-            i += 4 * LANE
+        val bound = vOff + len - len % (8 * LANE)
+        var index = vOff
+        while (index < bound) {
+            s0 = s0.add(signStripped(DoubleVector.fromArray(SPECIES, v, index), mask))
+            s1 = s1.add(signStripped(DoubleVector.fromArray(SPECIES, v, index + LANE), mask))
+            s2 = s2.add(signStripped(DoubleVector.fromArray(SPECIES, v, index + 2 * LANE), mask))
+            s3 = s3.add(signStripped(DoubleVector.fromArray(SPECIES, v, index + 3 * LANE), mask))
+            s0 = s0.add(signStripped(DoubleVector.fromArray(SPECIES, v, index + 4 * LANE), mask))
+            s1 = s1.add(signStripped(DoubleVector.fromArray(SPECIES, v, index + 5 * LANE), mask))
+            s2 = s2.add(signStripped(DoubleVector.fromArray(SPECIES, v, index + 6 * LANE), mask))
+            s3 = s3.add(signStripped(DoubleVector.fromArray(SPECIES, v, index + 7 * LANE), mask))
+            index += 8 * LANE
         }
         val head = s0.add(s1).add(s2.add(s3)).reduceLanes(VectorOperators.ADD)
         // Keep the bounded remainder free of Vector API carrier allocations even before it is compiled.
         var tail = 0.0
-        while (i < len) {
-            tail += abs(v[vOff + i])
-            i++
+        val end = vOff + len
+        while (index < end) {
+            tail += abs(v[index])
+            index++
         }
         return head + tail
     }

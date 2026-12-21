@@ -18,7 +18,7 @@ class KoblasConfigurationTest {
         val current = defaultEngine(loader)
         assertSame(scalar, current)
         val v = doubleArrayOf(1.0, -2.0, 3.0)
-        assertEquals(2.0, current.sum(3, v))
+        assertEquals(6.0, current.asum(3, v))
         assertEquals(14.0, current.dot(3, v, v))
     }
 
@@ -84,8 +84,8 @@ class KoblasConfigurationTest {
         assertEquals(selected.name, configured.name)
         assertEquals(selected.vendor, configured.vendor)
         val vector = doubleArrayOf(1.0, -2.0, 3.0)
-        assertEquals(KoblasEngine.scalar.sum(3, vector), selected.sum(3, vector))
-        assertEquals(selected.sum(3, vector), configured.sum(3, vector))
+        assertEquals(KoblasEngine.scalar.asum(3, vector), selected.asum(3, vector))
+        assertEquals(selected.asum(3, vector), configured.asum(3, vector))
         assertEquals(selected.dot(3, vector, vector), configured.dot(3, vector, vector))
     }
 

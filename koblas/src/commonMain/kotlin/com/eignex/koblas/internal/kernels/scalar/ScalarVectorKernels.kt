@@ -41,9 +41,12 @@ internal object ScalarVectorKernels : VectorKernels {
         bStride: Int,
     ): Double {
         var s = 0.0
-        // Keep whole contiguous vectors visible to Native when the engine receiver stays virtual.
-        if (aOff == 0 && bOff == 0 && aStride == 1 && bStride == 1) {
-            for (i in 0 until len) s += a[i] * b[i]
+        if (aStride == 1 && bStride == 1) {
+            if (aOff == 0 && bOff == 0) {
+                for (i in 0 until len) s += a[i] * b[i]
+            } else {
+                for (i in 0 until len) s += a[aOff + i] * b[bOff + i]
+            }
             return s
         }
         var ia = aOff
@@ -66,6 +69,14 @@ internal object ScalarVectorKernels : VectorKernels {
         aStride: Int,
         bStride: Int,
     ) {
+        if (aStride == 1 && bStride == 1) {
+            for (i in 0 until len) {
+                val t = a[aOff + i]
+                a[aOff + i] = b[bOff + i]
+                b[bOff + i] = t
+            }
+            return
+        }
         var ia = aOff
         var ib = bOff
         for (i in 0 until len) {
@@ -89,6 +100,10 @@ internal object ScalarVectorKernels : VectorKernels {
         xStride: Int,
     ) {
         if (alpha == 0.0) return
+        if (yStride == 1 && xStride == 1) {
+            for (i in 0 until len) y[yOff + i] += alpha * x[xOff + i]
+            return
+        }
         var iy = yOff
         var ix = xOff
         for (i in 0 until len) {
@@ -101,6 +116,10 @@ internal object ScalarVectorKernels : VectorKernels {
     /** `v *= alpha` over [len] elements. A unit [alpha] leaves v alone. */
     override fun scale(v: DoubleArray, vOff: Int, alpha: Double, len: Int, vStride: Int) {
         if (alpha == 1.0) return
+        if (vStride == 1) {
+            for (i in 0 until len) v[vOff + i] *= alpha
+            return
+        }
         var iv = vOff
         for (i in 0 until len) {
             v[iv] *= alpha
@@ -128,11 +147,15 @@ internal object ScalarVectorKernels : VectorKernels {
                 y[yOff + i] = c * yi - s * xi
             }
         } else {
+            var ix = xOff
+            var iy = yOff
             for (i in 0 until len) {
-                val a = x[xOff + i * xStride]
-                val b = y[yOff + i * yStride]
-                x[xOff + i * xStride] = c * a + s * b
-                y[yOff + i * yStride] = c * b - s * a
+                val a = x[ix]
+                val b = y[iy]
+                x[ix] = c * a + s * b
+                y[iy] = c * b - s * a
+                ix += xStride
+                iy += yStride
             }
         }
     }
@@ -142,24 +165,23 @@ internal object ScalarVectorKernels : VectorKernels {
         if (aStride == 1 && bStride == 1) {
             a.copyInto(b, bOff, aOff, aOff + len)
         } else {
-            for (i in 0 until len) b[bOff + i * bStride] = a[aOff + i * aStride]
+            var ia = aOff
+            var ib = bOff
+            for (i in 0 until len) {
+                b[ib] = a[ia]
+                ia += aStride
+                ib += bStride
+            }
         }
-    }
-
-    /** Plain sum over the strided run. Not a BLAS routine: `dasum` sums absolute values. */
-    override fun sum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
-        var s = 0.0
-        var iv = vOff
-        for (i in 0 until len) {
-            s += v[iv]
-            iv += vStride
-        }
-        return s
     }
 
     /** Sum of absolute values over the strided run (BLAS `dasum`). */
     override fun asum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
         var s = 0.0
+        if (vStride == 1) {
+            for (i in 0 until len) s += abs(v[vOff + i])
+            return s
+        }
         var iv = vOff
         for (i in 0 until len) {
             s += abs(v[iv])
@@ -170,11 +192,18 @@ internal object ScalarVectorKernels : VectorKernels {
 
     override fun nrm2(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
         var squares = 0.0
-        var at = vOff
-        for (i in 0 until len) {
-            val value = v[at]
-            squares += value * value
-            at += vStride
+        if (vStride == 1) {
+            for (i in 0 until len) {
+                val value = v[vOff + i]
+                squares += value * value
+            }
+        } else {
+            var at = vOff
+            for (i in 0 until len) {
+                val value = v[at]
+                squares += value * value
+                at += vStride
+            }
         }
         return normFromSquares(v, vOff, vStride, len, squares)
     }

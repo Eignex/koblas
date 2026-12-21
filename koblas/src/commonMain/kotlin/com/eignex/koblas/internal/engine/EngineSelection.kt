@@ -47,7 +47,7 @@ internal fun configuredVendorEngine(
 internal fun exactVendorEngine(
     vendor: Vendor,
     openHost: (Vendor) -> HostBlas? = ::openVendor,
-): KoblasEngine? = openHost(vendor)?.let { KoblasEngine(it.name, roles = null, host = it, id = it.id) }
+): KoblasEngine? = openHost(vendor)?.let { KoblasEngine(it.name, roles = null, host = it) }
 
 /**
  * Owned kernels under the platform's measured cutoffs. With [vendorLookup], compatible libraries are tried in
@@ -97,5 +97,7 @@ internal expect fun platformEngineSetting(): String?
 internal expect fun simdBackend(): KoblasEngine?
 internal expect fun openVendor(vendor: Vendor): HostBlas?
 
-internal val scalarEngine: KoblasEngine = KoblasEngine("scalar", ScalarKernelSet, id = "portable")
+internal val scalarEngine: KoblasEngine = KoblasEngine("scalar", ScalarKernelSet)
 internal val simdEngine: KoblasEngine? by lazy { simdBackend() }
+internal val ownedEngine: KoblasEngine by lazy { platformEngine(vendorLookup = false) }
+internal val autoEngine: KoblasEngine by lazy { platformEngine(vendorLookup = true) }

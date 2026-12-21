@@ -1,5 +1,6 @@
 package com.eignex.koblas.internal.operations
 
+import com.eignex.koblas.internal.scheduling.applyBeta
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 

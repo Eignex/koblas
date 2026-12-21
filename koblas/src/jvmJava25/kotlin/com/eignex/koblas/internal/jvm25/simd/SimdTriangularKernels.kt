@@ -130,16 +130,20 @@ internal object SimdTriangularKernels : TriangularKernels {
         xOffset: Int,
         orderStride: Int,
     ) {
+        val tStep = if (transposed) 1 else n
         for (step in 0 until size) {
             val p = if (lower) step else size - 1 - step
             val at = xOffset + p * orderStride
             var accumulated = DoubleVector.fromArray(SPECIES, x, at)
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
+            var tIndex = base + if (transposed) p * n + first else first * n + p
+            var from = xOffset + first * orderStride
             for (q in first until last) {
-                val coefficient = DoubleVector.broadcast(SPECIES, -entry(t, base, n, transposed, p, q))
-                val from = xOffset + q * orderStride
+                val coefficient = DoubleVector.broadcast(SPECIES, -t[tIndex])
                 accumulated = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, accumulated)
+                tIndex += tStep
+                from += orderStride
             }
             if (!unitDiag) accumulated = accumulated.div(t[base + p * n + p])
             accumulated.intoArray(x, at)
@@ -162,6 +166,7 @@ internal object SimdTriangularKernels : TriangularKernels {
         xOffset: Int,
         orderStride: Int,
     ) {
+        val tStep = if (transposed) 1 else n
         for (step in 0 until size) {
             val p = if (lower) step else size - 1 - step
             val at = xOffset + p * orderStride
@@ -171,16 +176,19 @@ internal object SimdTriangularKernels : TriangularKernels {
             var a3 = DoubleVector.fromArray(SPECIES, x, at + 3 * LANE)
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
+            var tIndex = base + if (transposed) p * n + first else first * n + p
+            var from = xOffset + first * orderStride
             for (q in first until last) {
-                val coefficient = DoubleVector.broadcast(SPECIES, -entry(t, base, n, transposed, p, q))
-                val from = xOffset + q * orderStride
+                val coefficient = DoubleVector.broadcast(SPECIES, -t[tIndex])
                 a0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, a0)
                 a1 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + LANE), coefficient, a1)
                 a2 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 2 * LANE), coefficient, a2)
                 a3 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 3 * LANE), coefficient, a3)
+                tIndex += tStep
+                from += orderStride
             }
             if (!unitDiag) {
-                val diagonal = t[base + p * n + p]
+                val diagonal = DoubleVector.broadcast(SPECIES, t[base + p * n + p])
                 a0 = a0.div(diagonal)
                 a1 = a1.div(diagonal)
                 a2 = a2.div(diagonal)
@@ -206,6 +214,7 @@ internal object SimdTriangularKernels : TriangularKernels {
         xOffset: Int,
         orderStride: Int,
     ) {
+        val tStep = if (transposed) 1 else n
         for (step in 0 until size) {
             val p = if (lower) size - 1 - step else step
             val at = xOffset + p * orderStride
@@ -214,7 +223,7 @@ internal object SimdTriangularKernels : TriangularKernels {
             var a2 = DoubleVector.fromArray(SPECIES, x, at + 2 * LANE)
             var a3 = DoubleVector.fromArray(SPECIES, x, at + 3 * LANE)
             if (!unitDiag) {
-                val diagonal = t[base + p * n + p]
+                val diagonal = DoubleVector.broadcast(SPECIES, t[base + p * n + p])
                 a0 = a0.mul(diagonal)
                 a1 = a1.mul(diagonal)
                 a2 = a2.mul(diagonal)
@@ -222,13 +231,16 @@ internal object SimdTriangularKernels : TriangularKernels {
             }
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
+            var tIndex = base + if (transposed) p * n + first else first * n + p
+            var from = xOffset + first * orderStride
             for (q in first until last) {
-                val coefficient = DoubleVector.broadcast(SPECIES, entry(t, base, n, transposed, p, q))
-                val from = xOffset + q * orderStride
+                val coefficient = DoubleVector.broadcast(SPECIES, t[tIndex])
                 a0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, a0)
                 a1 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + LANE), coefficient, a1)
                 a2 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 2 * LANE), coefficient, a2)
                 a3 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 3 * LANE), coefficient, a3)
+                tIndex += tStep
+                from += orderStride
             }
             a0.intoArray(x, at)
             a1.intoArray(x, at + LANE)
@@ -250,6 +262,7 @@ internal object SimdTriangularKernels : TriangularKernels {
         xOffset: Int,
         orderStride: Int,
     ) {
+        val tStep = if (transposed) 1 else n
         for (step in 0 until size) {
             val p = if (lower) size - 1 - step else step
             val at = xOffset + p * orderStride
@@ -257,10 +270,13 @@ internal object SimdTriangularKernels : TriangularKernels {
             var accumulated = if (unitDiag) own else own.mul(t[base + p * n + p])
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
+            var tIndex = base + if (transposed) p * n + first else first * n + p
+            var from = xOffset + first * orderStride
             for (q in first until last) {
-                val coefficient = DoubleVector.broadcast(SPECIES, entry(t, base, n, transposed, p, q))
-                val from = xOffset + q * orderStride
+                val coefficient = DoubleVector.broadcast(SPECIES, t[tIndex])
                 accumulated = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, accumulated)
+                tIndex += tStep
+                from += orderStride
             }
             accumulated.intoArray(x, at)
         }

@@ -4,9 +4,50 @@ package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.internal.kernels.KernelSet
 import com.eignex.koblas.internal.kernels.PanelWork
-import com.eignex.koblas.internal.operations.applyBeta
+import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
+import com.eignex.koblas.internal.storage.selectedRowEnd
+import com.eignex.koblas.internal.storage.selectedRowStart
 
-// Each routine here runs after its preparation has settled an empty operand and a zero alpha.
+// Each routine here runs after its entry point has settled an empty operand and a zero alpha.
+
+/** Scales a primitive destination window after its geometry was validated at entry. */
+internal fun scaleRegion(
+    a: DoubleArray,
+    offset: Int,
+    rows: Int,
+    columns: Int,
+    lda: Int,
+    beta: Double,
+    lower: Boolean? = null,
+) {
+    if (beta == 1.0 || rows == 0 || columns == 0) return
+    if (lower == null && lda == rows) {
+        applyBeta(a, offset, rows * columns, beta)
+        return
+    }
+    for (j in 0 until columns) {
+        val first = selectedRowStart(j, rows, lower)
+        val last = selectedRowEnd(j, rows, lower)
+        applyBeta(a, offset + first + j * lda, last - first, beta)
+    }
+}
+
+/** `v = beta * v` over the [len] entries from [off], honoring the `beta == 0` overwrite convention. */
+internal fun applyBeta(v: DoubleArray, off: Int, len: Int, beta: Double, stride: Int = 1) {
+    when {
+        beta == 0.0 -> if (stride == 1) {
+            v.fill(0.0, off, off + len)
+        } else {
+            var at = off
+            for (i in 0 until len) {
+                v[at] = 0.0
+                at += stride
+            }
+        }
+
+        beta != 1.0 -> ScalarVectorKernels.scale(v, off, beta, len, stride)
+    }
+}
 
 /** Visits [columns] in groups of at most [group], clamped to at least one. */
 internal inline fun forEachPanel(columns: Int, group: Int, action: (start: Int, width: Int) -> Unit) {
@@ -117,14 +158,19 @@ private fun symmetricCorner(
 ) {
     for (c in start until start + width) {
         val coefficient = alpha * x[xOffset + c * xStride]
-        val diagonal = a[aOffset + c + c * lda]
+        val col = aOffset + c * lda
+        val diagonal = a[col + c]
         var mirrored = 0.0
         val first = if (lower) c + 1 else start
         val last = if (lower) start + width else c
+        var yi = yOffset + first * yStride
+        var xi = xOffset + first * xStride
         for (i in first until last) {
-            val value = a[aOffset + i + c * lda]
-            y[yOffset + i * yStride] += coefficient * value
-            mirrored += value * x[xOffset + i * xStride]
+            val value = a[col + i]
+            y[yi] += coefficient * value
+            mirrored += value * x[xi]
+            yi += yStride
+            xi += xStride
         }
         y[yOffset + c * yStride] += coefficient * diagonal + alpha * mirrored
     }
@@ -190,11 +236,15 @@ internal fun KernelSet.scheduleSyr2(
     val group = panels.executionGroup(PanelWork.RankUpdate, n, n, xStep == 1 && yStep == 1)
     forEachTrianglePanel(n, group, lower, fromDiagonal = true) { start, width, window, rows ->
         forEachRankCornerColumn(start, width, lower) { c, first, end ->
-            val xc = xv[xOrigin + c * xStep]
-            val yc = yv[yOrigin + c * yStep]
+            val axc = alpha * xv[xOrigin + c * xStep]
+            val ayc = alpha * yv[yOrigin + c * yStep]
+            val col = aOffset + c * lda
+            var xi = xOrigin + first * xStep
+            var yi = yOrigin + first * yStep
             for (i in first until end) {
-                a[aOffset + i + c * lda] +=
-                    alpha * (xv[xOrigin + i * xStep] * yc + yv[yOrigin + i * yStep] * xc)
+                a[col + i] += xv[xi] * ayc + yv[yi] * axc
+                xi += xStep
+                yi += yStep
             }
         }
         panels.rankTwoUpdate(
@@ -269,8 +319,11 @@ internal fun KernelSet.scheduleSyr(
     forEachTrianglePanel(n, group, lower, fromDiagonal = true) { start, width, window, rows ->
         forEachRankCornerColumn(start, width, lower) { c, first, end ->
             val coefficient = alpha * xv[origin + c * step]
+            val col = aOffset + c * lda
+            var xi = origin + first * step
             for (i in first until end) {
-                a[aOffset + i + c * lda] += coefficient * xv[origin + i * step]
+                a[col + i] += coefficient * xv[xi]
+                xi += step
             }
         }
         panels.rankUpdate(

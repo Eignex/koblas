@@ -3,7 +3,6 @@
 package com.eignex.koblas.internal.scheduling
 
 import com.eignex.koblas.internal.kernels.KernelSet
-import com.eignex.koblas.internal.operations.scaleRegion
 import com.eignex.koblas.internal.storage.BufferPool
 import com.eignex.koblas.internal.storage.borrow
 
@@ -58,14 +57,14 @@ internal fun KernelSet.scheduleSymm(
                 this, alpha, b, bOffset + rowStart * ldb, ldb, false,
                 s, at, lds, transposeS, 1.0,
                 c, cOffset + columnStart * ldc, ldc, rows, opColumns, opRows,
-                OutputTriangle.Full, arrays,
+                null, arrays,
             )
         } else {
             productWindow(
                 this, alpha, s, at, lds, transposeS,
                 b, bOffset + columnStart, ldb, false, 1.0,
                 c, cOffset + rowStart, ldc, opRows, columns, opColumns,
-                OutputTriangle.Full, arrays,
+                null, arrays,
             )
         }
     }
@@ -84,23 +83,38 @@ internal fun KernelSet.scheduleSymm(
     }
 }
 
+/** Walk the stored triangle once sequentially and mirror each off-diagonal entry into both halves. */
 private fun expandSymmetric(
     a: DoubleArray,
-    order: Int,
+    lda: Int,
     lower: Boolean,
     start: Int,
     size: Int,
     square: DoubleArray,
     offset: Int,
 ) {
-    for (column in 0 until size) {
-        for (row in 0 until size) {
-            val stored = if (lower == (row >= column)) {
-                a[offset + start + row + (start + column) * order]
-            } else {
-                a[offset + start + column + (start + row) * order]
+    val base = offset + start + start * lda
+    if (lower) {
+        for (column in 0 until size) {
+            val col = base + column * lda
+            val dstCol = column * size
+            square[dstCol + column] = a[col + column]
+            for (row in column + 1 until size) {
+                val value = a[col + row]
+                square[dstCol + row] = value
+                square[row * size + column] = value
             }
-            square[row + column * size] = stored
+        }
+    } else {
+        for (column in 0 until size) {
+            val col = base + column * lda
+            val dstCol = column * size
+            for (row in 0 until column) {
+                val value = a[col + row]
+                square[dstCol + row] = value
+                square[row * size + column] = value
+            }
+            square[dstCol + column] = a[col + column]
         }
     }
 }
