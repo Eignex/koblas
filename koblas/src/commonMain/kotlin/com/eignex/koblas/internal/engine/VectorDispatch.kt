@@ -50,17 +50,6 @@ internal class VectorDispatch(
         }
     }
 
-    // Final per-operation contiguous thresholds let C2 fold owned-engine dispatch without array loads.
-    private val dotMin: Int = ownedAdjacentMin[Dot.ordinal]
-    private val nrm2Min: Int = ownedAdjacentMin[Nrm2.ordinal]
-    private val asumMin: Int = ownedAdjacentMin[Asum.ordinal]
-    private val iamaxMin: Int = ownedAdjacentMin[Iamax.ordinal]
-    private val axpyMin: Int = ownedAdjacentMin[Axpy.ordinal]
-    private val scaleMin: Int = ownedAdjacentMin[Scale.ordinal]
-    private val swapMin: Int = ownedAdjacentMin[Swap.ordinal]
-    private val rotMin: Int = ownedAdjacentMin[Rot.ordinal]
-    private val copyMin: Int = ownedAdjacentMin[Copy.ordinal]
-
     fun providerFor(operation: EngineImplementation, length: Int, contiguous: Boolean): VectorKernels {
         val i = operation.ordinal
         val h = host
@@ -75,14 +64,10 @@ internal class VectorDispatch(
     /** A constant scalar receiver keeps short portable calls inlineable. */
     private inline fun <R> withVector(
         operation: EngineImplementation,
-        ownedMin: Int,
         length: Int,
         contiguous: Boolean = true,
         action: (VectorKernels) -> R,
     ): R {
-        if (host == null && contiguous) {
-            return if (ownedMin >= 0 && length >= ownedMin) action(leaf) else action(ScalarVectorKernels)
-        }
         val provider = providerFor(operation, length, contiguous)
         return if (provider === ScalarVectorKernels) action(ScalarVectorKernels) else action(provider)
     }
@@ -95,18 +80,18 @@ internal class VectorDispatch(
         len: Int,
         aStride: Int,
         bStride: Int,
-    ): Double = withVector(Dot, dotMin, len, aStride == 1 && bStride == 1) {
+    ): Double = withVector(Dot, len, aStride == 1 && bStride == 1) {
         it.dot(a, aOff, b, bOff, len, aStride, bStride)
     }
 
     override fun nrm2(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double =
-        withVector(Nrm2, nrm2Min, len, vStride == 1) { it.nrm2(v, vOff, len, vStride) }
+        withVector(Nrm2, len, vStride == 1) { it.nrm2(v, vOff, len, vStride) }
 
     override fun asum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double =
-        withVector(Asum, asumMin, len, vStride == 1) { it.asum(v, vOff, len, vStride) }
+        withVector(Asum, len, vStride == 1) { it.asum(v, vOff, len, vStride) }
 
     override fun iamax(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Int =
-        withVector(Iamax, iamaxMin, len, vStride == 1) { it.iamax(v, vOff, len, vStride) }
+        withVector(Iamax, len, vStride == 1) { it.iamax(v, vOff, len, vStride) }
 
     override fun axpy(
         y: DoubleArray,
@@ -117,15 +102,15 @@ internal class VectorDispatch(
         len: Int,
         yStride: Int,
         xStride: Int,
-    ) = withVector(Axpy, axpyMin, len, yStride == 1 && xStride == 1) {
+    ) = withVector(Axpy, len, yStride == 1 && xStride == 1) {
         it.axpy(y, yOff, alpha, x, xOff, len, yStride, xStride)
     }
 
     override fun scale(v: DoubleArray, vOff: Int, alpha: Double, len: Int, vStride: Int) =
-        withVector(Scale, scaleMin, len, vStride == 1) { it.scale(v, vOff, alpha, len, vStride) }
+        withVector(Scale, len, vStride == 1) { it.scale(v, vOff, alpha, len, vStride) }
 
     override fun swap(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int, aStride: Int, bStride: Int) =
-        withVector(Swap, swapMin, len, aStride == 1 && bStride == 1) {
+        withVector(Swap, len, aStride == 1 && bStride == 1) {
             it.swap(a, aOff, b, bOff, len, aStride, bStride)
         }
 
@@ -139,12 +124,12 @@ internal class VectorDispatch(
         s: Double,
         xStride: Int,
         yStride: Int,
-    ) = withVector(Rot, rotMin, len, xStride == 1 && yStride == 1) {
+    ) = withVector(Rot, len, xStride == 1 && yStride == 1) {
         it.rot(x, xOff, y, yOff, len, c, s, xStride, yStride)
     }
 
     override fun copy(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int, aStride: Int, bStride: Int) =
-        withVector(Copy, copyMin, len, aStride == 1 && bStride == 1) {
+        withVector(Copy, len, aStride == 1 && bStride == 1) {
             it.copy(a, aOff, b, bOff, len, aStride, bStride)
         }
 }

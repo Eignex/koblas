@@ -29,6 +29,28 @@ internal object SimdVectorOps {
     /** Contiguous vector scaling `v *= alpha`. */
     fun scale(v: DoubleArray, vOff: Int, alpha: Double, len: Int) {
         if (alpha == 1.0) return
+        if (len >= STREAM_UNROLL_MIN) {
+            scaleUnrolled(v, vOff, alpha, len)
+        } else {
+            scaleOne(v, vOff, alpha, len)
+        }
+    }
+
+    private fun scaleOne(v: DoubleArray, vOff: Int, alpha: Double, len: Int) {
+        val factor = DoubleVector.broadcast(SPECIES, alpha)
+        var i = 0
+        val bound = SPECIES.loopBound(len)
+        while (i < bound) {
+            DoubleVector.fromArray(SPECIES, v, vOff + i).mul(factor).intoArray(v, vOff + i)
+            i += LANE
+        }
+        while (i < len) {
+            v[vOff + i] *= alpha
+            i++
+        }
+    }
+
+    private fun scaleUnrolled(v: DoubleArray, vOff: Int, alpha: Double, len: Int) {
         val factor = DoubleVector.broadcast(SPECIES, alpha)
         val unrolled = len - len % (4 * LANE)
         val vUnrolledEnd = vOff + unrolled
@@ -141,8 +163,8 @@ internal object SimdVectorOps {
     fun axpy(y: DoubleArray, yOff: Int, alpha: Double, x: DoubleArray, xOff: Int, len: Int) {
         if (alpha == 0.0) return
         when {
-            len >= ALIGNMENT_MIN -> axpyAligned(y, yOff, alpha, x, xOff, len)
-            len >= UNROLL_MIN -> axpyUnrolled(y, yOff, alpha, x, xOff, len)
+            len >= STREAM_ALIGNMENT_MIN -> axpyAligned(y, yOff, alpha, x, xOff, len)
+            len >= STREAM_UNROLL_MIN -> axpyUnrolled(y, yOff, alpha, x, xOff, len)
             else -> updateOne(x, xOff, len, y, yOff, alpha)
         }
     }
@@ -211,8 +233,12 @@ internal object SimdVectorOps {
     /** Run length for four accumulators, scaled by the machine's lane count. */
     private val UNROLL_MIN = 32 * LANE
 
+    /** Run length where four-way streaming unrolling amortizes its wider loop setup. */
+    private const val STREAM_UNROLL_MIN = 256
+
     // Peeling trades aligned loads for scalar work at both ends; short windows do not amortise it.
     private const val ALIGNMENT_MIN = 4_096
+    private const val STREAM_ALIGNMENT_MIN = 16_384
     private const val IAMAX_ALIGNMENT_MIN = 65_536
 
     /**
