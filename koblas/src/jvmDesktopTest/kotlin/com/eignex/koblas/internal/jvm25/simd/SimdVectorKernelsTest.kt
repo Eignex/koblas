@@ -30,7 +30,7 @@ class SimdVectorKernelsTest {
     }
 
     @Test
-    fun `elementwise operations without vector bodies stay with the portable loops`() {
+    fun `elementwise operations reach the vector kernel on the exact SIMD arm`() {
         if (!simdAvailable) return skipped()
 
         for (operation in listOf(
@@ -38,7 +38,7 @@ class SimdVectorKernelsTest {
             EngineImplementation.Swap,
             EngineImplementation.Rot,
         )) {
-            assertEquals(ScalarVectorKernels.name, reached(operation, WIDE), "$operation named a vector kernel")
+            assertEquals(simdKernels.vectors.name, reached(operation, WIDE), "$operation missed the vector kernel")
         }
     }
 

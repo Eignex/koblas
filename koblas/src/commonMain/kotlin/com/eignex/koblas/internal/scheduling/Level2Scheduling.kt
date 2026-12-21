@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList")
+@file:Suppress("LongParameterList") // Validated BLAS operands and portable matrix schedules.
 
 package com.eignex.koblas.internal.scheduling
 
@@ -8,6 +8,9 @@ import com.eignex.koblas.internal.kernels.scalar.ScalarVectorKernels
 import com.eignex.koblas.internal.storage.selectedRowEnd
 import com.eignex.koblas.internal.storage.selectedRowStart
 
+// Each routine here runs after its entry point has settled an empty operand and a zero alpha.
+
+/** Scales a primitive destination window after its geometry was validated at entry. */
 internal fun scaleRegion(
     a: DoubleArray,
     offset: Int,
@@ -29,7 +32,7 @@ internal fun scaleRegion(
     }
 }
 
-// Zero beta must overwrite without reading the destination.
+/** `v = beta * v` over the [len] entries from [off], honoring the `beta == 0` overwrite convention. */
 internal fun applyBeta(v: DoubleArray, off: Int, len: Int, beta: Double, stride: Int = 1) {
     when {
         beta == 0.0 -> if (stride == 1) {
@@ -46,6 +49,7 @@ internal fun applyBeta(v: DoubleArray, off: Int, len: Int, beta: Double, stride:
     }
 }
 
+/** Visits [columns] in groups of at most [group], clamped to at least one. */
 internal inline fun forEachPanel(columns: Int, group: Int, action: (start: Int, width: Int) -> Unit) {
     val step = maxOf(1, group)
     var start = 0
@@ -56,6 +60,13 @@ internal inline fun forEachPanel(columns: Int, group: Int, action: (start: Int, 
     }
 }
 
+/** Row strip kept resident in L1 cache across column panels of large Level 2 routines. */
+private const val LEVEL2_ROW_BLOCK = 2048
+
+/** Minimum columns before gathering a strided vector into a contiguous strip pays for the copy. */
+private const val LEVEL2_GATHER_MIN_COLUMNS = 8
+
+/** Matrix snapshots can reach the same panel schedule without a transient matrix container. */
 internal fun KernelSet.scheduleGemv(
     alpha: Double,
     a: DoubleArray,
@@ -74,27 +85,124 @@ internal fun KernelSet.scheduleGemv(
 ) {
     val panels = this.panels
     if (transpose) {
-        forEachPanel(
-            columns,
-            panels.executionGroup(PanelWork.MultiDot, rows, columns, xStride == 1),
-        ) { start, width ->
-            panels.multiDot(
-                alpha, a, aOffset + start * lda, lda, x,
-                xOffset, xStride, rows, width, beta, y,
-                yOffset + start * yStride, yStride,
-            )
+        val stripRows = minOf(rows, LEVEL2_ROW_BLOCK)
+        val gatherX = xStride != 1 && columns >= LEVEL2_GATHER_MIN_COLUMNS && panels.gathersMultiDot(stripRows)
+        if (gatherX) {
+            val scratch = DoubleArray(stripRows)
+            val group = panels.executionGroup(PanelWork.MultiDot, stripRows, columns, true)
+            forEachPanel(rows, LEVEL2_ROW_BLOCK) { rowStart, rowCount ->
+                gatherVector(x, xOffset + rowStart * xStride, xStride, rowCount, scratch)
+                val stripBeta = if (rowStart == 0) beta else 1.0
+                forEachPanel(columns, group) { start, width ->
+                    panels.multiDot(
+                        alpha, a, aOffset + rowStart + start * lda, lda, scratch,
+                        0, 1, rowCount, width, stripBeta, y,
+                        yOffset + start * yStride, yStride,
+                    )
+                }
+            }
+            return
+        }
+        val group = panels.executionGroup(PanelWork.MultiDot, stripRows, columns, xStride == 1)
+        if (rows > LEVEL2_ROW_BLOCK && columns > 1) {
+            forEachPanel(rows, LEVEL2_ROW_BLOCK) { rowStart, rowCount ->
+                val stripBeta = if (rowStart == 0) beta else 1.0
+                forEachPanel(columns, group) { start, width ->
+                    panels.multiDot(
+                        alpha, a, aOffset + rowStart + start * lda, lda, x,
+                        xOffset + rowStart * xStride, xStride, rowCount, width, stripBeta, y,
+                        yOffset + start * yStride, yStride,
+                    )
+                }
+            }
+        } else {
+            forEachPanel(columns, group) { start, width ->
+                panels.multiDot(
+                    alpha, a, aOffset + start * lda, lda, x,
+                    xOffset, xStride, rows, width, beta, y,
+                    yOffset + start * yStride, yStride,
+                )
+            }
         }
     } else {
-        applyBeta(y, yOffset, rows, beta, yStride)
-        forEachPanel(
-            columns,
-            panels.executionGroup(PanelWork.ColumnUpdate, rows, columns, yStride == 1),
-        ) { start, width ->
-            panels.columnUpdate(
-                alpha, a, aOffset + start * lda, lda, x,
-                xOffset + start * xStride, xStride, rows, width, y, yOffset, yStride,
-            )
+        val stripRows = minOf(rows, LEVEL2_ROW_BLOCK)
+        val stageY = yStride != 1 && columns >= LEVEL2_GATHER_MIN_COLUMNS && panels.gathersMultiDot(stripRows)
+        if (stageY) {
+            val scratch = DoubleArray(stripRows)
+            val group = panels.executionGroup(PanelWork.ColumnUpdate, stripRows, columns, true)
+            forEachPanel(rows, LEVEL2_ROW_BLOCK) { rowStart, rowCount ->
+                val yStripOff = yOffset + rowStart * yStride
+                stageScaledVector(y, yStripOff, yStride, rowCount, beta, scratch)
+                forEachPanel(columns, group) { start, width ->
+                    panels.columnUpdate(
+                        alpha, a, aOffset + rowStart + start * lda, lda, x,
+                        xOffset + start * xStride, xStride, rowCount, width, scratch, 0, 1,
+                    )
+                }
+                scatterVector(scratch, y, yStripOff, yStride, rowCount)
+            }
+            return
         }
+        val group = panels.executionGroup(PanelWork.ColumnUpdate, stripRows, columns, yStride == 1)
+        if (rows > LEVEL2_ROW_BLOCK && columns > group) {
+            forEachPanel(rows, LEVEL2_ROW_BLOCK) { rowStart, rowCount ->
+                val yStripOff = yOffset + rowStart * yStride
+                applyBeta(y, yStripOff, rowCount, beta, yStride)
+                forEachPanel(columns, group) { start, width ->
+                    panels.columnUpdate(
+                        alpha, a, aOffset + rowStart + start * lda, lda, x,
+                        xOffset + start * xStride, xStride, rowCount, width, y, yStripOff, yStride,
+                    )
+                }
+            }
+        } else {
+            applyBeta(y, yOffset, rows, beta, yStride)
+            forEachPanel(columns, group) { start, width ->
+                panels.columnUpdate(
+                    alpha, a, aOffset + start * lda, lda, x,
+                    xOffset + start * xStride, xStride, rows, width, y, yOffset, yStride,
+                )
+            }
+        }
+    }
+}
+
+private fun gatherVector(source: DoubleArray, offset: Int, stride: Int, count: Int, destination: DoubleArray) {
+    var from = offset
+    for (i in 0 until count) {
+        destination[i] = source[from]
+        from += stride
+    }
+}
+
+private fun stageScaledVector(
+    source: DoubleArray,
+    offset: Int,
+    stride: Int,
+    count: Int,
+    beta: Double,
+    destination: DoubleArray,
+) {
+    when (beta) {
+        0.0 -> destination.fill(0.0, 0, count)
+
+        1.0 -> gatherVector(source, offset, stride, count, destination)
+
+        else -> {
+            var from = offset
+            for (i in 0 until count) {
+                destination[i] = beta * source[from]
+                from += stride
+            }
+        }
+    }
+}
+
+private fun scatterVector(source: DoubleArray, destination: DoubleArray, offset: Int, stride: Int, count: Int) {
+    var to = offset
+    for (i in 0 until count) {
+        destination[to] = source[i]
+        to += stride
     }
 }
 
@@ -120,17 +228,34 @@ internal fun KernelSet.scheduleSymv(
     forEachTrianglePanel(n, group, lower, fromDiagonal = false) { start, width, window, rows ->
         symmetricCorner(alpha, a, aOffset, lda, x, xOffset, xStride, y, yOffset, yStride, start, width, lower)
         if (rows > 0) {
-            panels.coupledUpdateDot(
-                alpha, a, aOffset + window + start * lda, lda, x,
-                xOffset + window * xStride, rows, width, y, yOffset + window * yStride, x,
-                xOffset + start * xStride, y, yOffset + start * yStride, xStride, yStride,
-                xStride, yStride,
-            )
+            if (rows > LEVEL2_ROW_BLOCK) {
+                forEachPanel(rows, LEVEL2_ROW_BLOCK) { rowOffset, rowCount ->
+                    val strip = window + rowOffset
+                    panels.coupledUpdateDot(
+                        alpha, a, aOffset + strip + start * lda, lda, x,
+                        xOffset + strip * xStride, rowCount, width, y, yOffset + strip * yStride, x,
+                        xOffset + start * xStride, y, yOffset + start * yStride, xStride, yStride,
+                        xStride, yStride,
+                    )
+                }
+            } else {
+                panels.coupledUpdateDot(
+                    alpha, a, aOffset + window + start * lda, lda, x,
+                    xOffset + window * xStride, rows, width, y, yOffset + window * yStride, x,
+                    xOffset + start * xStride, y, yOffset + start * yStride, xStride, yStride,
+                    xStride, yStride,
+                )
+            }
         }
     }
 }
 
-// The panel excludes its diagonal block. Off-diagonal entries here contribute to both mirrored positions.
+/**
+ * The square block where a group's own columns and rows meet, which the shared window cannot reach.
+ *
+ * Every stored position in it contributes twice, once down its column and once along the mirrored row,
+ * except the diagonal which is its own mirror.
+ */
 private fun symmetricCorner(
     alpha: Double,
     a: DoubleArray,
@@ -181,14 +306,33 @@ internal fun KernelSet.scheduleGer(
     columns: Int,
 ) {
     val panels = this.panels
-    forEachPanel(
-        columns,
-        panels.executionGroup(PanelWork.RankUpdate, rows, columns, sxStride == 1),
-    ) { start, width ->
+    val stripRows = minOf(rows, LEVEL2_ROW_BLOCK)
+    val gatherX = sxStride != 1 && columns >= LEVEL2_GATHER_MIN_COLUMNS && panels.gathersMultiDot(stripRows)
+    if (gatherX) {
+        val scratch = DoubleArray(stripRows)
+        forEachPanel(rows, LEVEL2_ROW_BLOCK) { rowStart, rowCount ->
+            gatherVector(sx, sxOffset + rowStart * sxStride, sxStride, rowCount, scratch)
+            panels.rankUpdate(
+                alpha, a, aOffset + rowStart, lda,
+                scratch, 0, 1, rowCount, columns,
+                sy, syOffset, syStride,
+            )
+        }
+        return
+    }
+    if (rows > LEVEL2_ROW_BLOCK && columns > 1) {
+        forEachPanel(rows, LEVEL2_ROW_BLOCK) { rowStart, rowCount ->
+            panels.rankUpdate(
+                alpha, a, aOffset + rowStart, lda,
+                sx, sxOffset + rowStart * sxStride, sxStride, rowCount, columns,
+                sy, syOffset, syStride,
+            )
+        }
+    } else {
         panels.rankUpdate(
-            alpha, a, aOffset + start * lda, lda,
-            sx, sxOffset, sxStride, rows, width,
-            sy, syOffset + start * syStride, syStride,
+            alpha, a, aOffset, lda,
+            sx, sxOffset, sxStride, rows, columns,
+            sy, syOffset, syStride,
         )
     }
 }
@@ -245,6 +389,7 @@ internal fun KernelSet.scheduleSyr2(
     }
 }
 
+/** Solve `op(T) · x = b` or multiply `x = op(T) · x` in place. */
 internal fun KernelSet.scheduleTriangularVector(
     a: DoubleArray,
     aOffset: Int,

@@ -7,7 +7,10 @@ import com.eignex.koblas.internal.kernels.scalar.ScalarPanelKernels
 import kotlin.random.Random
 import kotlin.test.*
 
-// Vary the group width independently of the scalar arithmetic.
+/**
+ * A backend that recommends a grouping of its own, so the shared traversal runs at widths no production
+ * backend chooses. The arithmetic stays the portable backend's, since the scheduling is what is under test.
+ */
 private class RegroupedPanels(private val group: Int) : PanelKernels by ScalarPanelKernels {
     override val name: String get() = "regrouped($group)"
 
@@ -78,6 +81,7 @@ class Level2SchedulingTest {
             for (n in intArrayOf(1, 2, 7, 16)) {
                 for (alpha in doubleArrayOf(0.0, 1.0, 0.75)) {
                     for (beta in doubleArrayOf(0.0, 1.0, -0.5)) {
+                        // The unselected triangle holds NaN, so any read of it poisons the result.
                         val (full, poisoned) = poisonedSymmetric(rng, n, lower)
                         val x = randomVector(n, rng)
                         val y0 = DoubleArray(n) { if (beta == 0.0) Double.NaN else rng.nextDouble(-1.0, 1.0) }
@@ -172,6 +176,7 @@ class Level2SchedulingTest {
         }
     }
 
+    // A vector with a step reaches the panel without a copy, so the panel has to address its window.
     @Test
     fun `a strided rank update agrees with the reference`() {
         val rng = Random(20260924)
@@ -195,9 +200,53 @@ class Level2SchedulingTest {
         }
     }
 
+    @Test
+    fun `strided and large row-blocked gemv and ger agree with the reference`() = withEngines { blas ->
+        val rng = Random(20260925)
+        for ((rows, cols) in listOf(19 to 13, 2100 to 12)) {
+            val a = randomMatrix(rows, cols, rng)
+            for (transpose in booleanArrayOf(false, true)) {
+                val xLen = if (transpose) rows else cols
+                val yLen = if (transpose) cols else rows
+                val xBuf = randomVector(2 * xLen + 3, rng)
+                val yBuf = randomVector(2 * yLen + 3, rng)
+                for (stride in intArrayOf(1, 2, -2)) {
+                    val xOff = if (stride > 0) 1 else 2 * xLen
+                    val yOff = if (stride > 0) 1 else 2 * yLen
+                    val xDense = DoubleArray(xLen) { xBuf[xOff + it * stride] }
+                    for (beta in doubleArrayOf(0.0, 1.0, -0.5)) {
+                        val expected = DoubleArray(yLen) { yBuf[yOff + it * stride] }
+                        ReferenceBlas.gemv(0.75, a, xDense, beta, expected, transpose)
+                        val actualBuf = yBuf.copyOf()
+                        blas.gemv(
+                            rows, cols, 0.75, a.values, xBuf, beta, actualBuf,
+                            transpose = transpose, xOffset = xOff, xStride = stride, yOffset = yOff, yStride = stride,
+                        )
+                        val actual = DoubleArray(yLen) { actualBuf[yOff + it * stride] }
+                        assertClose(expected, actual, "gemv ${rows}x$cols t=$transpose stride=$stride beta=$beta")
+                    }
+                }
+            }
+            val xBuf = randomVector(2 * rows + 3, rng)
+            val yBuf = randomVector(2 * cols + 3, rng)
+            val xDense = DoubleArray(rows) { xBuf[1 + it * 2] }
+            val yDense = DoubleArray(cols) { yBuf[1 + it * 2] }
+            val expectedGer = a.copyOf()
+            ReferenceBlas.ger(0.75, xDense, yDense, expectedGer)
+            val actualGer = a.copyOf()
+            blas.ger(rows, cols, 0.75, xBuf, yBuf, actualGer.values, xOffset = 1, xStride = 2, yOffset = 1, yStride = 2)
+            assertClose(expectedGer.values, actualGer.values, "ger ${rows}x$cols strided")
+        }
+    }
+
+    /** The shared traversal under a backend recommending [group] columns, with the portable arithmetic. */
     private fun regrouped(group: Int): KoblasEngine = engineWithKernels(panels = RegroupedPanels(group))
 
-    // Scale the strict triangle by 1/n to keep large unit triangular systems well conditioned.
+    /**
+     * Shrinks the strict triangle by the order so the diagonal dominates. A random unit triangle is
+     * exponentially ill-conditioned in its order, so a solve past a few dozen steps would test the matrix
+     * rather than the routine.
+     */
     private fun dominateStrictPart(t: DenseMatrix, explicit: DenseMatrix, n: Int, lower: Boolean) {
         for (j in 0 until n) {
             for (i in 0 until n) {
@@ -210,6 +259,10 @@ class Level2SchedulingTest {
     }
 
     private companion object {
+        /**
+         * Groupings at every width a traversal could get wrong: one column, a pair, odd widths either side of
+         * the production groups, and one wider than any order below.
+         */
         val GROUPS = intArrayOf(1, 2, 3, 5, 7, 64)
 
         val ORDERS = intArrayOf(0, 1, 2, 3, 5, 8, 9, 17)

@@ -164,13 +164,13 @@ private fun blockedProductCore(
     forEachPanel(n, blockColumns) columns@{ column, columnCount ->
         if (outsideTriangle(0, m, column, columnCount, lower)) return@columns
         forEachPanel(k, blockDepth) { step, depth ->
-            packLeftPanel(b, bOffset, ldb, !transposeB, column, step, columnCount, depth, right, 0, tileColumns)
+            kernels.packPanel(b, bOffset, ldb, !transposeB, column, step, columnCount, depth, right, 0, tileColumns)
             val leftStride = depth * tileRows
             val rightStride = depth * tileColumns
             val blockBeta = if (step == 0) beta else 1.0
             forEachPanel(m, blockRows) rows@{ row, rowCount ->
                 if (outsideTriangle(row, rowCount, column, columnCount, lower)) return@rows
-                packLeftPanel(a, aOffset, lda, transposeA, row, step, rowCount, depth, left, 0, tileRows)
+                kernels.packPanel(a, aOffset, lda, transposeA, row, step, rowCount, depth, left, 0, tileRows)
                 if (insideTriangle(row, rowCount, column, columnCount, lower)) {
                     kernels.productBlock(
                         alpha, left, 0, leftStride, right, 0, rightStride,
@@ -187,7 +187,110 @@ private fun blockedProductCore(
     }
 }
 
-/** Only tiles crossing the diagonal need a temporary buffer and a selective merge. */
+/** Fused blocked SYR2K accumulating `A·Bᵀ + B·Aᵀ` per destination block while C stays cache-resident. */
+internal fun fusedSyr2kWindow(
+    kernels: KernelSet,
+    alpha: Double,
+    a: DoubleArray,
+    aOffset: Int,
+    lda: Int,
+    b: DoubleArray,
+    bOffset: Int,
+    ldb: Int,
+    transpose: Boolean,
+    beta: Double,
+    c: DoubleArray,
+    cOffset: Int,
+    ldc: Int,
+    m: Int,
+    n: Int,
+    k: Int,
+    lower: Boolean,
+    arrays: BufferPool?,
+) {
+    if (m <= 0 || n <= 0) return
+    if (k <= 0) {
+        scaleRegion(c, cOffset, m, n, ldc, beta, lower)
+        return
+    }
+    val products = kernels.products
+    if (!products.packsProduct(m, n, k)) {
+        directProduct(
+            kernels.panels, alpha, a, aOffset, lda, transpose, b, bOffset, ldb, !transpose,
+            beta, c, cOffset, ldc, m, n, k, lower, arrays,
+        )
+        directProduct(
+            kernels.panels, alpha, b, bOffset, ldb, transpose, a, aOffset, lda, !transpose,
+            1.0, c, cOffset, ldc, m, n, k, lower, arrays,
+        )
+        return
+    }
+    val blockRows = productBlockRows(products, m)
+    val blockColumns = productBlockColumns(products, n)
+    val blockDepth = productBlockDepth(k)
+    val leftSize = arrays.scratchCapacity(blockRows * blockDepth)
+    val rightSize = arrays.scratchCapacity(blockColumns * blockDepth)
+    val edgeSize = products.tileRows * products.tileColumns
+    val tileRows = products.tileRows
+    val tileColumns = products.tileColumns
+    arrays.borrow(leftSize) { left ->
+        arrays.borrow(rightSize) { rightB ->
+            arrays.borrow(rightSize) { rightA ->
+                arrays.borrow(edgeSize) { edge ->
+                    forEachPanel(n, blockColumns) columns@{ column, columnCount ->
+                        if (outsideTriangle(0, m, column, columnCount, lower)) return@columns
+                        forEachPanel(k, blockDepth) { step, depth ->
+                            products.packPanel(
+                                b, bOffset, ldb, transpose, column, step, columnCount, depth, rightB, 0, tileColumns,
+                            )
+                            products.packPanel(
+                                a, aOffset, lda, transpose, column, step, columnCount, depth, rightA, 0, tileColumns,
+                            )
+                            val leftStride = depth * tileRows
+                            val rightStride = depth * tileColumns
+                            val blockBeta = if (step == 0) beta else 1.0
+                            forEachPanel(m, blockRows) rows@{ row, rowCount ->
+                                if (outsideTriangle(row, rowCount, column, columnCount, lower)) return@rows
+                                products.packPanel(
+                                    a, aOffset, lda, transpose, row, step, rowCount, depth, left, 0, tileRows,
+                                )
+                                if (insideTriangle(row, rowCount, column, columnCount, lower)) {
+                                    products.productBlock(
+                                        alpha, left, 0, leftStride, rightB, 0, rightStride,
+                                        rowCount, columnCount, depth, blockBeta, c, cOffset + row + column * ldc, ldc,
+                                    )
+                                } else {
+                                    selectedBlock(
+                                        products, alpha, left, leftStride, rightB, rightStride,
+                                        row, rowCount, column, columnCount, depth, blockBeta,
+                                        c, cOffset, ldc, lower, edge,
+                                    )
+                                }
+                                products.packPanel(
+                                    b, bOffset, ldb, transpose, row, step, rowCount, depth, left, 0, tileRows,
+                                )
+                                if (insideTriangle(row, rowCount, column, columnCount, lower)) {
+                                    products.productBlock(
+                                        alpha, left, 0, leftStride, rightA, 0, rightStride,
+                                        rowCount, columnCount, depth, 1.0, c, cOffset + row + column * ldc, ldc,
+                                    )
+                                } else {
+                                    selectedBlock(
+                                        products, alpha, left, leftStride, rightA, rightStride,
+                                        row, rowCount, column, columnCount, depth, 1.0,
+                                        c, cOffset, ldc, lower, edge,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Only tiles crossing the diagonal need a temporary buffer; contiguous inside-triangle strips are batched. */
 private fun selectedBlock(
     kernels: PackedProductKernels,
     alpha: Double,
@@ -212,16 +315,29 @@ private fun selectedBlock(
     forEachPanel(columnCount, kernels.tileColumns) { tileColumn, columns ->
         val from = column + tileColumn
         var leftTile = 0
-        forEachPanel(rowCount, tileRows) tiles@{ tileRow, rows ->
+        var stripStartRow = -1
+        var stripStartTile = 0
+        var stripRows = 0
+        forEachPanel(rowCount, tileRows) { tileRow, rows ->
             val at = row + tileRow
             if (!outsideTriangle(at, rows, from, columns, lower)) {
-                val target = cOffset + at + from * ldc
                 if (insideTriangle(at, rows, from, columns, lower)) {
-                    kernels.productBlock(
-                        alpha, leftPanel, leftTile, leftStride, rightPanel, rightTile, rightStride,
-                        rows, columns, depth, beta, c, target, ldc,
-                    )
+                    if (stripStartRow < 0) {
+                        stripStartRow = at
+                        stripStartTile = leftTile
+                        stripRows = rows
+                    } else {
+                        stripRows += rows
+                    }
                 } else {
+                    if (stripStartRow >= 0) {
+                        kernels.productBlock(
+                            alpha, leftPanel, stripStartTile, leftStride, rightPanel, rightTile, rightStride,
+                            stripRows, columns, depth, beta, c, cOffset + stripStartRow + from * ldc, ldc,
+                        )
+                        stripStartRow = -1
+                    }
+                    val target = cOffset + at + from * ldc
                     kernels.productBlock(
                         alpha, leftPanel, leftTile, leftStride, rightPanel, rightTile, rightStride,
                         rows, columns, depth, 0.0, edge, 0, tileRows,
@@ -230,6 +346,12 @@ private fun selectedBlock(
                 }
             }
             leftTile += leftStride
+        }
+        if (stripStartRow >= 0) {
+            kernels.productBlock(
+                alpha, leftPanel, stripStartTile, leftStride, rightPanel, rightTile, rightStride,
+                stripRows, columns, depth, beta, c, cOffset + stripStartRow + from * ldc, ldc,
+            )
         }
         rightTile += rightStride
     }
@@ -295,20 +417,18 @@ private fun directProduct(
     }
     val chunk = minOf(m, PRODUCT_BLOCK_ROWS)
     val group = panels.executionGroup(PanelWork.ColumnUpdate, chunk, k)
-    arrays.borrow(arrays.scratchCapacity(chunk)) { accumulated ->
-        forEachProductColumn(m, n, lower) { column, first, rows ->
-            val coefficients = bOffset + column * columnStride
-            forEachPanel(rows, chunk) { offset, height ->
-                val row = first + offset
-                accumulated.fill(0.0, 0, height)
-                forEachPanel(k, group) { step, width ->
-                    panels.columnUpdate(
-                        1.0, a, aOffset + row + step * lda, lda,
-                        b, coefficients + step * coefficientStride, coefficientStride,
-                        height, width, accumulated, 0, 1,
-                    )
-                }
-                writeScaledColumn(alpha, accumulated, beta, c, cOffset + row + column * ldc, height)
+    forEachProductColumn(m, n, lower) { column, first, rows ->
+        val coefficients = bOffset + column * columnStride
+        forEachPanel(rows, chunk) { offset, height ->
+            val row = first + offset
+            val target = cOffset + row + column * ldc
+            applyBeta(c, target, height, beta)
+            forEachPanel(k, group) { step, width ->
+                panels.columnUpdate(
+                    alpha, a, aOffset + row + step * lda, lda,
+                    b, coefficients + step * coefficientStride, coefficientStride,
+                    height, width, c, target, 1,
+                )
             }
         }
     }
@@ -374,21 +494,6 @@ private inline fun forEachProductColumn(
 }
 
 internal const val DIRECT_GATHER_MINIMUM_ROWS: Int = 8
-
-private fun writeScaledColumn(
-    alpha: Double,
-    accumulated: DoubleArray,
-    beta: Double,
-    c: DoubleArray,
-    at: Int,
-    rows: Int,
-) {
-    if (beta == 0.0) {
-        for (i in 0 until rows) c[at + i] = alpha * accumulated[i]
-    } else {
-        for (i in 0 until rows) c[at + i] = alpha * accumulated[i] + beta * c[at + i]
-    }
-}
 
 /** Round only reusable panels so shrinking windows can share storage across successive products. */
 internal fun BufferPool?.scratchCapacity(size: Int): Int {

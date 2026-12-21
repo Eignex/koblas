@@ -18,7 +18,8 @@ internal class VectorDispatch(
     private val ownedAdjacentMin = IntArray(EngineImplementation.VECTOR_COUNT) { i ->
         val op = EngineImplementation.entries[i]
         if (leaf !== ScalarVectorKernels && op in leaf.implementations) {
-            maxOf(leaf.minimumLength(op), tuning?.simdMinimum(op) ?: 0)
+            val tuned = tuning?.simdMinimum(op) ?: 0
+            if (tuned < 0) -1 else maxOf(leaf.minimumLength(op), tuned)
         } else {
             -1
         }

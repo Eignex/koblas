@@ -23,8 +23,11 @@ internal object SimdTriangularKernels : TriangularKernels {
 
     private const val FOUR_BLOCKS = 4
 
+    /** Narrow 2-lane units have 32 registers and carry eight blocks (16 sides) together. */
+    private const val EIGHT_BLOCKS = 8
+
     override fun rightHandSideGroup(order: Int, sides: Int): Int {
-        val recommended = GROUP_BLOCKS * LANE
+        val recommended = (if (LANE <= 2) EIGHT_BLOCKS else GROUP_BLOCKS) * LANE
         if (sides in 1 until recommended) return sides
         return if (sides < 1) 1 else recommended
     }
@@ -70,7 +73,16 @@ internal object SimdTriangularKernels : TriangularKernels {
         var lane = 0
         if (rhsStride == 1 && sides >= LANE) {
             val bound = sides - sides % LANE
-            // Unfused four-block compilation exceeds the JIT budget and materializes vectors on the heap.
+            // Unfused multi-block compilation exceeds the JIT budget and materializes vectors on the heap.
+            while (LANE <= 2 && hardwareFusedMultiplyAdd && lane + EIGHT_BLOCKS * LANE <= bound) {
+                val at = xOffset + lane
+                if (solve) {
+                    solveEight(t, n, base, size, transposed, lower, unitDiag, x, at, orderStride)
+                } else {
+                    multiplyEight(t, n, base, size, transposed, lower, unitDiag, x, at, orderStride)
+                }
+                lane += EIGHT_BLOCKS * LANE
+            }
             while (hardwareFusedMultiplyAdd && lane + FOUR_BLOCKS * LANE <= bound) {
                 val at = xOffset + lane
                 if (solve) {
@@ -112,22 +124,162 @@ internal object SimdTriangularKernels : TriangularKernels {
         orderStride: Int,
     ) {
         val tStep = if (transposed) 1 else n
+        val tStep2 = 2 * tStep
+        val orderStep2 = 2 * orderStride
         for (step in 0 until size) {
             val p = if (lower) step else size - 1 - step
             val at = xOffset + p * orderStride
-            var accumulated = DoubleVector.fromArray(SPECIES, x, at)
+            var acc0 = DoubleVector.fromArray(SPECIES, x, at)
+            var acc1 = DoubleVector.zero(SPECIES)
+            val first = if (lower) 0 else p + 1
+            val last = if (lower) p else size
+            var tIndex = base + if (transposed) p * n + first else first * n + p
+            var from = xOffset + first * orderStride
+            var q = first
+            while (q + 2 <= last) {
+                val c0 = DoubleVector.broadcast(SPECIES, -t[tIndex])
+                val c1 = DoubleVector.broadcast(SPECIES, -t[tIndex + tStep])
+                acc0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), c0, acc0)
+                acc1 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + orderStride), c1, acc1)
+                tIndex += tStep2
+                from += orderStep2
+                q += 2
+            }
+            if (q < last) {
+                val coefficient = DoubleVector.broadcast(SPECIES, -t[tIndex])
+                acc0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, acc0)
+            }
+            var accumulated = acc0.add(acc1)
+            if (!unitDiag) accumulated = accumulated.div(t[base + p * n + p])
+            accumulated.intoArray(x, at)
+        }
+    }
+
+    /** Eight adjacent lane blocks for narrow 2-lane units (16 sides, 8 FMA chains). */
+    private fun solveEight(
+        t: DoubleArray,
+        n: Int,
+        base: Int,
+        size: Int,
+        transposed: Boolean,
+        lower: Boolean,
+        unitDiag: Boolean,
+        x: DoubleArray,
+        xOffset: Int,
+        orderStride: Int,
+    ) {
+        val tStep = if (transposed) 1 else n
+        for (step in 0 until size) {
+            val p = if (lower) step else size - 1 - step
+            val at = xOffset + p * orderStride
+            var a0 = DoubleVector.fromArray(SPECIES, x, at)
+            var a1 = DoubleVector.fromArray(SPECIES, x, at + LANE)
+            var a2 = DoubleVector.fromArray(SPECIES, x, at + 2 * LANE)
+            var a3 = DoubleVector.fromArray(SPECIES, x, at + 3 * LANE)
+            var a4 = DoubleVector.fromArray(SPECIES, x, at + 4 * LANE)
+            var a5 = DoubleVector.fromArray(SPECIES, x, at + 5 * LANE)
+            var a6 = DoubleVector.fromArray(SPECIES, x, at + 6 * LANE)
+            var a7 = DoubleVector.fromArray(SPECIES, x, at + 7 * LANE)
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
             var tIndex = base + if (transposed) p * n + first else first * n + p
             var from = xOffset + first * orderStride
             for (q in first until last) {
                 val coefficient = DoubleVector.broadcast(SPECIES, -t[tIndex])
-                accumulated = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, accumulated)
+                a0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, a0)
+                a1 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + LANE), coefficient, a1)
+                a2 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 2 * LANE), coefficient, a2)
+                a3 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 3 * LANE), coefficient, a3)
+                a4 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 4 * LANE), coefficient, a4)
+                a5 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 5 * LANE), coefficient, a5)
+                a6 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 6 * LANE), coefficient, a6)
+                a7 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 7 * LANE), coefficient, a7)
                 tIndex += tStep
                 from += orderStride
             }
-            if (!unitDiag) accumulated = accumulated.div(t[base + p * n + p])
-            accumulated.intoArray(x, at)
+            if (!unitDiag) {
+                val diagonal = DoubleVector.broadcast(SPECIES, t[base + p * n + p])
+                a0 = a0.div(diagonal)
+                a1 = a1.div(diagonal)
+                a2 = a2.div(diagonal)
+                a3 = a3.div(diagonal)
+                a4 = a4.div(diagonal)
+                a5 = a5.div(diagonal)
+                a6 = a6.div(diagonal)
+                a7 = a7.div(diagonal)
+            }
+            a0.intoArray(x, at)
+            a1.intoArray(x, at + LANE)
+            a2.intoArray(x, at + 2 * LANE)
+            a3.intoArray(x, at + 3 * LANE)
+            a4.intoArray(x, at + 4 * LANE)
+            a5.intoArray(x, at + 5 * LANE)
+            a6.intoArray(x, at + 6 * LANE)
+            a7.intoArray(x, at + 7 * LANE)
+        }
+    }
+
+    /** Multiply counterpart of [solveEight] for narrow 2-lane units. */
+    private fun multiplyEight(
+        t: DoubleArray,
+        n: Int,
+        base: Int,
+        size: Int,
+        transposed: Boolean,
+        lower: Boolean,
+        unitDiag: Boolean,
+        x: DoubleArray,
+        xOffset: Int,
+        orderStride: Int,
+    ) {
+        val tStep = if (transposed) 1 else n
+        for (step in 0 until size) {
+            val p = if (lower) size - 1 - step else step
+            val at = xOffset + p * orderStride
+            var a0 = DoubleVector.fromArray(SPECIES, x, at)
+            var a1 = DoubleVector.fromArray(SPECIES, x, at + LANE)
+            var a2 = DoubleVector.fromArray(SPECIES, x, at + 2 * LANE)
+            var a3 = DoubleVector.fromArray(SPECIES, x, at + 3 * LANE)
+            var a4 = DoubleVector.fromArray(SPECIES, x, at + 4 * LANE)
+            var a5 = DoubleVector.fromArray(SPECIES, x, at + 5 * LANE)
+            var a6 = DoubleVector.fromArray(SPECIES, x, at + 6 * LANE)
+            var a7 = DoubleVector.fromArray(SPECIES, x, at + 7 * LANE)
+            if (!unitDiag) {
+                val diagonal = DoubleVector.broadcast(SPECIES, t[base + p * n + p])
+                a0 = a0.mul(diagonal)
+                a1 = a1.mul(diagonal)
+                a2 = a2.mul(diagonal)
+                a3 = a3.mul(diagonal)
+                a4 = a4.mul(diagonal)
+                a5 = a5.mul(diagonal)
+                a6 = a6.mul(diagonal)
+                a7 = a7.mul(diagonal)
+            }
+            val first = if (lower) 0 else p + 1
+            val last = if (lower) p else size
+            var tIndex = base + if (transposed) p * n + first else first * n + p
+            var from = xOffset + first * orderStride
+            for (q in first until last) {
+                val coefficient = DoubleVector.broadcast(SPECIES, t[tIndex])
+                a0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, a0)
+                a1 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + LANE), coefficient, a1)
+                a2 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 2 * LANE), coefficient, a2)
+                a3 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 3 * LANE), coefficient, a3)
+                a4 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 4 * LANE), coefficient, a4)
+                a5 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 5 * LANE), coefficient, a5)
+                a6 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 6 * LANE), coefficient, a6)
+                a7 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + 7 * LANE), coefficient, a7)
+                tIndex += tStep
+                from += orderStride
+            }
+            a0.intoArray(x, at)
+            a1.intoArray(x, at + LANE)
+            a2.intoArray(x, at + 2 * LANE)
+            a3.intoArray(x, at + 3 * LANE)
+            a4.intoArray(x, at + 4 * LANE)
+            a5.intoArray(x, at + 5 * LANE)
+            a6.intoArray(x, at + 6 * LANE)
+            a7.intoArray(x, at + 7 * LANE)
         }
     }
 
@@ -239,22 +391,33 @@ internal object SimdTriangularKernels : TriangularKernels {
         orderStride: Int,
     ) {
         val tStep = if (transposed) 1 else n
+        val tStep2 = 2 * tStep
+        val orderStep2 = 2 * orderStride
         for (step in 0 until size) {
             val p = if (lower) size - 1 - step else step
             val at = xOffset + p * orderStride
             val own = DoubleVector.fromArray(SPECIES, x, at)
-            var accumulated = if (unitDiag) own else own.mul(t[base + p * n + p])
+            var acc0 = if (unitDiag) own else own.mul(t[base + p * n + p])
+            var acc1 = DoubleVector.zero(SPECIES)
             val first = if (lower) 0 else p + 1
             val last = if (lower) p else size
             var tIndex = base + if (transposed) p * n + first else first * n + p
             var from = xOffset + first * orderStride
-            for (q in first until last) {
-                val coefficient = DoubleVector.broadcast(SPECIES, t[tIndex])
-                accumulated = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, accumulated)
-                tIndex += tStep
-                from += orderStride
+            var q = first
+            while (q + 2 <= last) {
+                val c0 = DoubleVector.broadcast(SPECIES, t[tIndex])
+                val c1 = DoubleVector.broadcast(SPECIES, t[tIndex + tStep])
+                acc0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), c0, acc0)
+                acc1 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from + orderStride), c1, acc1)
+                tIndex += tStep2
+                from += orderStep2
+                q += 2
             }
-            accumulated.intoArray(x, at)
+            if (q < last) {
+                val coefficient = DoubleVector.broadcast(SPECIES, t[tIndex])
+                acc0 = multiplyAdd(DoubleVector.fromArray(SPECIES, x, from), coefficient, acc0)
+            }
+            acc0.add(acc1).intoArray(x, at)
         }
     }
 
@@ -280,10 +443,12 @@ internal object SimdTriangularKernels : TriangularKernels {
             if (transposed) {
                 val from = if (lower) 0 else p0 + 1
                 val until = if (lower) p0 else size
-                dotFour(
-                    -1.0, t, base + p0 * n + from, direction * n, x, xOffset + from, until - from,
-                    1.0, x, xOffset + p0, direction,
-                )
+                if (until > from) {
+                    dotFour(
+                        -1.0, t, base + p0 * n + from, direction * n, x, xOffset + from, until - from,
+                        1.0, x, xOffset + p0, direction,
+                    )
+                }
             }
             val x0 = divide(x[xOffset + p0], t, base, n, p0, unitDiag)
             val x1 = divide(x[xOffset + p1] - entry(t, base, n, transposed, p1, p0) * x0, t, base, n, p1, unitDiag)
@@ -318,7 +483,12 @@ internal object SimdTriangularKernels : TriangularKernels {
             if (!transposed) {
                 val from = if (lower) p3 + 1 else 0
                 val until = if (lower) size else p3
-                updateFour(t, base + p0 * n + from, direction * n, until - from, x, xOffset + from, -x0, -x1, -x2, -x3)
+                if (until > from) {
+                    updateFour(
+                        t, base + p0 * n + from, direction * n, until - from,
+                        x, xOffset + from, -x0, -x1, -x2, -x3,
+                    )
+                }
             }
             done += GROUP
         }
@@ -365,7 +535,12 @@ internal object SimdTriangularKernels : TriangularKernels {
             if (!transposed) {
                 val from = if (lower) p0 + 1 else 0
                 val until = if (lower) size else p0
-                updateFour(t, base + p0 * n + from, direction * n, until - from, x, xOffset + from, x0, x1, x2, x3)
+                if (until > from) {
+                    updateFour(
+                        t, base + p0 * n + from, direction * n, until - from,
+                        x, xOffset + from, x0, x1, x2, x3,
+                    )
+                }
             }
             x[xOffset + p0] = scale(x0, t, base, n, p0, unitDiag) + entry(t, base, n, transposed, p0, p1) * x1 +
                 entry(t, base, n, transposed, p0, p2) * x2 + entry(t, base, n, transposed, p0, p3) * x3
@@ -376,10 +551,12 @@ internal object SimdTriangularKernels : TriangularKernels {
             if (transposed) {
                 val from = if (lower) 0 else p3 + 1
                 val until = if (lower) p3 else size
-                dotFour(
-                    1.0, t, base + p0 * n + from, direction * n, x, xOffset + from, until - from,
-                    1.0, x, xOffset + p0, direction,
-                )
+                if (until > from) {
+                    dotFour(
+                        1.0, t, base + p0 * n + from, direction * n, x, xOffset + from, until - from,
+                        1.0, x, xOffset + p0, direction,
+                    )
+                }
             }
             done += GROUP
         }

@@ -111,6 +111,23 @@ class SimdVectorOpsTest {
     }
 
     @Test
+    fun `sum of squares agrees with the scalar oracle across offsets and vector boundaries`() {
+        assumeSimd()
+
+        for (length in lengths() + listOf(4_095, 4_096, 4_097)) {
+            for (offset in intArrayOf(0, 1, 3, 7)) {
+                val values = DoubleArray(offset + length + 3) { Double.NaN }
+                for (i in 0 until length) values[offset + i] = (i % 17 - 8) / 16.0
+                val expected = ScalarVectorKernels.dot(values, offset, values, offset, length)
+
+                val actual = SimdVectorOps.sumOfSquares(values, offset, length)
+
+                assertDotAgreesWithReference(expected, actual, "length=$length offset=$offset")
+            }
+        }
+    }
+
+    @Test
     fun `dot agrees with the scalar oracle across independent offsets and vector boundaries`() {
         assumeSimd()
 

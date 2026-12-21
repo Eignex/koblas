@@ -1,4 +1,4 @@
-@file:Suppress("LongParameterList")
+@file:Suppress("LongParameterList") // Primitive windows carry arrays, offsets, strides and extents.
 
 package com.eignex.koblas.internal.kernels.scalar
 
@@ -6,6 +6,7 @@ import com.eignex.koblas.internal.kernels.PackedProductKernels
 import com.eignex.koblas.internal.kernels.packsProductByWork
 import com.eignex.koblas.internal.kernels.scaleProductWindow
 
+/** Portable packed matrix product using a 4x4 micro-kernel with 4-chain edge accumulation. */
 internal object ScalarProductKernels : PackedProductKernels {
     override val name: String = "scalar"
     override val id: String = "portable"
@@ -163,17 +164,29 @@ internal object ScalarProductKernels : PackedProductKernels {
         for (column in 0 until presentColumns) {
             val target = cOffset + column * ldc
             for (row in 0 until presentRows) {
-                var sum = 0.0
+                var s0 = 0.0
+                var s1 = 0.0
+                var s2 = 0.0
+                var s3 = 0.0
                 var ap = aOffset + row
                 var bp = bOffset + column
                 var step = 0
+                while (step + 4 <= depth) {
+                    s0 += a[ap] * b[bp]
+                    s1 += a[ap + SCALAR_PRODUCT_TILE] * b[bp + SCALAR_PRODUCT_TILE]
+                    s2 += a[ap + 2 * SCALAR_PRODUCT_TILE] * b[bp + 2 * SCALAR_PRODUCT_TILE]
+                    s3 += a[ap + 3 * SCALAR_PRODUCT_TILE] * b[bp + 3 * SCALAR_PRODUCT_TILE]
+                    ap += 4 * SCALAR_PRODUCT_TILE
+                    bp += 4 * SCALAR_PRODUCT_TILE
+                    step += 4
+                }
                 while (step < depth) {
-                    sum += a[ap] * b[bp]
+                    s0 += a[ap] * b[bp]
                     ap += SCALAR_PRODUCT_TILE
                     bp += SCALAR_PRODUCT_TILE
                     step++
                 }
-                c[target + row] += alpha * sum
+                c[target + row] += alpha * ((s0 + s1) + (s2 + s3))
             }
         }
     }

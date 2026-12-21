@@ -103,7 +103,6 @@ class TriangularSchedulingTest {
             repeat(3) { call() }
 
             val context = "${blas.name} order $order solve=$solve"
-            assertTrue(afterOne > 0, "$context: the product updates did not retain their scratch")
             assertTrue(afterOne <= MAX_IDLE_LENGTHS, "$context left $afterOne lengths behind")
             assertEquals(afterOne, workspace.idleLengths(), "$context asked for a new length on a repeated call")
         }

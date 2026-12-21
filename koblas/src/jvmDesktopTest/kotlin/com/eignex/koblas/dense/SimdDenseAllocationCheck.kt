@@ -115,6 +115,19 @@ internal object SimdDenseAllocationCheck {
         assertAllocationFree("norm with an offset and a tail") {
             engine.vectors.nrm2(x, 3, ORDER - 3)
         }
+        assertAllocationFree("scale with an offset and a tail") {
+            engine.vectors.scale(y, 3, 1.0, ORDER - 3)
+            engine.vectors.scale(y, 3, -1.0, ORDER - 3)
+            y[3]
+        }
+        assertAllocationFree("swap with offsets and a tail") {
+            engine.vectors.swap(x, 1, y, 3, ORDER - 3)
+            y[3]
+        }
+        assertAllocationFree("rot with offsets and a tail") {
+            engine.vectors.rot(x, 1, y, 3, ORDER - 3, 1.0, 0.0)
+            y[3]
+        }
         checkVectorBoundaries()
         checkWholeOperations(engine)
         checkDefaultDispatch()
@@ -146,6 +159,10 @@ internal object SimdDenseAllocationCheck {
         val destination = DenseVector.wrap(DoubleArray(ORDER))
 
         assertAllocationFree("dot through the default engine") { koblas.dot(x, y) }
+        assertAllocationFree("overlapping unit-stride copy through the default engine") {
+            koblas.copy(ORDER - 4, destination.values, destination.values, xOffset = 0, yOffset = 4)
+            destination[4]
+        }
         assertAllocationFree("gemv through the default engine") {
             koblas.gemv(0.875, matrix, x, -0.25, destination)
             destination[0]
@@ -417,6 +434,13 @@ internal object SimdDenseAllocationCheck {
             kernels.scheduleGemm(
                 1e-12, wide, 0, PRODUCT_ORDER, false, wide, 0, PRODUCT_ORDER, false,
                 PRODUCT_ORDER, -0.25, wideTarget, 0, PRODUCT_ORDER, PRODUCT_ORDER, PRODUCT_ORDER, pool,
+            )
+            wideTarget[0]
+        }
+        assertAllocationFree("gemm over one depth block overwrite", PRODUCT_WARMUP, PRODUCT_ITERATIONS) {
+            kernels.scheduleGemm(
+                1e-12, wide, 0, PRODUCT_ORDER, false, wide, 0, PRODUCT_ORDER, false,
+                PRODUCT_ORDER, 0.0, wideTarget, 0, PRODUCT_ORDER, PRODUCT_ORDER, PRODUCT_ORDER, pool,
             )
             wideTarget[0]
         }
