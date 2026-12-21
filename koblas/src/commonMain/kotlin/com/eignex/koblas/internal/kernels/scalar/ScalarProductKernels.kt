@@ -6,14 +6,14 @@ import com.eignex.koblas.internal.kernels.PackedProductKernels
 import com.eignex.koblas.internal.kernels.packsProductByWork
 import com.eignex.koblas.internal.kernels.scaleProductWindow
 
-/** Portable packed matrix product using a 4x4 register-tiled micro-kernel. */
+/** Portable packed matrix product using a 4x3 register-tiled micro-kernel that fits in 16 FP registers. */
 internal object ScalarProductKernels : PackedProductKernels {
     override val name: String = "scalar"
     override val id: String = "portable"
 
-    override val tileRows: Int get() = SCALAR_PRODUCT_TILE
+    override val tileRows: Int get() = SCALAR_TILE_ROWS
 
-    override val tileColumns: Int get() = SCALAR_PRODUCT_TILE
+    override val tileColumns: Int get() = SCALAR_TILE_COLUMNS
 
     override fun packsProduct(rows: Int, columns: Int, depth: Int): Boolean =
         packsProductByWork(rows, columns, depth, tileRows, tileColumns)
@@ -40,28 +40,29 @@ internal object ScalarProductKernels : PackedProductKernels {
         var column = 0
         var bPanel = bOffset
         while (column < columns) {
-            val presentColumns = minOf(SCALAR_PRODUCT_TILE, columns - column)
+            val presentColumns = minOf(SCALAR_TILE_COLUMNS, columns - column)
             var row = 0
             var aPanel = aOffset
             while (row < rows) {
-                val presentRows = minOf(SCALAR_PRODUCT_TILE, rows - row)
+                val presentRows = minOf(SCALAR_TILE_ROWS, rows - row)
                 val target = cOffset + row + column * ldc
-                if (presentRows == SCALAR_PRODUCT_TILE) {
-                    tile4x4(depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns)
+                if (presentRows == SCALAR_TILE_ROWS) {
+                    tile4x3(depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns)
                 } else {
                     edgeTile(
                         depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentRows, presentColumns,
                     )
                 }
-                row += SCALAR_PRODUCT_TILE
+                row += SCALAR_TILE_ROWS
                 aPanel += aGroupStride
             }
-            column += SCALAR_PRODUCT_TILE
+            column += SCALAR_TILE_COLUMNS
             bPanel += bGroupStride
         }
     }
 
-    private fun tile4x4(
+    /** Twelve accumulators plus three right entries and one streamed left entry stay within 16 FP registers. */
+    private fun tile4x3(
         depth: Int,
         a: DoubleArray,
         aOffset: Int,
@@ -85,41 +86,72 @@ internal object ScalarProductKernels : PackedProductKernels {
         var c12 = 0.0
         var c22 = 0.0
         var c32 = 0.0
-        var c03 = 0.0
-        var c13 = 0.0
-        var c23 = 0.0
-        var c33 = 0.0
         var ap = aOffset
         var bp = bOffset
         var step = 0
-        while (step < depth) {
-            val a0 = a[ap]
-            val a1 = a[ap + 1]
-            val a2 = a[ap + 2]
-            val a3 = a[ap + 3]
+        while (step + 2 <= depth) {
+            var b0 = b[bp]
+            var b1 = b[bp + 1]
+            var b2 = b[bp + 2]
+            var av = a[ap]
+            c00 += av * b0
+            c01 += av * b1
+            c02 += av * b2
+            av = a[ap + 1]
+            c10 += av * b0
+            c11 += av * b1
+            c12 += av * b2
+            av = a[ap + 2]
+            c20 += av * b0
+            c21 += av * b1
+            c22 += av * b2
+            av = a[ap + 3]
+            c30 += av * b0
+            c31 += av * b1
+            c32 += av * b2
+            b0 = b[bp + 3]
+            b1 = b[bp + 4]
+            b2 = b[bp + 5]
+            av = a[ap + 4]
+            c00 += av * b0
+            c01 += av * b1
+            c02 += av * b2
+            av = a[ap + 5]
+            c10 += av * b0
+            c11 += av * b1
+            c12 += av * b2
+            av = a[ap + 6]
+            c20 += av * b0
+            c21 += av * b1
+            c22 += av * b2
+            av = a[ap + 7]
+            c30 += av * b0
+            c31 += av * b1
+            c32 += av * b2
+            ap += 2 * SCALAR_TILE_ROWS
+            bp += 2 * SCALAR_TILE_COLUMNS
+            step += 2
+        }
+        if (step < depth) {
             val b0 = b[bp]
-            c00 += a0 * b0
-            c10 += a1 * b0
-            c20 += a2 * b0
-            c30 += a3 * b0
             val b1 = b[bp + 1]
-            c01 += a0 * b1
-            c11 += a1 * b1
-            c21 += a2 * b1
-            c31 += a3 * b1
             val b2 = b[bp + 2]
-            c02 += a0 * b2
-            c12 += a1 * b2
-            c22 += a2 * b2
-            c32 += a3 * b2
-            val b3 = b[bp + 3]
-            c03 += a0 * b3
-            c13 += a1 * b3
-            c23 += a2 * b3
-            c33 += a3 * b3
-            ap += SCALAR_PRODUCT_TILE
-            bp += SCALAR_PRODUCT_TILE
-            step++
+            var av = a[ap]
+            c00 += av * b0
+            c01 += av * b1
+            c02 += av * b2
+            av = a[ap + 1]
+            c10 += av * b0
+            c11 += av * b1
+            c12 += av * b2
+            av = a[ap + 2]
+            c20 += av * b0
+            c21 += av * b1
+            c22 += av * b2
+            av = a[ap + 3]
+            c30 += av * b0
+            c31 += av * b1
+            c32 += av * b2
         }
         c[cOffset] += alpha * c00
         c[cOffset + 1] += alpha * c10
@@ -139,13 +171,6 @@ internal object ScalarProductKernels : PackedProductKernels {
             c[col2 + 2] += alpha * c22
             c[col2 + 3] += alpha * c32
         }
-        if (presentColumns > 3) {
-            val col3 = cOffset + 3 * ldc
-            c[col3] += alpha * c03
-            c[col3 + 1] += alpha * c13
-            c[col3 + 2] += alpha * c23
-            c[col3 + 3] += alpha * c33
-        }
     }
 
     private fun edgeTile(
@@ -164,21 +189,36 @@ internal object ScalarProductKernels : PackedProductKernels {
         for (column in 0 until presentColumns) {
             val target = cOffset + column * ldc
             for (row in 0 until presentRows) {
-                var sum = 0.0
+                var s0 = 0.0
+                var s1 = 0.0
+                var s2 = 0.0
+                var s3 = 0.0
                 var ap = aOffset + row
                 var bp = bOffset + column
                 var step = 0
+                while (step + 4 <= depth) {
+                    s0 += a[ap] * b[bp]
+                    s1 += a[ap + SCALAR_TILE_ROWS] * b[bp + SCALAR_TILE_COLUMNS]
+                    s2 += a[ap + 2 * SCALAR_TILE_ROWS] * b[bp + 2 * SCALAR_TILE_COLUMNS]
+                    s3 += a[ap + 3 * SCALAR_TILE_ROWS] * b[bp + 3 * SCALAR_TILE_COLUMNS]
+                    ap += 4 * SCALAR_TILE_ROWS
+                    bp += 4 * SCALAR_TILE_COLUMNS
+                    step += 4
+                }
                 while (step < depth) {
-                    sum += a[ap] * b[bp]
-                    ap += SCALAR_PRODUCT_TILE
-                    bp += SCALAR_PRODUCT_TILE
+                    s0 += a[ap] * b[bp]
+                    ap += SCALAR_TILE_ROWS
+                    bp += SCALAR_TILE_COLUMNS
                     step++
                 }
-                c[target + row] += alpha * sum
+                c[target + row] += alpha * ((s0 + s1) + (s2 + s3))
             }
         }
     }
 }
 
-/** Width of the row and column groups in the scalar engine's packed operands. */
-private const val SCALAR_PRODUCT_TILE: Int = 4
+/** Row group width in the scalar engine's packed left panels. */
+private const val SCALAR_TILE_ROWS: Int = 4
+
+/** Column group width in the scalar engine's packed right panels. */
+private const val SCALAR_TILE_COLUMNS: Int = 3

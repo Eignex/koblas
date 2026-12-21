@@ -2,6 +2,8 @@
 
 package com.eignex.koblas.internal.kernels
 
+import com.eignex.koblas.internal.scheduling.packLeftPanel
+
 /** Packed product arithmetic and its register tile geometry. */
 internal interface PackedProductKernels {
     val name: String
@@ -19,6 +21,23 @@ internal interface PackedProductKernels {
 
     /** Whether a product of these logical extents is worth packing into this engine's tiles. */
     fun packsProduct(rows: Int, columns: Int, depth: Int): Boolean
+
+    /** Packs one operand panel into [group]-wide micro-panels, padding incomplete trailing groups with zero. */
+    fun packPanel(
+        source: DoubleArray,
+        sourceOffset: Int,
+        lda: Int,
+        transpose: Boolean,
+        rowStart: Int,
+        depthStart: Int,
+        rows: Int,
+        depth: Int,
+        destination: DoubleArray,
+        destinationOffset: Int,
+        group: Int,
+    ) = packLeftPanel(
+        source, sourceOffset, lda, transpose, rowStart, depthStart, rows, depth, destination, destinationOffset, group,
+    )
 
     /**
      * `C = alpha · A · B + beta · C` over one `rows` by `columns` window, accumulating `depth` steps.

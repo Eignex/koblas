@@ -184,13 +184,13 @@ private fun blockedProductCore(
     forEachPanel(n, blockColumns) columns@{ column, columnCount ->
         if (outsideTriangle(0, m, column, columnCount, lower)) return@columns
         forEachPanel(k, blockDepth) { step, depth ->
-            packLeftPanel(b, bOffset, ldb, !transposeB, column, step, columnCount, depth, right, 0, tileColumns)
+            kernels.packPanel(b, bOffset, ldb, !transposeB, column, step, columnCount, depth, right, 0, tileColumns)
             val leftStride = depth * tileRows
             val rightStride = depth * tileColumns
             val blockBeta = if (step == 0) beta else 1.0
             forEachPanel(m, blockRows) rows@{ row, rowCount ->
                 if (outsideTriangle(row, rowCount, column, columnCount, lower)) return@rows
-                packLeftPanel(a, aOffset, lda, transposeA, row, step, rowCount, depth, left, 0, tileRows)
+                kernels.packPanel(a, aOffset, lda, transposeA, row, step, rowCount, depth, left, 0, tileRows)
                 if (insideTriangle(row, rowCount, column, columnCount, lower)) {
                     kernels.productBlock(
                         alpha, left, 0, leftStride, right, 0, rightStride,
