@@ -7,15 +7,15 @@ import com.eignex.koblas.internal.kernels.scalar.normFromSquares
 
 internal val simdAvailable: Boolean = ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent
 
-/** Only supplied operations are capabilities; the composer supplies other providers. */
+/** Only supplied operations are capabilities; [VectorDispatch] routes other shapes to portable scalar kernels. */
 private object SimdVectorLeaves : VectorKernels {
     override val id: String = "jvm-simd"
-    override val implementations = setOf(Dot, Sum, Nrm2, Iamax, Asum, Axpy)
-    override fun dynamicAttribution(implementation: EngineImplementation): Boolean = implementation == Nrm2
+    override val implementations = setOf(Dot, Nrm2, Iamax, Asum, Axpy)
     override fun requiresUnitStride(implementation: EngineImplementation): Boolean = true
     override fun minimumLength(implementation: EngineImplementation): Int = SimdVectorOps.lanes()
 
     override val name: String = "simd(${SimdVectorOps.lanes()} lanes)"
+
     override fun dot(
         a: DoubleArray,
         aOff: Int,
@@ -24,24 +24,13 @@ private object SimdVectorLeaves : VectorKernels {
         len: Int,
         aStride: Int,
         bStride: Int,
-    ): Double {
-        require(aStride == 1 && bStride == 1)
-        return SimdVectorOps.dot(a, aOff, b, bOff, len)
-    }
-    override fun sum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
-        require(vStride == 1)
-        return SimdVectorOps.sum(v, vOff, len)
-    }
-    override fun asum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
-        require(vStride == 1)
-        return SimdVectorOps.asum(v, vOff, len)
-    }
-    override fun iamax(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Int {
-        require(vStride == 1)
-        return SimdVectorOps.iamax(v, vOff, len)
-    }
+    ): Double = SimdVectorOps.dot(a, aOff, b, bOff, len)
+
+    override fun asum(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double = SimdVectorOps.asum(v, vOff, len)
+
+    override fun iamax(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Int = SimdVectorOps.iamax(v, vOff, len)
+
     override fun nrm2(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
-        require(vStride == 1)
         val squares = SimdVectorOps.dot(v, vOff, v, vOff, len)
         return normFromSquares(v, vOff, vStride, len, squares)
     }
@@ -56,16 +45,9 @@ private object SimdVectorLeaves : VectorKernels {
         len: Int,
         yStride: Int,
         xStride: Int,
-    ) {
-        require(yStride == 1 && xStride == 1)
-        SimdVectorOps.axpy(y, yOff, alpha, x, xOff, len)
-    }
+    ) = SimdVectorOps.axpy(y, yOff, alpha, x, xOff, len)
 }
 
 internal val simdKernels: KernelSet by lazy {
-    object : KernelSet(SimdVectorLeaves) {
-        override val panels: PanelKernels get() = SimdPanelKernels
-        override val products: PackedProductKernels get() = SimdProductKernels
-        override val triangular: TriangularKernels get() = SimdTriangularKernels
-    }
+    KernelSet(SimdVectorLeaves, SimdPanelKernels, SimdProductKernels, SimdTriangularKernels)
 }

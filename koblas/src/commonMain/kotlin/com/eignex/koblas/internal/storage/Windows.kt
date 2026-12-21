@@ -14,31 +14,6 @@ internal fun selectedRowEnd(column: Int, rows: Int, lower: Boolean?): Int =
 internal fun isWholeMatrix(values: DoubleArray, offset: Int, rows: Int, cols: Int, lda: Int): Boolean =
     offset == 0 && lda == rows && values.size.toLong() == rows.toLong() * cols
 
-/** Exact overlap of a vector window and the logical columns of a matrix region, ignoring column padding. */
-internal fun regionWindowOverlap(
-    matrix: DoubleArray,
-    matrixOffset: Int,
-    rows: Int,
-    columns: Int,
-    leadingDimension: Int,
-    values: DoubleArray,
-    offset: Int,
-    count: Int,
-    stride: Int,
-): Boolean {
-    if (matrix !== values || count == 0 || rows == 0 || columns == 0) return false
-    val step = if (count <= 1) 1L else kotlin.math.abs(stride.toLong())
-    val first = minOf(offset.toLong(), offset.toLong() + (count - 1L) * stride)
-    val last = maxOf(offset.toLong(), offset.toLong() + (count - 1L) * stride)
-    for (column in 0 until columns) {
-        val from = matrixOffset.toLong() + column.toLong() * leadingDimension
-        val until = from + rows
-        val candidate = first + maxOf(0L, (from - first + step - 1) / step) * step
-        if (candidate <= last && candidate < until) return true
-    }
-    return false
-}
-
 /** Whether two vector windows address at least one common buffer entry. */
 internal fun windowsOverlap(
     aValues: DoubleArray,
@@ -59,59 +34,20 @@ internal fun windowsOverlap(
     val step = kotlin.math.abs(aStride.toLong())
     if (step == kotlin.math.abs(bStride.toLong())) return (aOffset.toLong() - bOffset) % step == 0L
     val aShorter = aCount <= bCount
-    val firstOffset = if (aShorter) aOffset else bOffset
+    val firstOffset = (if (aShorter) aOffset else bOffset).toLong()
     val firstCount = if (aShorter) aCount else bCount
-    val firstStride = if (aShorter) aStride else bStride
-    val secondOffset = if (aShorter) bOffset else aOffset
-    val secondCount = if (aShorter) bCount else aCount
-    val secondStride = if (aShorter) bStride else aStride
+    val firstStride = (if (aShorter) aStride else bStride).toLong()
+    val secondOffset = (if (aShorter) bOffset else aOffset).toLong()
+    val secondCount = (if (aShorter) bCount else aCount).toLong()
+    val secondStride = (if (aShorter) bStride else aStride).toLong()
     for (i in 0 until firstCount) {
         val relative = firstOffset + i * firstStride - secondOffset
-        if (relative % secondStride == 0 && relative / secondStride in 0 until secondCount) return true
+        if (relative % secondStride == 0L && relative / secondStride in 0L until secondCount) return true
     }
     return false
 }
 
-/** Whether two logical rectangles touch, excluding the gaps between their columns. */
-internal fun regionsOverlap(
-    aValues: DoubleArray,
-    aOffset: Int,
-    aRows: Int,
-    aCols: Int,
-    aLda: Int,
-    bValues: DoubleArray,
-    bOffset: Int,
-    bRows: Int,
-    bCols: Int,
-    bLda: Int,
-): Boolean {
-    if (aValues !== bValues || aRows == 0 || aCols == 0 || bRows == 0 || bCols == 0) return false
-    var left = 0
-    var right = 0
-    while (left < aCols && right < bCols) {
-        val aStart = aOffset + left * aLda
-        val bStart = bOffset + right * bLda
-        if (aStart < bStart + bRows && bStart < aStart + aRows) return true
-        if (aStart < bStart) left++ else right++
-    }
-    return false
-}
-
-/** Whether two regions have identical logical-to-physical addressing. */
-internal fun sameRegion(
-    aValues: DoubleArray,
-    aOffset: Int,
-    aRows: Int,
-    aCols: Int,
-    aLda: Int,
-    bValues: DoubleArray,
-    bOffset: Int,
-    bRows: Int,
-    bCols: Int,
-    bLda: Int,
-): Boolean = aValues === bValues && aOffset == bOffset && aRows == bRows && aCols == bCols && aLda == bLda
-
-/** Identical logical vector addressing can share one immutable snapshot. */
+/** Identical logical vector addressing maps every index to the same backing element. */
 internal fun sameVectorMapping(
     aValues: DoubleArray,
     aOffset: Int,

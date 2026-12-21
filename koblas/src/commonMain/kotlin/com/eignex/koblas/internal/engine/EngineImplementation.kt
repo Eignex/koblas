@@ -2,15 +2,12 @@ package com.eignex.koblas.internal.engine
 
 /** Arithmetic capabilities supplied by a kernel leaf or host library. */
 internal enum class EngineImplementation(
-    /** Unsuffixed LP64 CBLAS entry point, when this contribution is a foreign call. */
-    val entryPoint: String = "",
+    /** Unsuffixed LP64 CBLAS entry point. */
+    val entryPoint: String,
     val level: Int = 1,
 ) {
     /** Dense dot product. */
     Dot("cblas_ddot"),
-
-    /** Dense sum. */
-    Sum,
 
     /** Dense rescaled norm. */
     Nrm2("cblas_dnrm2"),
@@ -89,4 +86,9 @@ internal enum class EngineImplementation(
     ;
 
     val vector: Boolean get() = level == 1
+
+    companion object {
+        /** Number of Level 1 vector entries at the front of this enum (ordinals `0 until VECTOR_COUNT`). */
+        const val VECTOR_COUNT: Int = 9
+    }
 }

@@ -48,11 +48,19 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val y = y0.copyOf()
             val resets = resets(case)
             val expected = DenseReference.gemv(alpha, a, trans, x, beta, y0)
-            level23(case, expected, y) {
-                if (resets) y0.copyInto(y)
-                engine.gemv(a.rows, a.cols, alpha, a.values, x, beta, y, trans)
-                y[0]
+            val run = if (resets) {
+                BenchmarkOperation {
+                    y0.copyInto(y)
+                    engine.gemv(a.rows, a.cols, alpha, a.values, x, beta, y, trans)
+                    y[0]
+                }
+            } else {
+                BenchmarkOperation {
+                    engine.gemv(a.rows, a.cols, alpha, a.values, x, beta, y, trans)
+                    y[0]
+                }
             }
+            level23(case, expected, y, run)
         }
         "symv" -> {
             val n = d[0]
@@ -63,11 +71,19 @@ internal fun denseWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             val y = y0.copyOf()
             val resets = resets(case)
             val expected = DenseReference.symv(alpha, a, lower, x, beta, y0)
-            level23(case, expected, y) {
-                if (resets) y0.copyInto(y)
-                engine.symv(n, alpha, a.values, x, beta, y, lower)
-                y[0]
+            val run = if (resets) {
+                BenchmarkOperation {
+                    y0.copyInto(y)
+                    engine.symv(n, alpha, a.values, x, beta, y, lower)
+                    y[0]
+                }
+            } else {
+                BenchmarkOperation {
+                    engine.symv(n, alpha, a.values, x, beta, y, lower)
+                    y[0]
+                }
             }
+            level23(case, expected, y, run)
         }
         "ger", "syr", "syr2" -> rankUpdateWork(case, engine)
         "ger-shrinking", "ger-window-shrinking" -> shrinkingRankUpdateWork(case, engine)
@@ -166,7 +182,6 @@ private fun vectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             }
             "nrm2" -> BenchmarkOperation { kernels.nrm2(a.values, a.offset, size, a.stride) }
             "asum" -> BenchmarkOperation { kernels.asum(a.values, a.offset, size, a.stride) }
-            "sum" -> BenchmarkOperation { kernels.sum(a.values, a.offset, size, stride) }
             "iamax" -> BenchmarkOperation { kernels.iamax(a.values, a.offset, a.size, a.stride).toDouble() }
             "copy" -> BenchmarkOperation {
                 kernels.copy(a.values, a.offset, b.values, b.offset, size, a.stride, b.stride)
@@ -194,11 +209,10 @@ private fun vectorWork(case: BenchCase, engine: KoblasEngine): CaseWork {
             }
             else -> error("No vector workload for ${case.id}")
         }
+        if (!reset) return apply
         return BenchmarkOperation {
-            if (reset) {
-                initialX.copyInto(a.values)
-                initialY.copyInto(b.values)
-            }
+            initialX.copyInto(a.values)
+            initialY.copyInto(b.values)
             apply()
         }
     }

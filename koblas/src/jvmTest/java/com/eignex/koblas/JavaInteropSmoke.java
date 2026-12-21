@@ -9,14 +9,14 @@ final class JavaInteropSmoke {
         double[] vector = new double[] {3.0, 5.0};
 
         double[] product = new double[4];
-        Koblas.getDefault().gemm(2, 2, 2, 1.0, matrix, false, identity, false, 0.0, product, 0, 2, 0, 2, 0, 2);
+        Koblas.getDefault().gemm(2, 2, 2, 1.0, matrix, false, identity, false, 0.0, product);
         double[] result = new double[2];
-        Koblas.getDefault().gemv(2, 2, 1.0, product, vector, 0.0, result, false, 0, 2, 0, 1, 0, 1);
+        Koblas.getDefault().gemv(2, 2, 1.0, product, vector, 0.0, result);
         assertArrayEquals(new double[] {11.0, 18.0}, result);
-        assertEquals(34.0, Koblas.getDefault().dot(2, vector, vector, 0, 1, 0, 1));
-        assertEquals(8.0, Koblas.getDefault().asum(2, vector, 0, 1));
+        assertEquals(34.0, Koblas.getDefault().dot(2, vector, vector));
+        assertEquals(8.0, Koblas.getDefault().asum(2, vector));
 
-        Koblas.getDefault().scale(2, 2.0, vector, 0, 1);
+        Koblas.getDefault().scale(2, 2.0, vector);
         assertArrayEquals(new double[] {6.0, 10.0}, vector);
 
         KoblasEngine engine = KoblasEngine.getScalar();

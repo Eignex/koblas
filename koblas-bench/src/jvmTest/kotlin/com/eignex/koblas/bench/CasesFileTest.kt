@@ -25,7 +25,7 @@ class CasesFileTest {
 
         assertTrue(routines.all { names.getOrElse(it) { it } in covered },
             "Review representative case membership when the engine adds a routine family")
-        assertEquals(120, cases.size)
+        assertEquals(116, cases.size)
     }
 
     @Test fun `inventory samples vector boundaries and different storage traversals`() {

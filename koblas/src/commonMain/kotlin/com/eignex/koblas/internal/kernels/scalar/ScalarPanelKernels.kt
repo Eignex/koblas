@@ -66,13 +66,16 @@ internal object ScalarPanelKernels : PanelKernels {
         var s1 = 0.0
         var s2 = 0.0
         var s3 = 0.0
+        val a1 = aOffset + lda
+        val a2 = a1 + lda
+        val a3 = a2 + lda
         var at = xOffset
         for (i in 0 until rows) {
             val v = x[at]
             s0 += a[aOffset + i] * v
-            s1 += a[aOffset + i + lda] * v
-            s2 += a[aOffset + i + 2 * lda] * v
-            s3 += a[aOffset + i + 3 * lda] * v
+            s1 += a[a1 + i] * v
+            s2 += a[a2 + i] * v
+            s3 += a[a3 + i] * v
             at += xStride
         }
         panelStore(y, yOffset, alpha, s0, beta)
@@ -98,11 +101,6 @@ internal object ScalarPanelKernels : PanelKernels {
         return sum
     }
 
-    /** `y = alpha · sum + beta · y`, where a zero beta overwrites without reading the destination. */
-    private fun panelStore(y: DoubleArray, at: Int, alpha: Double, sum: Double, beta: Double) {
-        y[at] = if (beta == 0.0) alpha * sum else alpha * sum + beta * y[at]
-    }
-
     override fun columnUpdate(
         alpha: Double,
         a: DoubleArray,
@@ -124,10 +122,13 @@ internal object ScalarPanelKernels : PanelKernels {
             val t1 = alpha * x[xOffset + (c + 1) * xStride]
             val t2 = alpha * x[xOffset + (c + 2) * xStride]
             val t3 = alpha * x[xOffset + (c + 3) * xStride]
-            val at = aOffset + c * lda
+            val a0 = aOffset + c * lda
+            val a1 = a0 + lda
+            val a2 = a1 + lda
+            val a3 = a2 + lda
             var to = yOffset
             for (i in 0 until rows) {
-                y[to] += t0 * a[at + i] + t1 * a[at + i + lda] + t2 * a[at + i + 2 * lda] + t3 * a[at + i + 3 * lda]
+                y[to] += t0 * a[a0 + i] + t1 * a[a1 + i] + t2 * a[a2 + i] + t3 * a[a3 + i]
                 to += yStride
             }
             c += PANEL_WIDE_GROUP
@@ -169,16 +170,21 @@ internal object ScalarPanelKernels : PanelKernels {
         while (c + PANEL_NARROW_GROUP <= columns) {
             val t0 = alpha * coefficients[coefficientOffset + c * coefficientStride]
             val t1 = alpha * coefficients[coefficientOffset + (c + 1) * coefficientStride]
-            val at = aOffset + c * lda
+            val a0 = aOffset + c * lda
+            val a1 = a0 + lda
             var s0 = 0.0
             var s1 = 0.0
+            var yi = yOffset
+            var xi = xOffset
             for (i in 0 until rows) {
-                val v0 = a[at + i]
-                val v1 = a[at + i + lda]
-                y[yOffset + i * yStride] += t0 * v0 + t1 * v1
-                val xi = x[xOffset + i * xStride]
-                s0 += v0 * xi
-                s1 += v1 * xi
+                val v0 = a[a0 + i]
+                val v1 = a[a1 + i]
+                y[yi] += t0 * v0 + t1 * v1
+                val xv = x[xi]
+                s0 += v0 * xv
+                s1 += v1 * xv
+                yi += yStride
+                xi += xStride
             }
             sums[sumOffset + c * sumStride] += alpha * s0
             sums[sumOffset + (c + 1) * sumStride] += alpha * s1
@@ -188,10 +194,14 @@ internal object ScalarPanelKernels : PanelKernels {
             val t = alpha * coefficients[coefficientOffset + c * coefficientStride]
             val at = aOffset + c * lda
             var sum = 0.0
+            var yi = yOffset
+            var xi = xOffset
             for (i in 0 until rows) {
                 val v = a[at + i]
-                y[yOffset + i * yStride] += t * v
-                sum += v * x[xOffset + i * xStride]
+                y[yi] += t * v
+                sum += v * x[xi]
+                yi += yStride
+                xi += xStride
             }
             sums[sumOffset + c * sumStride] += alpha * sum
             c++
@@ -217,12 +227,13 @@ internal object ScalarPanelKernels : PanelKernels {
         while (c + PANEL_NARROW_GROUP <= columns) {
             val t0 = alpha * coefficients[coefficientOffset + c * coefficientStride]
             val t1 = alpha * coefficients[coefficientOffset + (c + 1) * coefficientStride]
-            val at = aOffset + c * lda
+            val a0 = aOffset + c * lda
+            val a1 = a0 + lda
             var from = xOffset
             for (i in 0 until rows) {
                 val v = x[from]
-                a[at + i] += t0 * v
-                a[at + i + lda] += t1 * v
+                a[a0 + i] += t0 * v
+                a[a1 + i] += t1 * v
                 from += xStride
             }
             c += PANEL_NARROW_GROUP
@@ -260,7 +271,27 @@ internal object ScalarPanelKernels : PanelKernels {
         vStride: Int,
     ) {
         if (rows <= 0 || columns <= 0) return
-        for (c in 0 until columns) {
+        var c = 0
+        while (c + PANEL_NARROW_GROUP <= columns) {
+            val s0 = alpha * u[uOffset + c * uStride]
+            val t0 = alpha * v[vOffset + c * vStride]
+            val s1 = alpha * u[uOffset + (c + 1) * uStride]
+            val t1 = alpha * v[vOffset + (c + 1) * vStride]
+            val a0 = aOffset + c * lda
+            val a1 = a0 + lda
+            var fromX = xOffset
+            var fromY = yOffset
+            for (i in 0 until rows) {
+                val xi = x[fromX]
+                val yi = y[fromY]
+                a[a0 + i] += s0 * xi + t0 * yi
+                a[a1 + i] += s1 * xi + t1 * yi
+                fromX += xStride
+                fromY += yStride
+            }
+            c += PANEL_NARROW_GROUP
+        }
+        while (c < columns) {
             val s = alpha * u[uOffset + c * uStride]
             val t = alpha * v[vOffset + c * vStride]
             val at = aOffset + c * lda
@@ -271,8 +302,14 @@ internal object ScalarPanelKernels : PanelKernels {
                 fromX += xStride
                 fromY += yStride
             }
+            c++
         }
     }
+}
+
+/** `y = alpha · sum + beta · y`, where a zero beta overwrites without reading the destination. */
+internal fun panelStore(y: DoubleArray, at: Int, alpha: Double, sum: Double, beta: Double) {
+    y[at] = if (beta == 0.0) alpha * sum else alpha * sum + beta * y[at]
 }
 
 /** Columns sharing each loaded vector entry. */

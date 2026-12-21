@@ -97,7 +97,7 @@ class VendorArmTest {
 
         val arm = assertIs<ArmChoice.Accepted>(vendorArm(case, blas))
 
-        assertEquals(blas.id, arm.provider)
+        assertEquals(blas.name, arm.provider)
         assertEquals(
             "${blas.vendor!!.vendorName}/Gemm",
             arm.kernel,
@@ -108,7 +108,7 @@ class VendorArmTest {
     @Test
     fun `operations without a vendor entry point are declined before timing`() {
         val blas = KoblasEngine("exact", roles = null, host = fakeHost(Vendor.OpenBlas, emptySet()))
-        for (id in listOf("sum+512+uniform", "ger-window-shrinking+6+uniform")) {
+        for (id in listOf("ger-window-shrinking+6+uniform")) {
             val case = Cases.parse(id).single()
 
             val arm = assertIs<ArmChoice.Declined>(vendorArm(case, blas))

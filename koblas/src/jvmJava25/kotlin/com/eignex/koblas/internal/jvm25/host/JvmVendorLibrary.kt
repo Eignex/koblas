@@ -52,29 +52,6 @@ internal class JvmVendorLibrary private constructor(
         }
     }
 
-    /** Resolve the actual DLL, including a forwarded export, through the Windows loader. */
-    private fun windowsSymbolOwner(address: MemorySegment): String? {
-        val kernel = SymbolLookup.libraryLookup("kernel32.dll", Arena.global())
-        val moduleForAddress = linker.downcallHandle(
-            kernel.find("GetModuleHandleExW").orElseThrow(),
-            FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS, ADDRESS),
-        )
-        val moduleFile = linker.downcallHandle(
-            kernel.find("GetModuleFileNameW").orElseThrow(),
-            FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT),
-        )
-        Arena.ofConfined().use { arena ->
-            val owner = arena.allocate(ADDRESS)
-            // FROM_ADDRESS | UNCHANGED_REFCOUNT keeps this query from retaining another module handle.
-            if ((moduleForAddress.invokeExact(WINDOWS_MODULE_FLAGS, address, owner) as Int) == 0) return null
-            val module = owner.get(ADDRESS, 0L)
-            val path = arena.allocate(WINDOWS_PATH_CHARACTERS * 2L, 2L)
-            val length = moduleFile.invokeExact(module, path, WINDOWS_PATH_CHARACTERS) as Int
-            if (length <= 0 || length >= WINDOWS_PATH_CHARACTERS) return null
-            return path.getString(0L, Charsets.UTF_16LE)
-        }
-    }
-
     // Every invokeExact below takes its exact type from a cast applied directly to it, or from statement position
     // for a void call, because it converts nothing. A safe call, or a void call as a lambda's trailing
     // expression, would give the site a boxed return type that matches no descriptor.
@@ -112,7 +89,7 @@ internal class JvmVendorLibrary private constructor(
         return address.reinterpret(VERSION_BUFFER.toLong()).getString(0)
     }
 
-    /** Through libc `setenv`, with overwrite on. */
+    /** Through libc `setenv` on POSIX or `SetEnvironmentVariableW` on Windows, with overwrite on. */
     override fun setEnvironmentVariable(name: String, value: String) = setEnvironment(linker, name, value)
 
     override fun holdThisThread() {
@@ -123,9 +100,8 @@ internal class JvmVendorLibrary private constructor(
 
     override fun knownAnswersMatch(): Boolean = probeDot() && probeGemm()
 
-    private val threadSetter: MethodHandle? by lazy {
+    private val threadSetter: MethodHandle? =
         vendor.threadControl.setter?.let { handleOrNull(it, FunctionDescriptor.ofVoid(JAVA_INT)) }
-    }
 
     private val heldThreads: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
 
@@ -135,10 +111,10 @@ internal class JvmVendorLibrary private constructor(
      * OpenMP keeps its thread count per thread, as do current BLIS builds, and an OpenMP build of OpenBLAS
      * resynchronises its count from the calling thread's. A setting made only on the thread that opened the
      * library would leave every other caller with a full team, so each thread takes the setting before its
-     * first call.
+     * first call. Libraries with no thread setter (Accelerate, serial ArmPL) skip the ThreadLocal lookup.
      */
     fun holdCallingThread() {
-        if (!heldThreads.get()) holdThisThread()
+        if (threadSetter != null && !heldThreads.get()) holdThisThread()
     }
 
     /** Set once at load by [admit], and never again. */
@@ -171,9 +147,6 @@ internal class JvmVendorLibrary private constructor(
         }
     }
 
-    /** Whether the library exports [name], without binding a handle. */
-    fun exports(name: String): Boolean = lookup.find(name).isPresent
-
     /** A non-critical handle for [name], or null when the library does not export it. */
     fun handleOrNull(name: String, descriptor: FunctionDescriptor): MethodHandle? {
         val address = lookup.find(name).orElse(null) ?: return null
@@ -184,8 +157,6 @@ internal class JvmVendorLibrary private constructor(
         /** `Dl_info` is four pointers, of which only the first, `dli_fname`, is read. */
         private const val DL_INFO_BYTES = 32L
         private const val PATH_BYTES = 4096L
-        private const val WINDOWS_PATH_CHARACTERS = 32768
-        private const val WINDOWS_MODULE_FLAGS = 6
 
         /**
          * Open the first [vendor] candidate that passes the LP64 probes and single-thread checks.
@@ -213,8 +184,11 @@ internal class JvmVendorLibrary private constructor(
             return null
         }
 
-        /** Through libc `setenv`, with overwrite on. */
         private fun setEnvironment(linker: Linker, name: String, value: String) {
+            if (hostPlatform().operatingSystem == OperatingSystem.Windows) {
+                windowsSetEnvironmentVariable(name, value)
+                return
+            }
             val address = linker.defaultLookup().find("setenv").orElse(null) ?: return
             val handle = linker.downcallHandle(address, FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_INT))
             Arena.ofConfined().use { arena ->
@@ -265,14 +239,14 @@ private val TRIANGULAR_MATRIX = FunctionDescriptor.ofVoid(
 )
 
 /**
- * The foreign shape of [operation]'s CBLAS entry point, or null when it is not a foreign call. Routines that
- * share a signature share a descriptor: `dgemmt` has `dgemm`'s, `dsyr2k` has `dsymm`'s and `dsyr2` has `dger`'s.
+ * The foreign shape of [operation]'s CBLAS entry point. Routines that share a signature share a descriptor:
+ * `dgemmt` has `dgemm`'s, `dsyr2k` has `dsymm`'s and `dsyr2` has `dger`'s.
  *
  * `CBLAS_INDEX` is `size_t` in the reference header and in several vendors, and `int` in others. The low 32 bits
  * agree for every index a 32-bit BLAS integer can address, so binding `idamax` as `int` reads the same value
  * either way and avoids depending on which one this library used.
  */
-internal fun descriptorFor(operation: EngineImplementation): FunctionDescriptor? = when (operation) {
+internal fun descriptorFor(operation: EngineImplementation): FunctionDescriptor = when (operation) {
     EngineImplementation.Dot -> DOT
 
     EngineImplementation.Nrm2, EngineImplementation.Asum ->
@@ -303,14 +277,7 @@ internal fun descriptorFor(operation: EngineImplementation): FunctionDescriptor?
     EngineImplementation.Ger, EngineImplementation.Syr2 -> RANK_TWO
 
     EngineImplementation.Syr -> FunctionDescriptor.ofVoid(
-        JAVA_INT,
-        JAVA_INT,
-        JAVA_INT,
-        JAVA_DOUBLE,
-        ADDRESS,
-        JAVA_INT,
-        ADDRESS,
-        JAVA_INT,
+        JAVA_INT, JAVA_INT, JAVA_INT, JAVA_DOUBLE, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT,
     )
 
     EngineImplementation.Trmv, EngineImplementation.TrmvTransposed,
@@ -327,6 +294,4 @@ internal fun descriptorFor(operation: EngineImplementation): FunctionDescriptor?
     )
 
     EngineImplementation.Trmm, EngineImplementation.Trsm -> TRIANGULAR_MATRIX
-
-    else -> null
 }

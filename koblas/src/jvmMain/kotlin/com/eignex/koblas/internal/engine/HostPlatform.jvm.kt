@@ -20,7 +20,7 @@ private fun operatingSystem(): OperatingSystem {
 }
 
 private fun architecture(): Architecture = when (System.getProperty("os.arch")) {
-    "amd64", "x86_64" -> Architecture.X86_64
+    "amd64", "x86_64", "x64" -> Architecture.X86_64
     "aarch64", "arm64" -> Architecture.Arm64
     else -> Architecture.Other
 }

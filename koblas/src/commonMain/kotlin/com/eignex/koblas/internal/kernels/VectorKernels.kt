@@ -10,9 +10,6 @@ internal interface VectorKernels {
     val id: String get() = name
     val implementations: Set<EngineImplementation> get() = emptySet()
 
-    /** Whether attribution can depend on the values processed by this contribution. */
-    fun dynamicAttribution(implementation: EngineImplementation): Boolean = false
-
     /** Whether this contribution requires unit strides. */
     fun requiresUnitStride(implementation: EngineImplementation): Boolean = false
 
@@ -107,12 +104,6 @@ internal interface VectorKernels {
         aStride: Int = 1,
         bStride: Int = 1,
     ): Unit = missingKernel(name)
-
-    /**
-     * Returns the plain sum over [len] entries, or zero for an empty run. This is not compensated summation;
-     * compiled leaves may reduce vector lanes as a tree.
-     */
-    fun sum(v: DoubleArray, vOff: Int, len: Int, vStride: Int = 1): Double = missingKernel(name)
 }
 
 private fun missingKernel(name: String): Nothing =

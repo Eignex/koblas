@@ -68,13 +68,13 @@ internal object SimdProductKernels : PackedProductKernels {
         scaleProductWindow(beta, c, cOffset, ldc, rows, columns)
         if (depth <= 0) return
         var column = 0
+        var bPanel = bOffset
         while (column < columns) {
             val presentColumns = if (TILE_COLUMNS < columns - column) TILE_COLUMNS else columns - column
-            val bPanel = bOffset + column / TILE_COLUMNS * bGroupStride
             var row = 0
+            var aPanel = aOffset
             while (row < rows) {
                 val presentRows = if (ROWS < rows - row) ROWS else rows - row
-                val aPanel = aOffset + row / ROWS * aGroupStride
                 val target = cOffset + row + column * ldc
                 if (presentRows == ROWS) {
                     tile(depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns)
@@ -85,8 +85,10 @@ internal object SimdProductKernels : PackedProductKernels {
                     )
                 }
                 row += ROWS
+                aPanel += aGroupStride
             }
             column += TILE_COLUMNS
+            bPanel += bGroupStride
         }
     }
 

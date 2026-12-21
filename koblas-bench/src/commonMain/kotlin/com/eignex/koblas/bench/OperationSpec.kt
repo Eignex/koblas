@@ -23,7 +23,6 @@ internal val operationSpecs: Map<String, OperationSpec> = mapOf(
     "scal" to OperationSpec(1, Scale, optional = setOf("stride", "timing")),
     "nrm2" to OperationSpec(1, Nrm2, optional = setOf("stride")),
     "asum" to OperationSpec(1, Asum, optional = setOf("stride")),
-    "sum" to OperationSpec(1, Sum, optional = setOf("stride")),
     "iamax" to OperationSpec(1, Iamax, optional = setOf("stride")),
     "swap" to OperationSpec(1, Swap, optional = setOf("stride", "timing")),
     "rot" to OperationSpec(1, Rot, optional = setOf("stride", "timing")),

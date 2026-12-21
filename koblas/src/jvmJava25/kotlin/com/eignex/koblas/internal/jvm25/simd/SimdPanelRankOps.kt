@@ -270,3 +270,33 @@ internal fun rankFour(
         i++
     }
 }
+
+/** Two columns of a rank update sharing each loaded lane block of the source. */
+internal fun rankTwo(
+    a: DoubleArray,
+    aOffset: Int,
+    lda: Int,
+    x: DoubleArray,
+    xOffset: Int,
+    rows: Int,
+    t0: Double,
+    t1: Double,
+) {
+    val c0 = DoubleVector.broadcast(SPECIES, t0)
+    val c1 = DoubleVector.broadcast(SPECIES, t1)
+    val a1 = aOffset + lda
+    var i = 0
+    val bound = SPECIES.loopBound(rows)
+    while (i < bound) {
+        val xv = DoubleVector.fromArray(SPECIES, x, xOffset + i)
+        multiplyAdd(xv, c0, DoubleVector.fromArray(SPECIES, a, aOffset + i)).intoArray(a, aOffset + i)
+        multiplyAdd(xv, c1, DoubleVector.fromArray(SPECIES, a, a1 + i)).intoArray(a, a1 + i)
+        i += LANE
+    }
+    while (i < rows) {
+        val v = x[xOffset + i]
+        a[aOffset + i] += t0 * v
+        a[a1 + i] += t1 * v
+        i++
+    }
+}

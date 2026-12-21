@@ -88,7 +88,7 @@ class LabAdapterTest {
     }
 
     @Test fun `unsupported vendor workloads are untimed`() {
-        val vendor = Settings("native-vendor-openblas", Cases.parse("sum+64+uniform").single(), emptyMap())
+        val vendor = Settings("native-vendor-openblas", Cases.parse("ger-window-shrinking+6+uniform").single(), emptyMap())
         val result = KoblasLabSuite.result(vendor, buildJsonObject {
             put("os", "Linux")
             put("arch", "X86_64")

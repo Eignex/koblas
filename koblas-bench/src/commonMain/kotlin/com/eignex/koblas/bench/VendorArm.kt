@@ -64,11 +64,11 @@ internal fun openVendorForMode(mode: String): Pair<KoblasEngine, String> {
 /** Exact vendor calls use the same fixtures, validation and timed bodies as the other engine arms. */
 internal fun vendorArm(case: BenchCase, blas: KoblasEngine): ArmChoice {
     val operation = if (case.operation == "ger-shrinking") EngineImplementation.Ger else case.implementation
-    if (operation == null || operation.entryPoint.isEmpty()) {
+    if (operation == null) {
         return ArmChoice.Declined("${case.operation} has no vendor entry point in the bound CBLAS surface")
     }
     exactArmRejection(blas, operation)?.let { return ArmChoice.Declined(it) }
-    return ArmChoice.Accepted(denseWork(case, blas), "${blas.vendor!!.vendorName}/$operation", blas.id)
+    return ArmChoice.Accepted(denseWork(case, blas), "${blas.vendor!!.vendorName}/$operation", blas.name)
 }
 
 internal fun engineArm(case: BenchCase, engine: KoblasEngine): ArmChoice.Accepted = ArmChoice.Accepted(

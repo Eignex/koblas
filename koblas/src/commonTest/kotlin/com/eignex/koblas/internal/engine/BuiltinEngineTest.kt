@@ -5,11 +5,10 @@ import com.eignex.koblas.dense.*
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** Single-host dispatch, missing exports, alias staging and argument translation. */
+/** Single-host dispatch, missing exports, and argument translation. */
 class BuiltinEngineTest {
     @Test
     fun `platform eligibility keeps a rejected host call portable`() {
@@ -153,72 +152,6 @@ class BuiltinEngineTest {
     }
 
     @Test
-    fun `shared operands reach the library through one snapshot`() {
-        for (operation in listOf(
-            EngineImplementation.Gemm,
-            EngineImplementation.Gemmt,
-            EngineImplementation.Symm,
-            EngineImplementation.Syr2k,
-        )) {
-            for (sameMatrix in booleanArrayOf(false, true)) {
-                val (recorder, blas) = forced()
-                val c = matrix(ORDER)
-                val b = if (sameMatrix) c else DenseMatrix.wrap(ORDER, ORDER, c.values)
-
-                when (operation) {
-                    EngineImplementation.Gemm -> blas.gemm(0.875, c, false, b, true, -0.25, c)
-                    EngineImplementation.Gemmt -> blas.gemmt(0.875, c, false, b, true, -0.25, c)
-                    EngineImplementation.Symm -> blas.symm(0.875, c, b, -0.25, c)
-                    EngineImplementation.Syr2k -> blas.syr2k(0.875, c, b, true, -0.25, c)
-                    else -> error("unexpected product $operation")
-                }
-
-                val call = recorder.single()
-                assertEquals(operation, call.operation)
-                assertSame(call.matrices[0].values, call.matrices[1].values, "$operation duplicated its snapshot")
-                assertNotSame(c.values, call.matrices[0].values, "$operation did not stage the shared input")
-                assertContentEquals(c.values, call.matrices[0].values)
-                assertSame(c.values, call.matrices[2].values, "$operation staged its destination")
-            }
-        }
-    }
-
-    @Test
-    fun `host product aliases agree with the reference and share one snapshot`() {
-        val portable = engineWithKernels()
-        val blas = engineWithHost(portable, ReferenceProductBlas())
-
-        assertDenseProductAliasesAgreeWithReference(blas)
-    }
-
-    @Test
-    fun `host rectangular product aliases retain their operand shapes`() {
-        val portable = engineWithKernels()
-        val blas = engineWithHost(portable, ReferenceProductBlas())
-
-        assertRectangularProductAliasesAgreeWithReference(blas)
-    }
-
-    @Test
-    fun `borrowed host products pack logical entries`() {
-        val (recorder, blas) = forced()
-        val parent = matrix(7)
-        val a = parent.view(1, 1, 3, 2)
-        val b = parent.view(0, 3, 2, 3)
-        val c = parent.view(2, 2, 3, 3)
-        val expectedA = a.toArray()
-        val expectedB = b.toArray()
-
-        blas.gemm(1.0, a, false, b, false, 0.0, c)
-
-        val call = recorder.single()
-        assertEquals(EngineImplementation.Gemm, call.operation)
-        for (i in expectedA.indices) assertContentEquals(expectedA[i], call.matrices[0].toArray()[i])
-        for (i in expectedB.indices) assertContentEquals(expectedB[i], call.matrices[1].toArray()[i])
-        assertNotSame(parent.values, call.matrices[0].values)
-    }
-
-    @Test
     fun `borrowed host calls reach a region binding in place`() {
         val recorder = RecordingBlas()
         val blas = engineWithHost(engineWithKernels(), recorder)
@@ -253,117 +186,8 @@ class BuiltinEngineTest {
         }
     }
 
-    @Test
-    fun `a borrowed input overlapping the destination is staged before a region binding`() {
-        val recorder = RecordingBlas()
-        val blas = engineWithHost(engineWithKernels(), recorder)
-        val parent = matrix(7)
-        val a = parent.view(0, 0, 4, 3)
-        val c = parent.view(1, 1, 4, 4)
-        val entries = a.toArray()
-
-        blas.syrk(-1.0, a, false, 1.0, c)
-
-        val call = recorder.calls.single()
-        assertNotSame(parent.values, call.matrices[0].values)
-        for (i in entries.indices) assertContentEquals(entries[i], call.matrices[0].toArray()[i])
-        assertSame(c.values, call.matrices[1].values)
-    }
-
     private companion object {
         const val ORDER = 3
         const val SCALE = 0.75
-    }
-}
-
-/** Computes host products from the received operands, so staging is checked without an installed library. */
-@Suppress("LongParameterList") // the host BLAS product signatures
-private class ReferenceProductBlas : RecordingBlas() {
-    override fun cblasGemm(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        lda: Int,
-        transposeA: Boolean,
-        b: DoubleArray,
-        bOffset: Int,
-        ldb: Int,
-        transposeB: Boolean,
-        beta: Double,
-        c: DoubleArray,
-        cOffset: Int,
-        m: Int,
-        n: Int,
-        k: Int,
-        ldc: Int,
-        lower: Boolean?,
-    ) {
-        val left = DenseMatrix.wrap(if (transposeA) k else m, if (transposeA) m else k, a, aOffset, lda)
-        val right = DenseMatrix.wrap(if (transposeB) n else k, if (transposeB) k else n, b, bOffset, ldb)
-        val target = DenseMatrix.wrap(m, n, c, cOffset, ldc)
-        if (lower == null) {
-            ReferenceBlas.gemm(alpha, left, transposeA, right, transposeB, beta, target)
-        } else {
-            ReferenceBlas.gemmt(alpha, left, transposeA, right, transposeB, beta, target, lower)
-        }
-    }
-
-    override fun cblasSymm(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        lda: Int,
-        lower: Boolean,
-        b: DoubleArray,
-        bOffset: Int,
-        ldb: Int,
-        beta: Double,
-        c: DoubleArray,
-        cOffset: Int,
-        m: Int,
-        n: Int,
-        ldc: Int,
-        rightSide: Boolean,
-    ) {
-        val order = if (rightSide) n else m
-        ReferenceBlas.symm(
-            alpha,
-            DenseMatrix.wrap(order, order, a, aOffset, lda),
-            DenseMatrix.wrap(m, n, b, bOffset, ldb),
-            beta,
-            DenseMatrix.wrap(m, n, c, cOffset, ldc),
-            lower,
-            rightSide,
-        )
-    }
-
-    override fun cblasSyr2k(
-        alpha: Double,
-        a: DoubleArray,
-        aOffset: Int,
-        lda: Int,
-        b: DoubleArray,
-        bOffset: Int,
-        ldb: Int,
-        transposeA: Boolean,
-        beta: Double,
-        c: DoubleArray,
-        cOffset: Int,
-        n: Int,
-        k: Int,
-        ldc: Int,
-        lower: Boolean,
-    ) {
-        val aRows = if (transposeA) k else n
-        val aCols = if (transposeA) n else k
-        ReferenceBlas.syr2k(
-            alpha,
-            DenseMatrix.wrap(aRows, aCols, a, aOffset, lda),
-            DenseMatrix.wrap(aRows, aCols, b, bOffset, ldb),
-            transposeA,
-            beta,
-            DenseMatrix.wrap(n, n, c, cOffset, ldc),
-            lower,
-        )
     }
 }

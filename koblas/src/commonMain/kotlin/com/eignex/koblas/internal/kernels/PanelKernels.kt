@@ -31,6 +31,9 @@ internal interface PanelKernels {
     /** The body a panel of these extents reaches, which is this engine's own unless it hands some shapes on. */
     fun implementationFor(work: PanelWork, rows: Int, columns: Int, contiguous: Boolean = true): String = name
 
+    /** Whether gathering a strided vector into contiguous scratch enables a faster multi-dot body. */
+    fun gathersMultiDot(rows: Int): Boolean = false
+
     /**
      * How many columns of [work] this engine recommends processing together, for a panel of [rows] by
      * [columns].

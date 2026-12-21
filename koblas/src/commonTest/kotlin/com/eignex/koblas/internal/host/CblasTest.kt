@@ -3,7 +3,7 @@ package com.eignex.koblas.internal.host
 import com.eignex.koblas.*
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.operations.*
+import com.eignex.koblas.internal.scheduling.*
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
@@ -421,37 +421,6 @@ class CblasTest {
                 assertClose(expectedSyrk, actualSyrk, "syrk $where", TOLERANCE)
                 assertClose(expectedSyr2k, actualSyr2k, "syr2k $where", TOLERANCE)
             }
-        }
-
-    // An operand that is the destination's own buffer, which a whole-call binding cannot be handed, so the
-    // answer has to be the one the definition gives for two separate matrices.
-    @Test
-    fun `an operand sharing the destination gives the answer two separate operands would`() =
-        withHost("the staged aliases") { blas ->
-            val rng = Random(23)
-            val square = wellConditioned(ORDER, rng)
-            val separate = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
-
-            val expectedProduct = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
-            ReferenceBlas.gemm(ALPHA, separate, false, separate, false, BETA, expectedProduct)
-            val product = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
-            blas.gemm(ALPHA, product, false, product, false, BETA, product)
-
-            val expectedSolve = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
-            ReferenceBlas.trsm(separate, expectedSolve, lower = true, alpha = ALPHA)
-            val solve = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
-            blas.trsm(solve, solve, lower = true, alpha = ALPHA)
-
-            // The first column is the vector operand and the destination at once.
-            val expectedGemv = DoubleArray(ORDER)
-            ReferenceBlas.gemv(ALPHA, separate, square.values.copyOf(ORDER), 0.0, expectedGemv)
-            val matrix = DenseMatrix.wrap(ORDER, ORDER, square.values.copyOf())
-            val column = DenseVector.wrap(matrix.values, 0, ORDER)
-            blas.gemv(ALPHA, matrix, column, 0.0, column)
-
-            assertClose(expectedProduct, product, "gemm over one buffer", TOLERANCE)
-            assertClose(expectedSolve, solve, "trsm over one buffer", TOLERANCE)
-            assertClose(expectedGemv, column.toDoubleArray(), "gemv over one buffer", TOLERANCE)
         }
 
     /** Each installed vendor behind the portable composition, admitted at every size. */

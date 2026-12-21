@@ -60,8 +60,8 @@ koblas.gemm(
 
 ## Java
 
-Use Koblas.getDefault() or an explicit engine such as KoblasEngine.getScalar().
-Java callers must pass all parameters, including offsets, strides and leading dimensions.
+Use Koblas.getDefault() or an explicit engine such as KoblasEngine.getScalar(), KoblasEngine.getOwned(), or KoblasEngine.getAuto().
+Compact overloads cover contiguous zero-offset arrays; windowed overloads accept explicit offsets, strides and leading dimensions.
 
 ```java
 import com.eignex.koblas.Koblas;
@@ -69,7 +69,7 @@ import com.eignex.koblas.Koblas;
 double[] a = new double[] {2.0, 1.0, 1.0, 3.0};
 double[] x = new double[] {3.0, 5.0};
 double[] y = new double[2];
-Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y, false, 0, 2, 0, 1, 0, 1);
+Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y);
 ```
 
 ## Engine selection

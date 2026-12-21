@@ -5,7 +5,7 @@ package com.eignex.koblas.dense
 import com.eignex.koblas.*
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.internal.operations.*
+import com.eignex.koblas.internal.scheduling.*
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -433,15 +433,15 @@ class DenseOpsTest {
         blas.gemm(1.0, a, false, b, false, 0.0, c)
 
         assertContentEquals(before, c.values)
-        assertFailsWith<DimensionMismatch> { blas.gemm(0.0, a, false, b, false, 0.0, paddedRegion(1, 4)) }
+        assertFailsWith<IllegalArgumentException> { blas.gemm(0.0, a, false, b, false, 0.0, paddedRegion(1, 4)) }
     }
 
     @Test
     fun `gemv and gemm reject incompatible shapes`() {
-        assertFailsWith<DimensionMismatch> {
+        assertFailsWith<IllegalArgumentException> {
             koblas.gemm(1.0, DenseMatrix(2, 3), false, DenseMatrix(2, 2), false, 0.0, DenseMatrix.zero(2, 2))
         }
-        assertFailsWith<DimensionMismatch> {
+        assertFailsWith<IllegalArgumentException> {
             koblas.gemv(1.0, DenseMatrix(2, 3), DenseVector.wrap(DoubleArray(2)), 0.0, DenseVector.wrap(DoubleArray(2)))
         }
     }
@@ -464,7 +464,7 @@ class DenseOpsTest {
                 { koblas.syr2k(alpha, a, a, false, 1.0, wrongOutput) },
             )
 
-            for (call in calls) assertFailsWith<DimensionMismatch> { call() }
+            for (call in calls) assertFailsWith<IllegalArgumentException> { call() }
 
             assertContentEquals(DoubleArray(16) { 7.0 }, c.values)
             assertContentEquals(DoubleArray(12) { 7.0 }, wrongOutput.values)
@@ -478,7 +478,7 @@ class DenseOpsTest {
     @Test
     fun `symv refuses a non square matrix`() {
         val n = 17
-        assertFailsWith<DimensionMismatch>("symv ${n}x${n + 1}") {
+        assertFailsWith<IllegalArgumentException>("symv ${n}x${n + 1}") {
             koblas.symv(
                 1.0,
                 DenseMatrix.zero(n, n + 1),
@@ -487,7 +487,7 @@ class DenseOpsTest {
                 DenseVector.wrap(DoubleArray(n)),
             )
         }
-        assertFailsWith<DimensionMismatch>("symv ${n + 1}x$n") {
+        assertFailsWith<IllegalArgumentException>("symv ${n + 1}x$n") {
             koblas.symv(
                 1.0,
                 DenseMatrix.zero(n + 1, n),
@@ -509,7 +509,7 @@ class DenseOpsTest {
                 val c = DenseMatrix(2, 3)
                 c.values.fill(7.0)
 
-                assertFailsWith<DimensionMismatch>("symm right=$right beta=$beta should reject these shapes") {
+                assertFailsWith<IllegalArgumentException>("symm right=$right beta=$beta should reject these shapes") {
                     koblas.symm(1.0, a, b, beta, c, lower = true, right = right)
                 }
 
@@ -523,13 +523,13 @@ class DenseOpsTest {
 
     @Test
     fun `trsv and trsm validate shapes`() {
-        assertFailsWith<DimensionMismatch> {
+        assertFailsWith<IllegalArgumentException> {
             koblas.trsv(DenseMatrix(2, 3), DenseVector.wrap(DoubleArray(2)), lower = true)
         }
-        assertFailsWith<DimensionMismatch> {
+        assertFailsWith<IllegalArgumentException> {
             koblas.trsv(DenseMatrix(3, 3), DenseVector.wrap(DoubleArray(2)), lower = true)
         }
-        assertFailsWith<DimensionMismatch> { koblas.trsm(DenseMatrix(3, 3), DenseMatrix(2, 4), lower = true) }
+        assertFailsWith<IllegalArgumentException> { koblas.trsm(DenseMatrix(3, 3), DenseMatrix(2, 4), lower = true) }
     }
 
     @Test
@@ -580,7 +580,7 @@ class DenseOpsTest {
                     val a = DenseMatrix.wrap(9, 8, DoubleArray(72) { it.toDouble() })
                     val before = a.values.copyOf()
 
-                    assertFailsWith<DimensionMismatch> {
+                    assertFailsWith<IllegalArgumentException> {
                         engine.ger(
                             args[0], args[1], alpha, DoubleArray(10), DoubleArray(11), a.values,
                             xOffset = args[2], yOffset = args[3], aOffset = args[4], lda = args[5],

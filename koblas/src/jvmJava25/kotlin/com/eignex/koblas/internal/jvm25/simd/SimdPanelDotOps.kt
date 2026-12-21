@@ -2,6 +2,7 @@
 
 package com.eignex.koblas.internal.jvm25.simd
 
+import com.eignex.koblas.internal.kernels.scalar.panelStore
 import jdk.incubator.vector.DoubleVector
 import jdk.incubator.vector.VectorOperators
 
@@ -33,19 +34,25 @@ internal fun dotEight(
     var v5 = DoubleVector.zero(SPECIES)
     var v6 = DoubleVector.zero(SPECIES)
     var v7 = DoubleVector.zero(SPECIES)
+    val a1 = aOffset + lda
+    val a2 = a1 + lda
+    val a3 = a2 + lda
+    val a4 = a3 + lda
+    val a5 = a4 + lda
+    val a6 = a5 + lda
+    val a7 = a6 + lda
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
         val xv = DoubleVector.fromArray(SPECIES, x, xOffset + i)
-        val at = aOffset + i
-        v0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at), xv, v0)
-        v1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + lda), xv, v1)
-        v2 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + 2 * lda), xv, v2)
-        v3 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + 3 * lda), xv, v3)
-        v4 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + 4 * lda), xv, v4)
-        v5 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + 5 * lda), xv, v5)
-        v6 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + 6 * lda), xv, v6)
-        v7 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at + 7 * lda), xv, v7)
+        v0 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i), xv, v0)
+        v1 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a1 + i), xv, v1)
+        v2 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a2 + i), xv, v2)
+        v3 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a3 + i), xv, v3)
+        v4 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a4 + i), xv, v4)
+        v5 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a5 + i), xv, v5)
+        v6 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a6 + i), xv, v6)
+        v7 = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a7 + i), xv, v7)
         i += LANE
     }
     var s0 = v0.reduceLanes(VectorOperators.ADD)
@@ -58,25 +65,24 @@ internal fun dotEight(
     var s7 = v7.reduceLanes(VectorOperators.ADD)
     while (i < rows) {
         val xi = x[xOffset + i]
-        val at = aOffset + i
-        s0 += a[at] * xi
-        s1 += a[at + lda] * xi
-        s2 += a[at + 2 * lda] * xi
-        s3 += a[at + 3 * lda] * xi
-        s4 += a[at + 4 * lda] * xi
-        s5 += a[at + 5 * lda] * xi
-        s6 += a[at + 6 * lda] * xi
-        s7 += a[at + 7 * lda] * xi
+        s0 += a[aOffset + i] * xi
+        s1 += a[a1 + i] * xi
+        s2 += a[a2 + i] * xi
+        s3 += a[a3 + i] * xi
+        s4 += a[a4 + i] * xi
+        s5 += a[a5 + i] * xi
+        s6 += a[a6 + i] * xi
+        s7 += a[a7 + i] * xi
         i++
     }
-    store(y, yOffset, alpha, s0, beta)
-    store(y, yOffset + yStride, alpha, s1, beta)
-    store(y, yOffset + 2 * yStride, alpha, s2, beta)
-    store(y, yOffset + 3 * yStride, alpha, s3, beta)
-    store(y, yOffset + 4 * yStride, alpha, s4, beta)
-    store(y, yOffset + 5 * yStride, alpha, s5, beta)
-    store(y, yOffset + 6 * yStride, alpha, s6, beta)
-    store(y, yOffset + 7 * yStride, alpha, s7, beta)
+    panelStore(y, yOffset, alpha, s0, beta)
+    panelStore(y, yOffset + yStride, alpha, s1, beta)
+    panelStore(y, yOffset + 2 * yStride, alpha, s2, beta)
+    panelStore(y, yOffset + 3 * yStride, alpha, s3, beta)
+    panelStore(y, yOffset + 4 * yStride, alpha, s4, beta)
+    panelStore(y, yOffset + 5 * yStride, alpha, s5, beta)
+    panelStore(y, yOffset + 6 * yStride, alpha, s6, beta)
+    panelStore(y, yOffset + 7 * yStride, alpha, s7, beta)
 }
 
 /**
@@ -101,8 +107,8 @@ internal fun dotFour(
     var v2 = DoubleVector.zero(SPECIES)
     var v3 = DoubleVector.zero(SPECIES)
     val a1 = aOffset + lda
-    val a2 = aOffset + 2 * lda
-    val a3 = aOffset + 3 * lda
+    val a2 = a1 + lda
+    val a3 = a2 + lda
     var i = 0
     while (i + LANE <= rows) {
         val xv = DoubleVector.fromArray(SPECIES, x, xOffset + i)
@@ -126,10 +132,10 @@ internal fun dotFour(
         s3 += a[a3 + i] * xi
         i++
     }
-    store(y, yOffset, alpha, s0, beta)
-    store(y, yOffset + yStride, alpha, s1, beta)
-    store(y, yOffset + 2 * yStride, alpha, s2, beta)
-    store(y, yOffset + 3 * yStride, alpha, s3, beta)
+    panelStore(y, yOffset, alpha, s0, beta)
+    panelStore(y, yOffset + yStride, alpha, s1, beta)
+    panelStore(y, yOffset + 2 * yStride, alpha, s2, beta)
+    panelStore(y, yOffset + 3 * yStride, alpha, s3, beta)
 }
 
 internal fun dotTwo(
@@ -163,8 +169,8 @@ internal fun dotTwo(
         s1 += a[a1 + i] * xi
         i++
     }
-    store(y, yOffset, alpha, s0, beta)
-    store(y, yOffset + yStride, alpha, s1, beta)
+    panelStore(y, yOffset, alpha, s0, beta)
+    panelStore(y, yOffset + yStride, alpha, s1, beta)
 }
 
 /**
@@ -201,7 +207,7 @@ internal fun multiDotShort(
             val at = aOffset + c * lda
             var sum = (a[at] * x0 + a[at + 1] * x1) + (a[at + 2] * x2 + a[at + 3] * x3)
             for (i in 4 until rows) sum += a[at + i] * x[xOffset + i]
-            store(y, yOffset + c * yStride, alpha, sum, beta)
+            panelStore(y, yOffset + c * yStride, alpha, sum, beta)
         }
         return
     }
@@ -209,7 +215,7 @@ internal fun multiDotShort(
         val at = aOffset + c * lda
         var sum = a[at] * x0 + a[at + 1] * x1
         if (rows == 3) sum += a[at + 2] * x[xOffset + 2]
-        store(y, yOffset + c * yStride, alpha, sum, beta)
+        panelStore(y, yOffset + c * yStride, alpha, sum, beta)
     }
 }
 
@@ -247,12 +253,7 @@ internal fun scaledRow(
         }
     }
     while (c < columns) {
-        store(y, yOffset + c * yStride, 1.0, t * a[aOffset + c * lda], beta)
+        panelStore(y, yOffset + c * yStride, 1.0, t * a[aOffset + c * lda], beta)
         c++
     }
-}
-
-/** `y = alpha · sum + beta · y`, where a zero beta overwrites without reading the destination. */
-internal fun store(y: DoubleArray, at: Int, alpha: Double, sum: Double, beta: Double) {
-    y[at] = if (beta == 0.0) alpha * sum else alpha * sum + beta * y[at]
 }

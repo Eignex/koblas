@@ -1,9 +1,8 @@
 package com.eignex.koblas.dense
 
-import com.eignex.koblas.KoblasEngine
+import com.eignex.koblas.*
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.kernels.*
-import com.eignex.koblas.koblas
 
 /** Runs each available panel implementation once, including the mandatory portable implementation. */
 internal fun withPanelKernels(body: (PanelKernels) -> Unit) {

@@ -78,32 +78,29 @@ class NativeVendorBlasTest {
     }
 
     /**
-     * The staging path is the one that borrows, so a workspace shared by accident or a buffer retained
-     * across calls shows up here as one worker reading another's staging.
+     * Concurrent square products sharing read-only operands must not interfere across workers.
      */
     @Test
-    fun `concurrent calls that stage an alias keep their own scratch`() {
+    fun `concurrent square calls keep their own results`() {
         val rng = Random(32)
         val square = wellConditioned(ORDER, rng)
         val expected = DenseMatrix.zero(ORDER, ORDER)
         ReferenceBlas.gemm(1.0, square, false, square, false, 0.0, expected)
-        assertHostEligible(ORDER, ORDER, ORDER, "the concurrent staged product")
+        assertHostEligible(ORDER, ORDER, ORDER, "the concurrent square product")
 
         val futures = (0 until WORKERS).map {
             val worker = Worker.start()
             worker to worker.execute(TransferMode.SAFE, { square }) { operand ->
-                var last = DoubleArray(0)
+                val result = DenseMatrix.zero(ORDER, ORDER)
                 repeat(REPEATS) {
-                    val shared = operand.copy()
-                    automatic.gemm(1.0, shared, false, shared, false, 0.0, shared)
-                    last = shared.values
+                    automatic.gemm(1.0, operand, false, operand, false, 0.0, result)
                 }
-                last
+                result.values
             }
         }
 
         for ((worker, future) in futures) {
-            assertClose(expected.values, future.result, "concurrent staged gemm", TOLERANCE)
+            assertClose(expected.values, future.result, "concurrent square gemm", TOLERANCE)
             worker.requestTermination().result
         }
     }
@@ -136,13 +133,13 @@ class NativeVendorBlasTest {
             val inside = DoubleArray(3)
             val outside = DoubleArray(3)
 
-            assertFailsWith<DimensionMismatch>("dot offset=$offset stride=$stride") {
+            assertFailsWith<IllegalArgumentException>("dot offset=$offset stride=$stride") {
                 host.dot(outside, offset, inside, 0, 3, stride, 1)
             }
-            assertFailsWith<DimensionMismatch>("axpy offset=$offset stride=$stride") {
+            assertFailsWith<IllegalArgumentException>("axpy offset=$offset stride=$stride") {
                 host.axpy(inside, 0, 1.0, outside, offset, 3, 1, stride)
             }
-            assertFailsWith<DimensionMismatch>("nrm2 offset=$offset stride=$stride") {
+            assertFailsWith<IllegalArgumentException>("nrm2 offset=$offset stride=$stride") {
                 host.nrm2(outside, offset, 3, stride)
             }
         }

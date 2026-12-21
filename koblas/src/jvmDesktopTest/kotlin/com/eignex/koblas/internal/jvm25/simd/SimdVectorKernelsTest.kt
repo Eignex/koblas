@@ -25,7 +25,7 @@ class SimdVectorKernelsTest {
     fun `reductions reach the vector kernel once there are lanes to fill`() {
         if (!simdAvailable) return skipped()
 
-        for (operation in listOf(EngineImplementation.Dot, EngineImplementation.Sum, EngineImplementation.Asum)) {
+        for (operation in listOf(EngineImplementation.Dot, EngineImplementation.Asum)) {
             assertEquals(
                 simdKernels.vectors.name,
                 reached(operation, WIDE),
@@ -117,12 +117,10 @@ class SimdVectorKernelsTest {
         assertEquals(expected, actual, absoluteTolerance = expected * 1e-12)
 
     @Test
-    fun `the norm answers with its values rather than its width`() {
+    fun `the norm reaches the vector kernel once there are lanes to fill`() {
         if (!simdAvailable) return skipped()
 
-        // The squared sum is tried first and abandoned when it leaves the normal range, so no kernel can be
-        // named from the width alone.
-        assertTrue(reached(EngineImplementation.Nrm2, WIDE) == null)
+        assertEquals(simdKernels.vectors.name, reached(EngineImplementation.Nrm2, WIDE))
     }
 
     private fun skipped() {

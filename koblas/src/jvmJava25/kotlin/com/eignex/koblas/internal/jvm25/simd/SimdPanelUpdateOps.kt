@@ -33,30 +33,37 @@ internal inline fun updateEight(
     val c5 = DoubleVector.broadcast(SPECIES, t5)
     val c6 = DoubleVector.broadcast(SPECIES, t6)
     val c7 = DoubleVector.broadcast(SPECIES, t7)
+    val a1 = aOffset + lda
+    val a2 = a1 + lda
+    val a3 = a2 + lda
+    val a4 = a3 + lda
+    val a5 = a4 + lda
+    val a6 = a5 + lda
+    val a7 = a6 + lda
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
         var acc = DoubleVector.fromArray(SPECIES, y, yOffset + i)
-        acc = multiplyAdd(c0, DoubleVector.fromArray(SPECIES, a, aOffset + i + 0 * lda), acc)
-        acc = multiplyAdd(c1, DoubleVector.fromArray(SPECIES, a, aOffset + i + 1 * lda), acc)
-        acc = multiplyAdd(c2, DoubleVector.fromArray(SPECIES, a, aOffset + i + 2 * lda), acc)
-        acc = multiplyAdd(c3, DoubleVector.fromArray(SPECIES, a, aOffset + i + 3 * lda), acc)
-        acc = multiplyAdd(c4, DoubleVector.fromArray(SPECIES, a, aOffset + i + 4 * lda), acc)
-        acc = multiplyAdd(c5, DoubleVector.fromArray(SPECIES, a, aOffset + i + 5 * lda), acc)
-        acc = multiplyAdd(c6, DoubleVector.fromArray(SPECIES, a, aOffset + i + 6 * lda), acc)
-        acc = multiplyAdd(c7, DoubleVector.fromArray(SPECIES, a, aOffset + i + 7 * lda), acc)
+        acc = multiplyAdd(c0, DoubleVector.fromArray(SPECIES, a, aOffset + i), acc)
+        acc = multiplyAdd(c1, DoubleVector.fromArray(SPECIES, a, a1 + i), acc)
+        acc = multiplyAdd(c2, DoubleVector.fromArray(SPECIES, a, a2 + i), acc)
+        acc = multiplyAdd(c3, DoubleVector.fromArray(SPECIES, a, a3 + i), acc)
+        acc = multiplyAdd(c4, DoubleVector.fromArray(SPECIES, a, a4 + i), acc)
+        acc = multiplyAdd(c5, DoubleVector.fromArray(SPECIES, a, a5 + i), acc)
+        acc = multiplyAdd(c6, DoubleVector.fromArray(SPECIES, a, a6 + i), acc)
+        acc = multiplyAdd(c7, DoubleVector.fromArray(SPECIES, a, a7 + i), acc)
         acc.intoArray(y, yOffset + i)
         i += LANE
     }
     while (i < rows) {
-        y[yOffset + i] += t0 * a[aOffset + i + 0 * lda] +
-            t1 * a[aOffset + i + 1 * lda] +
-            t2 * a[aOffset + i + 2 * lda] +
-            t3 * a[aOffset + i + 3 * lda] +
-            t4 * a[aOffset + i + 4 * lda] +
-            t5 * a[aOffset + i + 5 * lda] +
-            t6 * a[aOffset + i + 6 * lda] +
-            t7 * a[aOffset + i + 7 * lda]
+        y[yOffset + i] += t0 * a[aOffset + i] +
+            t1 * a[a1 + i] +
+            t2 * a[a2 + i] +
+            t3 * a[a3 + i] +
+            t4 * a[a4 + i] +
+            t5 * a[a5 + i] +
+            t6 * a[a6 + i] +
+            t7 * a[a7 + i]
         i++
     }
 }
@@ -78,20 +85,22 @@ internal fun updateFour(
     val c1 = DoubleVector.broadcast(SPECIES, t1)
     val c2 = DoubleVector.broadcast(SPECIES, t2)
     val c3 = DoubleVector.broadcast(SPECIES, t3)
+    val a1 = aOffset + lda
+    val a2 = a1 + lda
+    val a3 = a2 + lda
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
         var acc = DoubleVector.fromArray(SPECIES, y, yOffset + i)
         acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i), c0, acc)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i + lda), c1, acc)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i + 2 * lda), c2, acc)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i + 3 * lda), c3, acc)
+        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a1 + i), c1, acc)
+        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a2 + i), c2, acc)
+        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a3 + i), c3, acc)
         acc.intoArray(y, yOffset + i)
         i += LANE
     }
     while (i < rows) {
-        y[yOffset + i] += t0 * a[aOffset + i] + t1 * a[aOffset + i + lda] +
-            t2 * a[aOffset + i + 2 * lda] + t3 * a[aOffset + i + 3 * lda]
+        y[yOffset + i] += t0 * a[aOffset + i] + t1 * a[a1 + i] + t2 * a[a2 + i] + t3 * a[a3 + i]
         i++
     }
 }
@@ -115,10 +124,10 @@ internal fun updateOne(a: DoubleArray, aOffset: Int, rows: Int, y: DoubleArray, 
     }
 }
 
-internal fun indexedUpdateTwo(
+internal fun updateTwo(
     a: DoubleArray,
-    at0: Int,
-    at1: Int,
+    aOffset: Int,
+    lda: Int,
     rows: Int,
     y: DoubleArray,
     yOffset: Int,
@@ -127,45 +136,18 @@ internal fun indexedUpdateTwo(
 ) {
     val c0 = DoubleVector.broadcast(SPECIES, t0)
     val c1 = DoubleVector.broadcast(SPECIES, t1)
+    val a1 = aOffset + lda
     var i = 0
     val bound = SPECIES.loopBound(rows)
     while (i < bound) {
         var acc = DoubleVector.fromArray(SPECIES, y, yOffset + i)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at0 + i), c0, acc)
-        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, at1 + i), c1, acc)
+        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, aOffset + i), c0, acc)
+        acc = multiplyAdd(DoubleVector.fromArray(SPECIES, a, a1 + i), c1, acc)
         acc.intoArray(y, yOffset + i)
         i += LANE
     }
     while (i < rows) {
-        y[yOffset + i] += t0 * a[at0 + i] + t1 * a[at1 + i]
-        i++
-    }
-}
-
-internal fun rankTwoAt(
-    a: DoubleArray,
-    at0: Int,
-    at1: Int,
-    x: DoubleArray,
-    xOffset: Int,
-    rows: Int,
-    t0: Double,
-    t1: Double,
-) {
-    val c0 = DoubleVector.broadcast(SPECIES, t0)
-    val c1 = DoubleVector.broadcast(SPECIES, t1)
-    var i = 0
-    val bound = SPECIES.loopBound(rows)
-    while (i < bound) {
-        val xv = DoubleVector.fromArray(SPECIES, x, xOffset + i)
-        multiplyAdd(xv, c0, DoubleVector.fromArray(SPECIES, a, at0 + i)).intoArray(a, at0 + i)
-        multiplyAdd(xv, c1, DoubleVector.fromArray(SPECIES, a, at1 + i)).intoArray(a, at1 + i)
-        i += LANE
-    }
-    while (i < rows) {
-        val v = x[xOffset + i]
-        a[at0 + i] += t0 * v
-        a[at1 + i] += t1 * v
+        y[yOffset + i] += t0 * a[aOffset + i] + t1 * a[a1 + i]
         i++
     }
 }

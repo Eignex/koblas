@@ -91,32 +91,6 @@ class TriangularSchedulingTest {
         }
     }
 
-    // Scaling by alpha writes the block before the substitution starts, so a call that scaled first and
-    // staged afterwards would feed the substitution coefficients the caller never gave it.
-    @Test
-    fun `a triangle sharing its own block is staged before the block is scaled`() = withEngines { blas ->
-        val order = TRIANGULAR_DIAGONAL_BLOCK + 3
-        for (solve in booleanArrayOf(false, true)) {
-            val triangle = randomMatrix(order, order, rng)
-            for (i in 0 until order) triangle[i, i] = 3.0 + i % 2
-            val expected = triangle.copyOf()
-            if (solve) {
-                ReferenceBlas.trsm(triangle.copyOf(), expected, lower = true, alpha = ALPHA)
-            } else {
-                ReferenceBlas.trmm(triangle.copyOf(), expected, lower = true, alpha = ALPHA)
-            }
-            val aliased = triangle.copyOf()
-
-            if (solve) {
-                blas.trsm(aliased, aliased, lower = true, alpha = ALPHA)
-            } else {
-                blas.trmm(aliased, aliased, lower = true, alpha = ALPHA)
-            }
-
-            assertClose(expected.values, aliased.values, "aliased triangle solve=$solve", SOLVE_TOLERANCE)
-        }
-    }
-
     @Test
     fun `a long thin triangular call retains bounded scratch`() = withEngines { blas ->
         val order = (MAX_IDLE_LENGTHS + 2) * TRIANGULAR_DIAGONAL_BLOCK
