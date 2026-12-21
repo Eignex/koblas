@@ -15,17 +15,12 @@
 [![codecov](https://codecov.io/gh/eignex/koblas/branch/main/graph/badge.svg)](https://codecov.io/gh/eignex/koblas)
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
-Koblas implements dense double-precision BLAS in Kotlin Multiplatform directly on DoubleArray
-windows. It does not bundle any native binaries and never loads a host library by default. Matrix
-containers, factorizations and solvers belong to consumers.
-
-| Engine | Implementation | Host library |
-| --- | --- | --- |
-| owned (default) | Kotlin scalar kernels plus JDK 25 Vector API SIMD when enabled | Not loaded |
-| scalar | Portable Kotlin scalar kernels on all targets | Not loaded |
-| simd | JDK 25 Vector API SIMD kernels (scalar fallback on short tails) | Not loaded |
-| auto | Optional bindings to an installed LP64 CBLAS library, with owned fallback | Loaded if installed |
-| Vendor (accelerate, onemkl, openblas, aocl, armpl) | Optional bindings to a specific installed LP64 CBLAS library, with owned fallback | Required |
+Koblas implements dense double-precision BLAS (Levels 1 to 3) in Kotlin Multiplatform directly on
+DoubleArray windows, with both compact contiguous overloads and strided or submatrix views. Every
+routine runs in Kotlin by default using portable scalar loops and JDK 25 Vector API SIMD on desktop
+JVM, without bundling native binaries or loading a host library. For large workloads, optional
+bindings can also call an installed LP64 CBLAS library (Accelerate, oneMKL, OpenBLAS, AOCL or ArmPL)
+when enabled. Matrix containers, factorizations and solvers belong to consumers.
 
 ## Setup
 
@@ -82,18 +77,22 @@ Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y);
 
 ## Engine selection
 
-The default owned engine runs portable Kotlin or SIMD without loading a native library, so Android
-(Java 17 bytecode) and iOS work with no native setup.
+| Engine | Implementation | Host library |
+| --- | --- | --- |
+| owned (default) | Kotlin scalar and JDK 25 SIMD | Not loaded |
+| scalar | Portable Kotlin on all targets | Not loaded |
+| simd | JDK 25 Vector API SIMD with scalar tails | Not loaded |
+| auto | Installed LP64 CBLAS with owned fallback | If available |
+| accelerate, onemkl, openblas, aocl, armpl | Named LP64 CBLAS with owned fallback | Required |
+
+Android (Java 17 bytecode) and iOS use the default owned engine with no native setup.
 
 On desktop JDK 25+, enable the Vector API with `--add-modules=jdk.incubator.vector`.
 HotSpot normally enables C2, its optimizing compiler, which can turn vector operations into SIMD instructions.
 With C2 disabled, the Vector API still works but can allocate more memory and run slower than scalar Kotlin.
 
-Set KOBLAS_ENGINE to scalar, simd, auto or a vendor name (accelerate, onemkl, openblas, aocl or armpl).
-The JVM flag `-Dkoblas.engine=<name>` takes precedence. For individual calls, use KoblasEngine.select(name).
-
-Auto uses an installed LP64 BLAS library for large workloads when available.
-For native calls on JDK 25+, pass
+Set KOBLAS_ENGINE or `-Dkoblas.engine=<name>` (which takes precedence) to pick an engine at startup,
+or call KoblasEngine.select(name) directly. For native calls on JDK 25+, pass
 `--enable-native-access=ALL-UNNAMED` on the classpath or `--enable-native-access=com.eignex.koblas` on the module path.
 
 ## Architecture
