@@ -1,32 +1,33 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.*
 import com.eignex.koblas.KoblasEngine
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class PlatformJvmTest {
     @Test
     fun `jvm scalar mode resolves the exact built in engine`() {
-        val (engine, identity) = resolveEngine("jvm-scalar")
+        val engine = resolveEngine(BenchMode.parse("jvm-scalar"))
 
-        assertTrue(identity.startsWith("jvm-scalar/scalar"), identity)
+        assertEquals("jvm-scalar/scalar", engineIdentity("jvm-scalar", engine))
         assertTrue(engine === KoblasEngine.scalar)
     }
 
     @Test
     fun `jvm simd mode resolves the vector api engine or refuses to stand in for it`() {
         val available = KoblasEngine.simd
+        val mode = BenchMode.parse("jvm-simd")
         if (available == null) {
-            assertFailsWith<IllegalArgumentException> { resolveEngine("jvm-simd") }
+            assertFailsWith<IllegalArgumentException> { resolveEngine(mode) }
             return
         }
 
-        val (engine, identity) = resolveEngine("jvm-simd")
+        val engine = resolveEngine(mode)
 
         assertTrue(engine === available, "jvm-simd resolved an engine other than the Vector API one")
-        assertTrue(identity.startsWith("jvm-simd/${engine.name}/"), identity)
+        assertEquals("jvm-simd/${engine.name}", engineIdentity(mode.raw, engine))
     }
 
     /**
@@ -36,35 +37,42 @@ class PlatformJvmTest {
     @Test
     fun `owned and automatic modes resolve their named selections`() {
         if (ModuleLayer.boot().findModule("jdk.incubator.vector").isEmpty) {
-            for (mode in listOf("jvm-owned", "jvm-auto")) assertFailsWith<IllegalStateException> { resolveEngine(mode) }
+            for (mode in listOf("jvm-owned", "jvm-auto")) {
+                assertFailsWith<IllegalStateException> { resolveEngine(BenchMode.parse(mode)) }
+            }
             return
         }
 
-        val (owned, ownedIdentity) = resolveEngine("jvm-owned")
-        val (automatic, automaticIdentity) = resolveEngine("jvm-auto")
+        val owned = resolveEngine(BenchMode.parse("jvm-owned"))
+        val automatic = resolveEngine(BenchMode.parse("jvm-auto"))
 
         val simd = KoblasEngine.simd
         val expectedOwned = if (simd == null) "scalar" else "owned"
-        assertTrue(ownedIdentity.startsWith("jvm-owned/$expectedOwned/"), ownedIdentity)
+        assertEquals("jvm-owned/$expectedOwned", engineIdentity("jvm-owned", owned))
         assertTrue(owned.vendor == null, "the owned arm loaded a host library")
         if (simd == null) assertTrue(owned === KoblasEngine.scalar)
-        assertTrue(automaticIdentity.startsWith("jvm-auto/${automatic.name}/"), automaticIdentity)
-        assertTrue(automatic.name.startsWith("auto-") || simd == null && automatic === KoblasEngine.scalar, automatic.name)
+        assertTrue(engineIdentity("jvm-auto", automatic).startsWith("jvm-auto/${automatic.name}"))
+        assertTrue(
+            automatic.name.startsWith("auto-") || (simd == null && automatic === KoblasEngine.scalar),
+            automatic.name,
+        )
     }
 
     @Test
     fun `automatic selection without SIMD requires the module to be absent`() {
+        val mode = BenchMode.parse("jvm-auto-no-simd")
         if (ModuleLayer.boot().findModule("jdk.incubator.vector").isPresent) {
-            assertFailsWith<IllegalStateException> { resolveEngine("jvm-auto-no-simd") }
+            assertFailsWith<IllegalStateException> { resolveEngine(mode) }
         } else {
-            val (engine, identity) = resolveEngine("jvm-auto-no-simd")
-            assertTrue(engine.roles?.vectors?.id != "jvm-simd", identity)
-            assertTrue(identity.startsWith("jvm-auto-no-simd/"), identity)
+            val engine = resolveEngine(mode)
+            assertTrue(engine.roles?.vectors?.id != "jvm-simd", engineIdentity(mode.raw, engine))
+            assertTrue(engineIdentity(mode.raw, engine).startsWith("jvm-auto-no-simd/"))
         }
     }
 
     @Test
     fun `unknown mode fails instead of selecting a fallback`() {
-        assertFailsWith<IllegalStateException> { resolveEngine("openblas") }
+        assertFailsWith<IllegalArgumentException> { BenchMode.parse("openblas") }
+        assertFailsWith<IllegalStateException> { resolveEngine(BenchMode.parse("native")) }
     }
 }

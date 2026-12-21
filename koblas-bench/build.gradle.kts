@@ -12,8 +12,6 @@ plugins { id("koblas.kmp") }
 eignexPublish { publish.set(false) }
 eignexBuild {
     abiValidationEnabled.set(false)
-    // The benchmark harness does not yet follow the library's lint conventions.
-    lintEnabled.set(false)
 }
 
 repositories {

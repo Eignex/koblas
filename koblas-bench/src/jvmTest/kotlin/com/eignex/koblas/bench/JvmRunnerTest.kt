@@ -3,14 +3,17 @@ package com.eignex.koblas.bench
 import com.eignex.koblas.KoblasEngine
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 class JvmRunnerTest {
     @Test
     fun `measured forks preserve admission for engine workloads`() {
-        val cases = Cases.parse("""
+        val cases = Cases.parse(
+            """
             gemm+15x7x31+uniform
             dot+7+uniform
-        """.trimIndent())
+            """.trimIndent(),
+        )
         val exact = if (KoblasEngine.simd != null) "jvm-simd" else "jvm-scalar"
         val engines = buildMap {
             if (KoblasEngine.simd != null) put("jvm-owned", KoblasEngine.select("owned"))
@@ -18,11 +21,12 @@ class JvmRunnerTest {
         }
         for ((mode, engine) in engines) {
             for (case in cases) {
-                val expected = engineArm(case, engine)
+                val expected = assertIs<ArmAdmission.Accepted>(admitArm(case, engine, vendor = false))
+                val expectedWork = denseWork(case, engine)
                 val actual = JvmBenchmarkBridge.create(mode, case.id)
                 assertEquals(expected.provider, actual.provider, case.id)
                 assertEquals(expected.kernel, actual.kernel, case.id)
-                assertEquals(expected.work.run(), actual.run(), case.id)
+                assertEquals(expectedWork.run(), actual.run(), case.id)
             }
         }
     }
