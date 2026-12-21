@@ -31,7 +31,7 @@ private object SimdVectorLeaves : VectorKernels {
     override fun iamax(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Int = SimdVectorOps.iamax(v, vOff, len)
 
     override fun nrm2(v: DoubleArray, vOff: Int, len: Int, vStride: Int): Double {
-        val squares = SimdVectorOps.dot(v, vOff, v, vOff, len)
+        val squares = SimdVectorOps.sumOfSquares(v, vOff, len)
         return normFromSquares(v, vOff, vStride, len, squares)
     }
 

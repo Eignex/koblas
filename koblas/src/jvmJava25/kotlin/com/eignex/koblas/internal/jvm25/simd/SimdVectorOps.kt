@@ -78,6 +78,137 @@ internal object SimdVectorOps {
     private const val WIDE_AXPY_MIN = 65_536
 
     /**
+     * Sum of squares over a contiguous run, loading each lane block once rather than twice as [dot] would.
+     */
+    fun sumOfSquares(v: DoubleArray, vOff: Int, len: Int): Double = when {
+        len >= ALIGNMENT_MIN -> sumOfSquaresAligned(v, vOff, len)
+        len >= UNROLL_MIN -> sumOfSquaresUnrolled(v, vOff, len)
+        else -> sumOfSquaresOneChain(v, vOff, len)
+    }
+
+    private fun sumOfSquaresAligned(v: DoubleArray, vOff: Int, len: Int): Double {
+        val prefix = HotSpotArrayAlignment.prefix(v, vOff, len)
+        if (prefix == 0) return sumOfSquaresUnrolled(v, vOff, len)
+        var head = 0.0
+        for (i in 0 until prefix) {
+            val value = v[vOff + i]
+            head += value * value
+        }
+        return head + sumOfSquaresUnrolled(v, vOff + prefix, len - prefix)
+    }
+
+    private fun sumOfSquaresOneChain(v: DoubleArray, vOff: Int, len: Int): Double {
+        var i = 0
+        val bound = SPECIES.loopBound(len)
+        var sum = DoubleVector.zero(SPECIES)
+        while (i < bound) {
+            val xv = DoubleVector.fromArray(SPECIES, v, vOff + i)
+            sum = multiplyAdd(xv, xv, sum)
+            i += LANE
+        }
+        var s = sum.reduceLanes(VectorOperators.ADD)
+        while (i < len) {
+            val value = v[vOff + i]
+            s += value * value
+            i++
+        }
+        return s
+    }
+
+    private fun sumOfSquaresUnrolled(v: DoubleArray, vOff: Int, len: Int): Double {
+        if (NARROW) return sumOfSquaresEightChains(v, vOff, len)
+        var s0 = DoubleVector.zero(SPECIES)
+        var s1 = DoubleVector.zero(SPECIES)
+        var s2 = DoubleVector.zero(SPECIES)
+        var s3 = DoubleVector.zero(SPECIES)
+        val unrolled = len - len % (8 * LANE)
+        val vEnd = vOff + unrolled
+        var index = vOff
+        while (index < vEnd) {
+            val x0 = DoubleVector.fromArray(SPECIES, v, index)
+            val x1 = DoubleVector.fromArray(SPECIES, v, index + LANE)
+            val x2 = DoubleVector.fromArray(SPECIES, v, index + 2 * LANE)
+            val x3 = DoubleVector.fromArray(SPECIES, v, index + 3 * LANE)
+            s0 = multiplyAdd(x0, x0, s0)
+            s1 = multiplyAdd(x1, x1, s1)
+            s2 = multiplyAdd(x2, x2, s2)
+            s3 = multiplyAdd(x3, x3, s3)
+            val x4 = DoubleVector.fromArray(SPECIES, v, index + 4 * LANE)
+            val x5 = DoubleVector.fromArray(SPECIES, v, index + 5 * LANE)
+            val x6 = DoubleVector.fromArray(SPECIES, v, index + 6 * LANE)
+            val x7 = DoubleVector.fromArray(SPECIES, v, index + 7 * LANE)
+            s0 = multiplyAdd(x4, x4, s0)
+            s1 = multiplyAdd(x5, x5, s1)
+            s2 = multiplyAdd(x6, x6, s2)
+            s3 = multiplyAdd(x7, x7, s3)
+            index += 8 * LANE
+        }
+        val vecEnd = vOff + SPECIES.loopBound(len)
+        while (index < vecEnd) {
+            val xv = DoubleVector.fromArray(SPECIES, v, index)
+            s0 = multiplyAdd(xv, xv, s0)
+            index += LANE
+        }
+        val head = s0.add(s1).add(s2.add(s3)).reduceLanes(VectorOperators.ADD)
+        var tail = 0.0
+        val end = vOff + len
+        while (index < end) {
+            val value = v[index]
+            tail += value * value
+            index++
+        }
+        return head + tail
+    }
+
+    private fun sumOfSquaresEightChains(v: DoubleArray, vOff: Int, len: Int): Double {
+        var s0 = DoubleVector.zero(SPECIES)
+        var s1 = DoubleVector.zero(SPECIES)
+        var s2 = DoubleVector.zero(SPECIES)
+        var s3 = DoubleVector.zero(SPECIES)
+        var s4 = DoubleVector.zero(SPECIES)
+        var s5 = DoubleVector.zero(SPECIES)
+        var s6 = DoubleVector.zero(SPECIES)
+        var s7 = DoubleVector.zero(SPECIES)
+        val unrolled = len - len % (8 * LANE)
+        val vEnd = vOff + unrolled
+        var index = vOff
+        while (index < vEnd) {
+            val x0 = DoubleVector.fromArray(SPECIES, v, index)
+            val x1 = DoubleVector.fromArray(SPECIES, v, index + LANE)
+            val x2 = DoubleVector.fromArray(SPECIES, v, index + 2 * LANE)
+            val x3 = DoubleVector.fromArray(SPECIES, v, index + 3 * LANE)
+            val x4 = DoubleVector.fromArray(SPECIES, v, index + 4 * LANE)
+            val x5 = DoubleVector.fromArray(SPECIES, v, index + 5 * LANE)
+            val x6 = DoubleVector.fromArray(SPECIES, v, index + 6 * LANE)
+            val x7 = DoubleVector.fromArray(SPECIES, v, index + 7 * LANE)
+            s0 = multiplyAdd(x0, x0, s0)
+            s1 = multiplyAdd(x1, x1, s1)
+            s2 = multiplyAdd(x2, x2, s2)
+            s3 = multiplyAdd(x3, x3, s3)
+            s4 = multiplyAdd(x4, x4, s4)
+            s5 = multiplyAdd(x5, x5, s5)
+            s6 = multiplyAdd(x6, x6, s6)
+            s7 = multiplyAdd(x7, x7, s7)
+            index += 8 * LANE
+        }
+        val vecEnd = vOff + SPECIES.loopBound(len)
+        while (index < vecEnd) {
+            val xv = DoubleVector.fromArray(SPECIES, v, index)
+            s0 = multiplyAdd(xv, xv, s0)
+            index += LANE
+        }
+        val head = s0.add(s1).add(s2.add(s3)).add(s4.add(s5).add(s6.add(s7))).reduceLanes(VectorOperators.ADD)
+        var tail = 0.0
+        val end = vOff + len
+        while (index < end) {
+            val value = v[index]
+            tail += value * value
+            index++
+        }
+        return head + tail
+    }
+
+    /**
      * Four independent accumulators hide addition latency on long runs. [multiplyAdd] uses FMA only
      * when [hardwareFusedMultiplyAdd] enables the instruction.
      *
@@ -174,8 +305,17 @@ internal object SimdVectorOps {
             aIndex += 8 * LANE
             bIndex += 8 * LANE
         }
+        val aVecEnd = aOff + SPECIES.loopBound(len)
+        while (aIndex < aVecEnd) {
+            s0 = multiplyAdd(
+                DoubleVector.fromArray(SPECIES, a, aIndex),
+                DoubleVector.fromArray(SPECIES, b, bIndex),
+                s0,
+            )
+            aIndex += LANE
+            bIndex += LANE
+        }
         val head = s0.add(s1).add(s2.add(s3)).reduceLanes(VectorOperators.ADD)
-        // A bounded scalar remainder avoids another short Vector API reduction's inlining budget.
         var tail = 0.0
         val end = aOff + len
         while (aIndex < end) {
@@ -443,14 +583,24 @@ internal object SimdVectorOps {
             index += 8 * LANE
         }
         val head = s0.add(s1).add(s2.add(s3)).reduceLanes(VectorOperators.ADD)
-        // Keep the bounded remainder free of Vector API carrier allocations even before it is compiled.
-        var tail = 0.0
+        // Keep the bounded remainder free of Vector API carrier allocations while breaking add latency.
+        var t0 = 0.0
+        var t1 = 0.0
+        var t2 = 0.0
+        var t3 = 0.0
         val end = vOff + len
+        while (index + 4 <= end) {
+            t0 += abs(v[index])
+            t1 += abs(v[index + 1])
+            t2 += abs(v[index + 2])
+            t3 += abs(v[index + 3])
+            index += 4
+        }
         while (index < end) {
-            tail += abs(v[index])
+            t0 += abs(v[index])
             index++
         }
-        return head + tail
+        return head + ((t0 + t1) + (t2 + t3))
     }
 
     /**
@@ -514,6 +664,16 @@ internal object SimdVectorOps {
             aIndex += 8 * LANE
             bIndex += 8 * LANE
         }
+        val aVecEnd = aOff + SPECIES.loopBound(len)
+        while (aIndex < aVecEnd) {
+            s0 = multiplyAdd(
+                DoubleVector.fromArray(SPECIES, a, aIndex),
+                DoubleVector.fromArray(SPECIES, b, bIndex),
+                s0,
+            )
+            aIndex += LANE
+            bIndex += LANE
+        }
         val head = s0.add(s1).add(s2.add(s3)).add(s4.add(s5).add(s6.add(s7))).reduceLanes(VectorOperators.ADD)
         var tail = 0.0
         val end = aOff + len
@@ -550,12 +710,22 @@ internal object SimdVectorOps {
             index += 8 * LANE
         }
         val head = s0.add(s1).add(s2.add(s3)).add(s4.add(s5).add(s6.add(s7))).reduceLanes(VectorOperators.ADD)
-        var tail = 0.0
+        var t0 = 0.0
+        var t1 = 0.0
+        var t2 = 0.0
+        var t3 = 0.0
         val end = vOff + len
+        while (index + 4 <= end) {
+            t0 += abs(v[index])
+            t1 += abs(v[index + 1])
+            t2 += abs(v[index + 2])
+            t3 += abs(v[index + 3])
+            index += 4
+        }
         while (index < end) {
-            tail += abs(v[index])
+            t0 += abs(v[index])
             index++
         }
-        return head + tail
+        return head + ((t0 + t1) + (t2 + t3))
     }
 }
