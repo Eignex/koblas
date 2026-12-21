@@ -26,47 +26,186 @@ internal object SimdVectorOps {
 
     fun lanes(): Int = LANE
 
-    /** Contiguous AXPY with compact and streaming bodies. */
-    @Suppress("LongParameterList") // two independently addressed vector windows and their multiplier
-    fun axpy(y: DoubleArray, yOff: Int, alpha: Double, x: DoubleArray, xOff: Int, len: Int) {
-        if (alpha == 0.0) return
-        if (len >= WIDE_AXPY_MIN) {
-            axpyUnrolled(y, yOff, alpha, x, xOff, len)
-        } else {
-            updateOne(x, xOff, len, y, yOff, alpha)
+    /** Contiguous vector scaling `v *= alpha`. */
+    fun scale(v: DoubleArray, vOff: Int, alpha: Double, len: Int) {
+        if (alpha == 1.0) return
+        val factor = DoubleVector.broadcast(SPECIES, alpha)
+        val unrolled = len - len % (4 * LANE)
+        val vUnrolledEnd = vOff + unrolled
+        var index = vOff
+        while (index < vUnrolledEnd) {
+            DoubleVector.fromArray(SPECIES, v, index).mul(factor).intoArray(v, index)
+            DoubleVector.fromArray(SPECIES, v, index + LANE).mul(factor).intoArray(v, index + LANE)
+            DoubleVector.fromArray(SPECIES, v, index + 2 * LANE).mul(factor).intoArray(v, index + 2 * LANE)
+            DoubleVector.fromArray(SPECIES, v, index + 3 * LANE).mul(factor).intoArray(v, index + 3 * LANE)
+            index += 4 * LANE
+        }
+        val vVecEnd = vOff + SPECIES.loopBound(len)
+        while (index < vVecEnd) {
+            DoubleVector.fromArray(SPECIES, v, index).mul(factor).intoArray(v, index)
+            index += LANE
+        }
+        val vEnd = vOff + len
+        while (index < vEnd) {
+            v[index] *= alpha
+            index++
         }
     }
 
-    /** Long streaming calls amortize four independent vector updates per iteration. */
+    /** Contiguous element exchange, safe for identical windows and disjoint slices of one backing array. */
+    fun swap(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int) {
+        if (a === b && aOff == bOff) return
+        val unrolled = len - len % (2 * LANE)
+        val aUnrolledEnd = aOff + unrolled
+        var aIndex = aOff
+        var bIndex = bOff
+        while (aIndex < aUnrolledEnd) {
+            val a0 = DoubleVector.fromArray(SPECIES, a, aIndex)
+            val b0 = DoubleVector.fromArray(SPECIES, b, bIndex)
+            val a1 = DoubleVector.fromArray(SPECIES, a, aIndex + LANE)
+            val b1 = DoubleVector.fromArray(SPECIES, b, bIndex + LANE)
+            b0.intoArray(a, aIndex)
+            a0.intoArray(b, bIndex)
+            b1.intoArray(a, aIndex + LANE)
+            a1.intoArray(b, bIndex + LANE)
+            aIndex += 2 * LANE
+            bIndex += 2 * LANE
+        }
+        val aVecEnd = aOff + SPECIES.loopBound(len)
+        while (aIndex < aVecEnd) {
+            val a0 = DoubleVector.fromArray(SPECIES, a, aIndex)
+            val b0 = DoubleVector.fromArray(SPECIES, b, bIndex)
+            b0.intoArray(a, aIndex)
+            a0.intoArray(b, bIndex)
+            aIndex += LANE
+            bIndex += LANE
+        }
+        val aEnd = aOff + len
+        while (aIndex < aEnd) {
+            val t = a[aIndex]
+            a[aIndex] = b[bIndex]
+            b[bIndex] = t
+            aIndex++
+            bIndex++
+        }
+    }
+
+    /** Contiguous plane rotation `(c, s, -s, c)`, loading each pair before storing either result. */
+    @Suppress("LongParameterList") // two independently addressed vector windows and rotation scalars
+    fun rot(x: DoubleArray, xOff: Int, y: DoubleArray, yOff: Int, len: Int, c: Double, s: Double) {
+        val cv = DoubleVector.broadcast(SPECIES, c)
+        val sv = DoubleVector.broadcast(SPECIES, s)
+        val negSv = DoubleVector.broadcast(SPECIES, -s)
+        val unrolled = len - len % (2 * LANE)
+        val xUnrolledEnd = xOff + unrolled
+        var xIndex = xOff
+        var yIndex = yOff
+        while (xIndex < xUnrolledEnd) {
+            val x0 = DoubleVector.fromArray(SPECIES, x, xIndex)
+            val y0 = DoubleVector.fromArray(SPECIES, y, yIndex)
+            val x1 = DoubleVector.fromArray(SPECIES, x, xIndex + LANE)
+            val y1 = DoubleVector.fromArray(SPECIES, y, yIndex + LANE)
+            val nx0 = multiplyAdd(x0, cv, y0.mul(sv))
+            val ny0 = multiplyAdd(y0, cv, x0.mul(negSv))
+            val nx1 = multiplyAdd(x1, cv, y1.mul(sv))
+            val ny1 = multiplyAdd(y1, cv, x1.mul(negSv))
+            nx0.intoArray(x, xIndex)
+            ny0.intoArray(y, yIndex)
+            nx1.intoArray(x, xIndex + LANE)
+            ny1.intoArray(y, yIndex + LANE)
+            xIndex += 2 * LANE
+            yIndex += 2 * LANE
+        }
+        val xVecEnd = xOff + SPECIES.loopBound(len)
+        while (xIndex < xVecEnd) {
+            val x0 = DoubleVector.fromArray(SPECIES, x, xIndex)
+            val y0 = DoubleVector.fromArray(SPECIES, y, yIndex)
+            multiplyAdd(x0, cv, y0.mul(sv)).intoArray(x, xIndex)
+            multiplyAdd(y0, cv, x0.mul(negSv)).intoArray(y, yIndex)
+            xIndex += LANE
+            yIndex += LANE
+        }
+        val xEnd = xOff + len
+        while (xIndex < xEnd) {
+            val xi = x[xIndex]
+            val yi = y[yIndex]
+            x[xIndex] = c * xi + s * yi
+            y[yIndex] = c * yi - s * xi
+            xIndex++
+            yIndex++
+        }
+    }
+
+    /** Contiguous AXPY with compact, unrolled and aligned streaming bodies. */
+    @Suppress("LongParameterList") // two independently addressed vector windows and their multiplier
+    fun axpy(y: DoubleArray, yOff: Int, alpha: Double, x: DoubleArray, xOff: Int, len: Int) {
+        if (alpha == 0.0) return
+        when {
+            len >= ALIGNMENT_MIN -> axpyAligned(y, yOff, alpha, x, xOff, len)
+            len >= UNROLL_MIN -> axpyUnrolled(y, yOff, alpha, x, xOff, len)
+            else -> updateOne(x, xOff, len, y, yOff, alpha)
+        }
+    }
+
+    @Suppress("LongParameterList") // two independently addressed vector windows and their multiplier
+    private fun axpyAligned(y: DoubleArray, yOff: Int, alpha: Double, x: DoubleArray, xOff: Int, len: Int) {
+        val prefix = HotSpotArrayAlignment.prefix(y, yOff, len)
+        if (prefix == 0) {
+            axpyUnrolled(y, yOff, alpha, x, xOff, len)
+            return
+        }
+        for (i in 0 until prefix) y[yOff + i] += alpha * x[xOff + i]
+        axpyUnrolled(y, yOff + prefix, alpha, x, xOff + prefix, len - prefix)
+    }
+
+    /** Long calls amortize four independent vector updates per iteration with absolute indices. */
     @Suppress("LongParameterList") // two independently addressed vector windows and their multiplier
     private fun axpyUnrolled(y: DoubleArray, yOff: Int, alpha: Double, x: DoubleArray, xOff: Int, len: Int) {
         val multiplier = DoubleVector.broadcast(SPECIES, alpha)
         val unrolled = len - len % (4 * LANE)
-        var i = 0
-        while (i < unrolled) {
+        val yUnrolledEnd = yOff + unrolled
+        var xIndex = xOff
+        var yIndex = yOff
+        while (yIndex < yUnrolledEnd) {
             multiplyAdd(
-                DoubleVector.fromArray(SPECIES, x, xOff + i),
+                DoubleVector.fromArray(SPECIES, x, xIndex),
                 multiplier,
-                DoubleVector.fromArray(SPECIES, y, yOff + i),
-            ).intoArray(y, yOff + i)
+                DoubleVector.fromArray(SPECIES, y, yIndex),
+            ).intoArray(y, yIndex)
             multiplyAdd(
-                DoubleVector.fromArray(SPECIES, x, xOff + i + LANE),
+                DoubleVector.fromArray(SPECIES, x, xIndex + LANE),
                 multiplier,
-                DoubleVector.fromArray(SPECIES, y, yOff + i + LANE),
-            ).intoArray(y, yOff + i + LANE)
+                DoubleVector.fromArray(SPECIES, y, yIndex + LANE),
+            ).intoArray(y, yIndex + LANE)
             multiplyAdd(
-                DoubleVector.fromArray(SPECIES, x, xOff + i + 2 * LANE),
+                DoubleVector.fromArray(SPECIES, x, xIndex + 2 * LANE),
                 multiplier,
-                DoubleVector.fromArray(SPECIES, y, yOff + i + 2 * LANE),
-            ).intoArray(y, yOff + i + 2 * LANE)
+                DoubleVector.fromArray(SPECIES, y, yIndex + 2 * LANE),
+            ).intoArray(y, yIndex + 2 * LANE)
             multiplyAdd(
-                DoubleVector.fromArray(SPECIES, x, xOff + i + 3 * LANE),
+                DoubleVector.fromArray(SPECIES, x, xIndex + 3 * LANE),
                 multiplier,
-                DoubleVector.fromArray(SPECIES, y, yOff + i + 3 * LANE),
-            ).intoArray(y, yOff + i + 3 * LANE)
-            i += 4 * LANE
+                DoubleVector.fromArray(SPECIES, y, yIndex + 3 * LANE),
+            ).intoArray(y, yIndex + 3 * LANE)
+            xIndex += 4 * LANE
+            yIndex += 4 * LANE
         }
-        updateOne(x, xOff + i, len - i, y, yOff + i, alpha)
+        val yVecEnd = yOff + SPECIES.loopBound(len)
+        while (yIndex < yVecEnd) {
+            multiplyAdd(
+                DoubleVector.fromArray(SPECIES, x, xIndex),
+                multiplier,
+                DoubleVector.fromArray(SPECIES, y, yIndex),
+            ).intoArray(y, yIndex)
+            xIndex += LANE
+            yIndex += LANE
+        }
+        val yEnd = yOff + len
+        while (yIndex < yEnd) {
+            y[yIndex] += alpha * x[xIndex]
+            xIndex++
+            yIndex++
+        }
     }
 
     /** Run length for four accumulators, scaled by the machine's lane count. */
@@ -75,7 +214,6 @@ internal object SimdVectorOps {
     // Peeling trades aligned loads for scalar work at both ends; short windows do not amortise it.
     private const val ALIGNMENT_MIN = 4_096
     private const val IAMAX_ALIGNMENT_MIN = 65_536
-    private const val WIDE_AXPY_MIN = 65_536
 
     /**
      * Sum of squares over a contiguous run, loading each lane block once rather than twice as [dot] would.
@@ -498,14 +636,38 @@ internal object SimdVectorOps {
             index++
         }
         if (bestAbs == 0.0) return 0
-        index = vOff
+        return findFirstMagnitude(v, vOff, len, bestAbs)
+    }
+
+    /** Four-way vectorized scan for the earliest entry whose magnitude matches [target]. */
+    private fun findFirstMagnitude(v: DoubleArray, vOff: Int, len: Int, target: Double): Int {
+        val mask = LongVector.fromArray(LONG_SPECIES, SIGN_MASK_BITS, 0)
+        val expected = DoubleVector.broadcast(SPECIES, target)
+        val quadEnd = vOff + len - len % (4 * LANE)
+        val bound = vOff + SPECIES.loopBound(len)
+        val end = vOff + len
+        var index = vOff
+        while (index < quadEnd) {
+            val m0 = signStripped(DoubleVector.fromArray(SPECIES, v, index), mask).eq(expected)
+            val m1 = signStripped(DoubleVector.fromArray(SPECIES, v, index + LANE), mask).eq(expected)
+            val m2 = signStripped(DoubleVector.fromArray(SPECIES, v, index + 2 * LANE), mask).eq(expected)
+            val m3 = signStripped(DoubleVector.fromArray(SPECIES, v, index + 3 * LANE), mask).eq(expected)
+            if (m0.or(m1).or(m2.or(m3)).anyTrue()) {
+                val next = index + 4 * LANE
+                while (index < next) {
+                    if (abs(v[index]) == target) return index - vOff
+                    index++
+                }
+            }
+            index += 4 * LANE
+        }
         while (index < bound) {
-            val matches = signStripped(DoubleVector.fromArray(SPECIES, v, index), mask).eq(bestAbs)
+            val matches = signStripped(DoubleVector.fromArray(SPECIES, v, index), mask).eq(expected)
             if (matches.anyTrue()) return index - vOff + matches.firstTrue()
             index += LANE
         }
         while (index < end) {
-            if (abs(v[index]) == bestAbs) return index - vOff
+            if (abs(v[index]) == target) return index - vOff
             index++
         }
         return 0

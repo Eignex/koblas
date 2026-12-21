@@ -130,6 +130,19 @@ internal object SimdDenseAllocationCheck {
         assertAllocationFree("norm with an offset and a tail") {
             engine.vectors.nrm2(x, 3, ORDER - 3)
         }
+        assertAllocationFree("scale with an offset and a tail") {
+            engine.vectors.scale(y, 3, 1.0, ORDER - 3)
+            engine.vectors.scale(y, 3, -1.0, ORDER - 3)
+            y[3]
+        }
+        assertAllocationFree("swap with offsets and a tail") {
+            engine.vectors.swap(x, 1, y, 3, ORDER - 3)
+            y[3]
+        }
+        assertAllocationFree("rot with offsets and a tail") {
+            engine.vectors.rot(x, 1, y, 3, ORDER - 3, 1.0, 0.0)
+            y[3]
+        }
         checkVectorBoundaries()
         checkWholeOperations(engine)
         checkDefaultDispatch()

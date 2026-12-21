@@ -10,7 +10,7 @@ internal val simdAvailable: Boolean = ModuleLayer.boot().findModule("jdk.incubat
 /** Only supplied operations are capabilities; [VectorDispatch] routes other shapes to portable scalar kernels. */
 private object SimdVectorLeaves : VectorKernels {
     override val id: String = "jvm-simd"
-    override val implementations = setOf(Dot, Nrm2, Iamax, Asum, Axpy)
+    override val implementations = setOf(Dot, Nrm2, Iamax, Asum, Axpy, Scale, Swap, Rot)
     override fun requiresUnitStride(implementation: EngineImplementation): Boolean = true
     override fun minimumLength(implementation: EngineImplementation): Int = SimdVectorOps.lanes()
 
@@ -46,6 +46,25 @@ private object SimdVectorLeaves : VectorKernels {
         yStride: Int,
         xStride: Int,
     ) = SimdVectorOps.axpy(y, yOff, alpha, x, xOff, len)
+
+    override fun scale(v: DoubleArray, vOff: Int, alpha: Double, len: Int, vStride: Int) =
+        SimdVectorOps.scale(v, vOff, alpha, len)
+
+    override fun swap(a: DoubleArray, aOff: Int, b: DoubleArray, bOff: Int, len: Int, aStride: Int, bStride: Int) =
+        SimdVectorOps.swap(a, aOff, b, bOff, len)
+
+    @Suppress("LongParameterList")
+    override fun rot(
+        x: DoubleArray,
+        xOff: Int,
+        y: DoubleArray,
+        yOff: Int,
+        len: Int,
+        c: Double,
+        s: Double,
+        xStride: Int,
+        yStride: Int,
+    ) = SimdVectorOps.rot(x, xOff, y, yOff, len, c, s)
 }
 
 internal val simdKernels: KernelSet by lazy {
