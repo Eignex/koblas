@@ -6,8 +6,32 @@ import kotlin.test.assertEquals
 
 class EuclideanNormTest {
     @Test
+    fun `a dominant component and many small squares keep a finite norm near overflow`() {
+        val large = Double.MAX_VALUE * (1.0 - 8e-12)
+        val input = DoubleArray(100_001) { large * 1.1e-8 }
+        input[0] = large
+        val expected = large * sqrt(1.0 + (input.size - 1) * 1.1e-8 * 1.1e-8)
+
+        for (stride in intArrayOf(1, -1)) {
+            val offset = if (stride == 1) 0 else input.lastIndex
+            val actual = ScalarVectorKernels.nrm2(input, offset, input.size, stride)
+
+            assertEquals(expected, actual, absoluteTolerance = expected * 1e-15)
+        }
+    }
+
+    @Test
+    fun `rescaling preserves a norm at the largest finite value`() {
+        val input = doubleArrayOf(2.157231761834779e304, 1.797693121918925e308)
+
+        val actual = ScalarVectorKernels.nrm2(input, 0, input.size)
+
+        assertEquals(Double.MAX_VALUE, actual, absoluteTolerance = Double.MAX_VALUE * 1e-15)
+    }
+
+    @Test
     fun `the norm rescales components whose squares exceed the exponent range`() {
-        for (scale in doubleArrayOf(1e200, 1e-200)) {
+        for (scale in doubleArrayOf(1e200, 1e-200, Double.MIN_VALUE)) {
             val input = doubleArrayOf(3.0 * scale, 4.0 * scale)
 
             val actual = ScalarVectorKernels.nrm2(input, 0, input.size)
