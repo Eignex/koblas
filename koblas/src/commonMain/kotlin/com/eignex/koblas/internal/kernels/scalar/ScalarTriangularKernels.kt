@@ -33,6 +33,76 @@ internal object ScalarTriangularKernels : TriangularKernels {
         val storedLower = lower != transposed
 
         // In a stored column, either reduce the known entries or update the remaining ones.
+        fun solveFourSides(o0: Int, o1: Int, o2: Int, o3: Int) {
+            for (step in 0 until size) {
+                val p = if (lower) step else size - 1 - step
+                val column = base + p * n
+                val from = if (storedLower) p + 1 else 0
+                val end = if (storedLower) size else p
+                val at0 = o0 + p * orderStride
+                val at1 = o1 + p * orderStride
+                val at2 = o2 + p * orderStride
+                val at3 = o3 + p * orderStride
+                var v0 = x[at0]
+                var v1 = x[at1]
+                var v2 = x[at2]
+                var v3 = x[at3]
+                if (transposed) {
+                    if (orderStride == 1) {
+                        for (q in from until end) {
+                            val tv = t[column + q]
+                            v0 -= tv * x[o0 + q]
+                            v1 -= tv * x[o1 + q]
+                            v2 -= tv * x[o2 + q]
+                            v3 -= tv * x[o3 + q]
+                        }
+                    } else {
+                        var off = from * orderStride
+                        for (q in from until end) {
+                            val tv = t[column + q]
+                            v0 -= tv * x[o0 + off]
+                            v1 -= tv * x[o1 + off]
+                            v2 -= tv * x[o2 + off]
+                            v3 -= tv * x[o3 + off]
+                            off += orderStride
+                        }
+                    }
+                }
+                if (!unitDiag) {
+                    val diag = t[column + p]
+                    v0 /= diag
+                    v1 /= diag
+                    v2 /= diag
+                    v3 /= diag
+                }
+                x[at0] = v0
+                x[at1] = v1
+                x[at2] = v2
+                x[at3] = v3
+                if (!transposed) {
+                    if (orderStride == 1) {
+                        for (q in from until end) {
+                            val tv = t[column + q]
+                            x[o0 + q] -= tv * v0
+                            x[o1 + q] -= tv * v1
+                            x[o2 + q] -= tv * v2
+                            x[o3 + q] -= tv * v3
+                        }
+                    } else {
+                        var off = from * orderStride
+                        for (q in from until end) {
+                            val tv = t[column + q]
+                            x[o0 + off] -= tv * v0
+                            x[o1 + off] -= tv * v1
+                            x[o2 + off] -= tv * v2
+                            x[o3 + off] -= tv * v3
+                            off += orderStride
+                        }
+                    }
+                }
+            }
+        }
+
         fun solveSide(origin: Int) {
             for (step in 0 until size) {
                 val p = if (lower) step else size - 1 - step
@@ -42,17 +112,100 @@ internal object ScalarTriangularKernels : TriangularKernels {
                 val end = if (storedLower) size else p
                 var value = x[at]
                 if (transposed) {
-                    for (q in from until end) value -= t[column + q] * x[origin + q * orderStride]
+                    if (orderStride == 1) {
+                        for (q in from until end) value -= t[column + q] * x[origin + q]
+                    } else {
+                        var xi = origin + from * orderStride
+                        for (q in from until end) {
+                            value -= t[column + q] * x[xi]
+                            xi += orderStride
+                        }
+                    }
                 }
                 if (!unitDiag) value /= t[column + p]
                 x[at] = value
                 if (!transposed) {
-                    for (q in from until end) x[origin + q * orderStride] -= t[column + q] * value
+                    if (orderStride == 1) {
+                        for (q in from until end) x[origin + q] -= t[column + q] * value
+                    } else {
+                        var xi = origin + from * orderStride
+                        for (q in from until end) {
+                            x[xi] -= t[column + q] * value
+                            xi += orderStride
+                        }
+                    }
                 }
             }
         }
 
         // Reverse the solve order to keep each input until its last use.
+        fun multiplyFourSides(o0: Int, o1: Int, o2: Int, o3: Int) {
+            for (step in 0 until size) {
+                val p = if (lower) size - 1 - step else step
+                val column = base + p * n
+                val from = if (storedLower) p + 1 else 0
+                val end = if (storedLower) size else p
+                val at0 = o0 + p * orderStride
+                val at1 = o1 + p * orderStride
+                val at2 = o2 + p * orderStride
+                val at3 = o3 + p * orderStride
+                val own0 = x[at0]
+                val own1 = x[at1]
+                val own2 = x[at2]
+                val own3 = x[at3]
+                val diag = if (unitDiag) 1.0 else t[column + p]
+                var v0 = if (unitDiag) own0 else diag * own0
+                var v1 = if (unitDiag) own1 else diag * own1
+                var v2 = if (unitDiag) own2 else diag * own2
+                var v3 = if (unitDiag) own3 else diag * own3
+                if (transposed) {
+                    if (orderStride == 1) {
+                        for (q in from until end) {
+                            val tv = t[column + q]
+                            v0 += tv * x[o0 + q]
+                            v1 += tv * x[o1 + q]
+                            v2 += tv * x[o2 + q]
+                            v3 += tv * x[o3 + q]
+                        }
+                    } else {
+                        var off = from * orderStride
+                        for (q in from until end) {
+                            val tv = t[column + q]
+                            v0 += tv * x[o0 + off]
+                            v1 += tv * x[o1 + off]
+                            v2 += tv * x[o2 + off]
+                            v3 += tv * x[o3 + off]
+                            off += orderStride
+                        }
+                    }
+                } else {
+                    if (orderStride == 1) {
+                        for (q in from until end) {
+                            val tv = t[column + q]
+                            x[o0 + q] += tv * own0
+                            x[o1 + q] += tv * own1
+                            x[o2 + q] += tv * own2
+                            x[o3 + q] += tv * own3
+                        }
+                    } else {
+                        var off = from * orderStride
+                        for (q in from until end) {
+                            val tv = t[column + q]
+                            x[o0 + off] += tv * own0
+                            x[o1 + off] += tv * own1
+                            x[o2 + off] += tv * own2
+                            x[o3 + off] += tv * own3
+                            off += orderStride
+                        }
+                    }
+                }
+                x[at0] = v0
+                x[at1] = v1
+                x[at2] = v2
+                x[at3] = v3
+            }
+        }
+
         fun multiplySide(origin: Int) {
             for (step in 0 until size) {
                 val p = if (lower) size - 1 - step else step
@@ -63,18 +216,51 @@ internal object ScalarTriangularKernels : TriangularKernels {
                 val own = x[at]
                 var value = if (unitDiag) own else t[column + p] * own
                 if (transposed) {
-                    for (q in from until end) value += t[column + q] * x[origin + q * orderStride]
+                    if (orderStride == 1) {
+                        for (q in from until end) value += t[column + q] * x[origin + q]
+                    } else {
+                        var xi = origin + from * orderStride
+                        for (q in from until end) {
+                            value += t[column + q] * x[xi]
+                            xi += orderStride
+                        }
+                    }
                 } else {
-                    for (q in from until end) x[origin + q * orderStride] += t[column + q] * own
+                    if (orderStride == 1) {
+                        for (q in from until end) x[origin + q] += t[column + q] * own
+                    } else {
+                        var xi = origin + from * orderStride
+                        for (q in from until end) {
+                            x[xi] += t[column + q] * own
+                            xi += orderStride
+                        }
+                    }
                 }
                 x[at] = value
             }
         }
 
+        var r = 0
         if (solve) {
-            for (r in 0 until sides) solveSide(xOffset + r * rhsStride)
+            while (r + 4 <= sides) {
+                val o0 = xOffset + r * rhsStride
+                solveFourSides(o0, o0 + rhsStride, o0 + 2 * rhsStride, o0 + 3 * rhsStride)
+                r += 4
+            }
+            while (r < sides) {
+                solveSide(xOffset + r * rhsStride)
+                r++
+            }
         } else {
-            for (r in 0 until sides) multiplySide(xOffset + r * rhsStride)
+            while (r + 4 <= sides) {
+                val o0 = xOffset + r * rhsStride
+                multiplyFourSides(o0, o0 + rhsStride, o0 + 2 * rhsStride, o0 + 3 * rhsStride)
+                r += 4
+            }
+            while (r < sides) {
+                multiplySide(xOffset + r * rhsStride)
+                r++
+            }
         }
     }
 }

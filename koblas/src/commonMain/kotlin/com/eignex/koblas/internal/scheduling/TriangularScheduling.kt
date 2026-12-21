@@ -107,19 +107,41 @@ private fun diagonalStep(
                 b, origin, orderStride, rhsStride, lanes, tOffset,
             )
         } else {
-            for (p in 0 until size) {
-                val from = origin + p * orderStride
-                val into = p * lanes
-                for (lane in 0 until lanes) gathered[into + lane] = b[from + lane * rhsStride]
+            if (orderStride == 1) {
+                for (lane in 0 until lanes) {
+                    val col = origin + lane * rhsStride
+                    var into = lane
+                    for (p in 0 until size) {
+                        gathered[into] = b[col + p]
+                        into += lanes
+                    }
+                }
+            } else {
+                for (p in 0 until size) {
+                    val from = origin + p * orderStride
+                    val into = p * lanes
+                    for (lane in 0 until lanes) gathered[into + lane] = b[from + lane * rhsStride]
+                }
             }
             triangles.diagonal(
                 solve, t, order, start, size, transposed, lower, unitDiag,
                 gathered, 0, lanes, 1, lanes, tOffset,
             )
-            for (p in 0 until size) {
-                val to = origin + p * orderStride
-                val from = p * lanes
-                for (lane in 0 until lanes) b[to + lane * rhsStride] = gathered[from + lane]
+            if (orderStride == 1) {
+                for (lane in 0 until lanes) {
+                    val col = origin + lane * rhsStride
+                    var from = lane
+                    for (p in 0 until size) {
+                        b[col + p] = gathered[from]
+                        from += lanes
+                    }
+                }
+            } else {
+                for (p in 0 until size) {
+                    val to = origin + p * orderStride
+                    val from = p * lanes
+                    for (lane in 0 until lanes) b[to + lane * rhsStride] = gathered[from + lane]
+                }
             }
         }
     }
