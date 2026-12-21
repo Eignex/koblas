@@ -20,13 +20,13 @@ import com.eignex.koblas.internal.storage.selectedRowStart
 internal const val PRODUCT_BLOCK_ROWS: Int = 128
 
 /** Destination columns one cache block covers. */
-internal const val PRODUCT_BLOCK_COLUMNS: Int = 512
+internal const val PRODUCT_BLOCK_COLUMNS: Int = 256
 
 /**
  * Depth accumulated before touching the destination again. Deeper blocks trade fewer destination passes
  * for larger packed panels. Cache geometry is independent of the backend's register tile.
  */
-internal const val PRODUCT_BLOCK_DEPTH: Int = 256
+internal const val PRODUCT_BLOCK_DEPTH: Int = 128
 
 /**
  * Executes the path selected by this window's extents, including strips passed by structured routines.
