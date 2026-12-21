@@ -124,15 +124,23 @@ internal object SimdProductKernels : PackedProductKernels {
                 if (presentRows == ROWS) {
                     if (NARROW) {
                         if (overwrite) {
-                            tile4x4Overwrite(depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns)
+                            tile4x4Overwrite(
+                                depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns,
+                            )
                         } else {
-                            tile4x4Accumulate(depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns)
+                            tile4x4Accumulate(
+                                depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns,
+                            )
                         }
                     } else {
                         if (overwrite) {
-                            tile2x6Overwrite(depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns)
+                            tile2x6Overwrite(
+                                depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns,
+                            )
                         } else {
-                            tile2x6Accumulate(depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns)
+                            tile2x6Accumulate(
+                                depth, packedA, aPanel, packedB, bPanel, alpha, c, target, ldc, presentColumns,
+                            )
                         }
                     }
                 } else {

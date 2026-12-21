@@ -29,20 +29,44 @@ internal fun packLeftPanel(
     val fullRows = rows - rows % group
     val target = if (transpose) {
         when (group) {
-            3 -> packTransposed3(source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset)
-            4 -> packTransposed4(source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset)
-            6 -> packTransposed6(source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset)
-            8 -> packTransposed8(source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset)
+            3 -> packTransposed3(
+                source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset,
+            )
+
+            4 -> packTransposed4(
+                source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset,
+            )
+
+            6 -> packTransposed6(
+                source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset,
+            )
+
+            8 -> packTransposed8(
+                source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset,
+            )
+
             else -> packTransposedGeneric(
                 source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset, group,
             )
         }
     } else {
         when (group) {
-            3 -> packDirect3(source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset)
-            4 -> packDirect4(source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset)
-            6 -> packDirect6(source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset)
-            8 -> packDirect8(source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset)
+            3 -> packDirect3(
+                source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset,
+            )
+
+            4 -> packDirect4(
+                source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset,
+            )
+
+            6 -> packDirect6(
+                source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset,
+            )
+
+            8 -> packDirect8(
+                source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset,
+            )
+
             else -> packDirectGeneric(
                 source, sourceOffset, lda, rowStart, depthStart, fullRows, depth, destination, destinationOffset, group,
             )

@@ -260,14 +260,20 @@ internal fun fusedSyr2kWindow(
                     forEachPanel(n, blockColumns) columns@{ column, columnCount ->
                         if (outsideTriangle(0, m, column, columnCount, lower)) return@columns
                         forEachPanel(k, blockDepth) { step, depth ->
-                            products.packPanel(b, bOffset, ldb, transpose, column, step, columnCount, depth, rightB, 0, tileColumns)
-                            products.packPanel(a, aOffset, lda, transpose, column, step, columnCount, depth, rightA, 0, tileColumns)
+                            products.packPanel(
+                                b, bOffset, ldb, transpose, column, step, columnCount, depth, rightB, 0, tileColumns,
+                            )
+                            products.packPanel(
+                                a, aOffset, lda, transpose, column, step, columnCount, depth, rightA, 0, tileColumns,
+                            )
                             val leftStride = depth * tileRows
                             val rightStride = depth * tileColumns
                             val blockBeta = if (step == 0) beta else 1.0
                             forEachPanel(m, blockRows) rows@{ row, rowCount ->
                                 if (outsideTriangle(row, rowCount, column, columnCount, lower)) return@rows
-                                products.packPanel(a, aOffset, lda, transpose, row, step, rowCount, depth, left, 0, tileRows)
+                                products.packPanel(
+                                    a, aOffset, lda, transpose, row, step, rowCount, depth, left, 0, tileRows,
+                                )
                                 if (insideTriangle(row, rowCount, column, columnCount, lower)) {
                                     products.productBlock(
                                         alpha, left, 0, leftStride, rightB, 0, rightStride,
@@ -276,10 +282,13 @@ internal fun fusedSyr2kWindow(
                                 } else {
                                     selectedBlock(
                                         products, alpha, left, leftStride, rightB, rightStride,
-                                        row, rowCount, column, columnCount, depth, blockBeta, c, cOffset, ldc, lower, edge,
+                                        row, rowCount, column, columnCount, depth, blockBeta,
+                                        c, cOffset, ldc, lower, edge,
                                     )
                                 }
-                                products.packPanel(b, bOffset, ldb, transpose, row, step, rowCount, depth, left, 0, tileRows)
+                                products.packPanel(
+                                    b, bOffset, ldb, transpose, row, step, rowCount, depth, left, 0, tileRows,
+                                )
                                 if (insideTriangle(row, rowCount, column, columnCount, lower)) {
                                     products.productBlock(
                                         alpha, left, 0, leftStride, rightA, 0, rightStride,
@@ -288,7 +297,8 @@ internal fun fusedSyr2kWindow(
                                 } else {
                                     selectedBlock(
                                         products, alpha, left, leftStride, rightA, rightStride,
-                                        row, rowCount, column, columnCount, depth, 1.0, c, cOffset, ldc, lower, edge,
+                                        row, rowCount, column, columnCount, depth, 1.0,
+                                        c, cOffset, ldc, lower, edge,
                                     )
                                 }
                             }
