@@ -15,9 +15,19 @@
 [![codecov](https://codecov.io/gh/eignex/koblas/branch/main/graph/badge.svg)](https://codecov.io/gh/eignex/koblas)
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
-Koblas implements dense double-precision BLAS Levels 1–3 for Kotlin Multiplatform
-directly on DoubleArray windows. Every routine works without a native library.
-Matrix containers, factorizations and solvers belong to consumers.
+Koblas is a pure-Kotlin dense double-precision BLAS (Levels 1–3) for Kotlin Multiplatform,
+operating directly on DoubleArray windows. It does not bundle or wrap a native BLAS library—every
+routine runs in Kotlin (scalar or JDK 25 Vector API SIMD) by default, with optional opt-in
+delegation to an already-installed host CBLAS library for large workloads.
+
+| Area | Included in Koblas |
+| --- | --- |
+| Level 1 (vector–vector) | dot, nrm2, asum, iamax, scale, axpy, copy, swap, rot |
+| Level 2 (matrix–vector) | gemv, symv, ger, syr, syr2, trsv, trmv |
+| Level 3 (matrix–matrix) | gemm, gemmt, symm, syrk, syr2k, trsm, trmm |
+| Default backend (owned) | Pure Kotlin + optional JDK 25 Vector API SIMD; no host library bundled or loaded |
+| Optional host delegation | Opt-in via auto or Vendor (accelerate, onemkl, openblas, aocl, armpl) using system-installed LP64 CBLAS |
+| Out of scope | Matrix/vector containers, LAPACK factorizations, and linear solvers (owned by consumers) |
 
 ## Setup
 
@@ -92,5 +102,5 @@ For native calls on JDK 25+, pass
 
 Koblas validates array windows before dispatching each call. A native library can handle the whole
 operation. Otherwise, Level 1 uses vector kernels and Levels 2 and 3 share Kotlin code for traversing
-and packing matrix blocks. Each call reuses temporary buffers separately from copies of overlapping inputs.
+and packing matrix blocks. Each call reuses bounded temporary scratch buffers.
 Scalar and SIMD kernels perform the arithmetic.
