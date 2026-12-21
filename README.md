@@ -16,26 +16,32 @@
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
 Koblas implements dense double-precision BLAS (Levels 1 to 3) in Kotlin Multiplatform directly on
-DoubleArray windows, with both compact contiguous overloads and strided or submatrix views. Every
-routine runs in Kotlin by default using portable scalar loops and JDK 25 Vector API SIMD on desktop
-JVM, without bundling native binaries or loading a host library. For large workloads, optional
-bindings can also call an installed LP64 CBLAS library (Accelerate, oneMKL, OpenBLAS, AOCL or ArmPL)
-when enabled. Matrix containers, factorizations and solvers belong to consumers.
+DoubleArray windows, with both compact contiguous overloads and strided or submatrix views. Matrix
+containers, factorizations and solvers are left to consumers.
+
+Every routine runs in Kotlin by default using portable scalar loops and JDK 25 Vector API SIMD on
+desktop JVM, without bundling native binaries or loading a host library. For large workloads,
+optional bindings can call an installed LP64 CBLAS library (Accelerate, oneMKL, OpenBLAS, AOCL or
+ArmPL) when enabled.
 
 ## Setup
 
-Add the dependency to your JVM or commonMain source set.
+Koblas is published to Maven Central for JVM, Android and Kotlin/Native targets. Add the dependency
+to your JVM or commonMain source set:
 
 ```kotlin
 implementation("com.eignex:koblas:<version>")
 ```
 
-Supported: JDK 17+, Android API 24+, Linux x64/arm64, Windows x64, macOS arm64, and iOS arm64 devices and simulators.
-See [engine selection](#engine-selection) to enable JVM SIMD or a host BLAS library.
+Supported targets include JDK 17+, Android API 24+, Linux x64/arm64, Windows x64, macOS arm64, and
+iOS arm64 devices and simulators. See [engine selection](#engine-selection) to enable JVM SIMD or a
+host BLAS library.
 
 ## Usage
 
-Koblas follows BLAS conventions for column-major matrices, strided vectors and in-place updates.
+Calls go through the shared koblas engine or any KoblasEngine instance you select. Following standard
+BLAS conventions, matrices are column-major, vectors can be strided or reversed, and outputs are
+updated in place.
 
 ```kotlin
 import com.eignex.koblas.koblas
@@ -63,8 +69,10 @@ koblas.gemm(
 
 ## Java
 
-Use Koblas.getDefault() or an explicit engine such as KoblasEngine.getScalar(), KoblasEngine.getOwned(), or KoblasEngine.getAuto().
-Compact overloads cover contiguous zero-offset arrays; windowed overloads accept explicit offsets, strides and leading dimensions.
+Java callers access the same API through static helpers on Koblas and KoblasEngine. Use
+Koblas.getDefault() for the shared engine, or pick an explicit one such as KoblasEngine.getScalar(),
+KoblasEngine.getOwned() or KoblasEngine.getAuto(). Compact overloads handle contiguous zero-offset
+arrays, while windowed overloads accept explicit offsets, strides and leading dimensions.
 
 ```java
 import com.eignex.koblas.Koblas;
@@ -77,6 +85,9 @@ Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y);
 
 ## Engine selection
 
+Koblas selects an execution engine at startup, or per call through KoblasEngine. By default it stays
+on the owned Kotlin and SIMD kernels without touching any host library.
+
 | Engine | Implementation | Host library |
 | --- | --- | --- |
 | owned (default) | Kotlin scalar and JDK 25 SIMD | Not loaded |
@@ -85,23 +96,26 @@ Koblas.getDefault().gemv(2, 2, 1.0, a, x, 0.0, y);
 | auto | Installed LP64 CBLAS with owned fallback | If available |
 | accelerate, onemkl, openblas, aocl, armpl | Named LP64 CBLAS with owned fallback | Required |
 
-Android (Java 17 bytecode) and iOS use the default owned engine with no native setup.
+Android (Java 17 bytecode) and iOS run the default owned engine with no native setup. On desktop
+JDK 25+, pass `--add-modules=jdk.incubator.vector` to enable Vector API SIMD. HotSpot's C2
+optimizing compiler turns those vector operations into SIMD instructions; if C2 is disabled, the
+Vector API still works but can allocate more memory and run slower than scalar Kotlin.
 
-On desktop JDK 25+, enable the Vector API with `--add-modules=jdk.incubator.vector`.
-HotSpot normally enables C2, its optimizing compiler, which can turn vector operations into SIMD instructions.
-With C2 disabled, the Vector API still works but can allocate more memory and run slower than scalar Kotlin.
-
-Set KOBLAS_ENGINE or `-Dkoblas.engine=<name>` (which takes precedence) to pick an engine at startup,
-or call KoblasEngine.select(name) directly. For native calls on JDK 25+, pass
-`--enable-native-access=ALL-UNNAMED` on the classpath or `--enable-native-access=com.eignex.koblas` on the module path.
+To choose a different startup engine, set KOBLAS_ENGINE or `-Dkoblas.engine=<name>` (the JVM
+property takes precedence), or call KoblasEngine.select(name) in code. When using a host library on
+JDK 25+, also pass `--enable-native-access=ALL-UNNAMED` on the classpath or
+`--enable-native-access=com.eignex.koblas` on the module path.
 
 ## Architecture
 
-Koblas validates array windows before dispatching each call, choosing between scalar Kotlin, SIMD
-kernels and any configured host library using fixed per-operation size thresholds measured for the
-platform so small calls avoid SIMD setup or native call overhead. When a host library is selected, it
-handles the whole operation; otherwise Level 1 calls go to vector kernels, and Levels 2 and 3 share
-Kotlin block traversal and packing over reusable bounded scratch buffers.
+Every routine follows the same path: validate the array windows first, then dispatch to the fastest
+backend suited to the problem size.
+
+To avoid SIMD setup or native call overhead on small inputs, Koblas uses fixed per-operation size
+thresholds measured for each platform to choose between scalar Kotlin, SIMD kernels and any
+configured host library. When a host library is selected, it handles the whole call. Otherwise,
+Level 1 routines run directly on vector kernels, while Levels 2 and 3 share portable Kotlin
+traversal and block packing over reusable bounded scratch buffers.
 
 | Level | Routines | Execution |
 | --- | --- | --- |
