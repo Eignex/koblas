@@ -16,17 +16,17 @@
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
 Koblas implements dense double-precision BLAS (Levels 1 to 3) in Kotlin Multiplatform directly on
-DoubleArray windows. It does not bundle or wrap a native library. Every routine runs in Kotlin
-(scalar or JDK 25 Vector API SIMD) by default, and callers can opt in to delegating large workloads
-to a host CBLAS library installed on the machine.
+DoubleArray windows. It does not bundle or require a native library; every routine runs in Kotlin
+(scalar or JDK 25 Vector API SIMD) by default. Koblas also includes optional bindings that call a
+host CBLAS library installed on the machine for large workloads.
 
 | Area | Details |
 | --- | --- |
 | Level 1 (vector-vector) | dot, nrm2, asum, iamax, scale, axpy, copy, swap, rot |
 | Level 2 (matrix-vector) | gemv, symv, ger, syr, syr2, trsv, trmv |
 | Level 3 (matrix-matrix) | gemm, gemmt, symm, syrk, syr2k, trsm, trmm |
-| Default backend (owned) | Kotlin and optional JDK 25 Vector API SIMD, with no host library bundled or loaded |
-| Host delegation | Opt-in via auto or Vendor (accelerate, onemkl, openblas, aocl, armpl) when an LP64 CBLAS library is installed |
+| Default backend (owned) | Kotlin and optional JDK 25 Vector API SIMD, with no native library bundled or loaded |
+| Host bindings | Optional bindings via auto or Vendor (accelerate, onemkl, openblas, aocl, armpl) that call an installed LP64 CBLAS library |
 | Out of scope | Matrix and vector containers, LAPACK factorizations, and linear solvers |
 
 ## Setup
