@@ -143,44 +143,87 @@ internal object ScalarPanelKernels : PanelKernels {
         yStride: Int,
     ) {
         if (rows <= 0 || columns <= 0) return
+        if (yStride == 1) {
+            columnUpdateUnit(alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns, y, yOffset)
+        } else {
+            columnUpdateStrided(alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns, y, yOffset, yStride)
+        }
+    }
+
+    private fun columnUpdateUnit(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+        rows: Int,
+        columns: Int,
+        y: DoubleArray,
+        yOffset: Int,
+    ) {
         var c = 0
         while (c + PANEL_WIDE_GROUP <= columns) {
             val t0 = alpha * x[xOffset + c * xStride]
             val t1 = alpha * x[xOffset + (c + 1) * xStride]
             val t2 = alpha * x[xOffset + (c + 2) * xStride]
             val t3 = alpha * x[xOffset + (c + 3) * xStride]
-            if (t0 != 0.0 || t1 != 0.0 || t2 != 0.0 || t3 != 0.0) {
-                val a0 = aOffset + c * lda
-                val a1 = a0 + lda
-                val a2 = a1 + lda
-                val a3 = a2 + lda
-                if (yStride == 1) {
-                    for (i in 0 until rows) {
-                        y[yOffset + i] += t0 * a[a0 + i] + t1 * a[a1 + i] + t2 * a[a2 + i] + t3 * a[a3 + i]
-                    }
-                } else {
-                    var to = yOffset
-                    for (i in 0 until rows) {
-                        y[to] += t0 * a[a0 + i] + t1 * a[a1 + i] + t2 * a[a2 + i] + t3 * a[a3 + i]
-                        to += yStride
-                    }
-                }
+            val a0 = aOffset + c * lda
+            val a1 = a0 + lda
+            val a2 = a1 + lda
+            val a3 = a2 + lda
+            for (i in 0 until rows) {
+                y[yOffset + i] += t0 * a[a0 + i] + t1 * a[a1 + i] + t2 * a[a2 + i] + t3 * a[a3 + i]
             }
             c += PANEL_WIDE_GROUP
         }
         while (c < columns) {
             val t = alpha * x[xOffset + c * xStride]
-            if (t != 0.0) {
-                val at = aOffset + c * lda
-                if (yStride == 1) {
-                    for (i in 0 until rows) y[yOffset + i] += t * a[at + i]
-                } else {
-                    var to = yOffset
-                    for (i in 0 until rows) {
-                        y[to] += t * a[at + i]
-                        to += yStride
-                    }
-                }
+            val at = aOffset + c * lda
+            for (i in 0 until rows) y[yOffset + i] += t * a[at + i]
+            c++
+        }
+    }
+
+    private fun columnUpdateStrided(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+        rows: Int,
+        columns: Int,
+        y: DoubleArray,
+        yOffset: Int,
+        yStride: Int,
+    ) {
+        var c = 0
+        while (c + PANEL_WIDE_GROUP <= columns) {
+            val t0 = alpha * x[xOffset + c * xStride]
+            val t1 = alpha * x[xOffset + (c + 1) * xStride]
+            val t2 = alpha * x[xOffset + (c + 2) * xStride]
+            val t3 = alpha * x[xOffset + (c + 3) * xStride]
+            val a0 = aOffset + c * lda
+            val a1 = a0 + lda
+            val a2 = a1 + lda
+            val a3 = a2 + lda
+            var to = yOffset
+            for (i in 0 until rows) {
+                y[to] += t0 * a[a0 + i] + t1 * a[a1 + i] + t2 * a[a2 + i] + t3 * a[a3 + i]
+                to += yStride
+            }
+            c += PANEL_WIDE_GROUP
+        }
+        while (c < columns) {
+            val t = alpha * x[xOffset + c * xStride]
+            val at = aOffset + c * lda
+            var to = yOffset
+            for (i in 0 until rows) {
+                y[to] += t * a[at + i]
+                to += yStride
             }
             c++
         }
@@ -334,76 +377,89 @@ internal object ScalarPanelKernels : PanelKernels {
         coefficientStride: Int,
     ) {
         if (rows <= 0 || columns <= 0) return
-        var c = 0
-        while (c + PANEL_WIDE_GROUP <= columns) {
-            val t0 = alpha * coefficients[coefficientOffset + c * coefficientStride]
-            val t1 = alpha * coefficients[coefficientOffset + (c + 1) * coefficientStride]
-            val t2 = alpha * coefficients[coefficientOffset + (c + 2) * coefficientStride]
-            val t3 = alpha * coefficients[coefficientOffset + (c + 3) * coefficientStride]
-            if (t0 != 0.0 || t1 != 0.0 || t2 != 0.0 || t3 != 0.0) {
-                val a0 = aOffset + c * lda
-                val a1 = a0 + lda
-                val a2 = a1 + lda
-                val a3 = a2 + lda
-                if (xStride == 1) {
-                    for (i in 0 until rows) {
-                        val v = x[xOffset + i]
-                        a[a0 + i] += t0 * v
-                        a[a1 + i] += t1 * v
-                        a[a2 + i] += t2 * v
-                        a[a3 + i] += t3 * v
-                    }
-                } else {
-                    var from = xOffset
-                    for (i in 0 until rows) {
-                        val v = x[from]
-                        a[a0 + i] += t0 * v
-                        a[a1 + i] += t1 * v
-                        a[a2 + i] += t2 * v
-                        a[a3 + i] += t3 * v
-                        from += xStride
-                    }
-                }
-            }
-            c += PANEL_WIDE_GROUP
+        if (xStride == 1) {
+            rankUpdateUnit(
+                alpha, a, aOffset, lda, x, xOffset, rows, columns,
+                coefficients, coefficientOffset, coefficientStride,
+            )
+        } else {
+            rankUpdateStrided(
+                alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns,
+                coefficients, coefficientOffset, coefficientStride,
+            )
         }
+    }
+
+    private fun rankUpdateUnit(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        x: DoubleArray,
+        xOffset: Int,
+        rows: Int,
+        columns: Int,
+        coefficients: DoubleArray,
+        coefficientOffset: Int,
+        coefficientStride: Int,
+    ) {
+        var c = 0
         while (c + PANEL_NARROW_GROUP <= columns) {
             val t0 = alpha * coefficients[coefficientOffset + c * coefficientStride]
             val t1 = alpha * coefficients[coefficientOffset + (c + 1) * coefficientStride]
-            if (t0 != 0.0 || t1 != 0.0) {
-                val a0 = aOffset + c * lda
-                val a1 = a0 + lda
-                if (xStride == 1) {
-                    for (i in 0 until rows) {
-                        val v = x[xOffset + i]
-                        a[a0 + i] += t0 * v
-                        a[a1 + i] += t1 * v
-                    }
-                } else {
-                    var from = xOffset
-                    for (i in 0 until rows) {
-                        val v = x[from]
-                        a[a0 + i] += t0 * v
-                        a[a1 + i] += t1 * v
-                        from += xStride
-                    }
-                }
+            val a0 = aOffset + c * lda
+            val a1 = a0 + lda
+            for (i in 0 until rows) {
+                val v = x[xOffset + i]
+                a[a0 + i] += t0 * v
+                a[a1 + i] += t1 * v
             }
             c += PANEL_NARROW_GROUP
         }
         while (c < columns) {
             val t = alpha * coefficients[coefficientOffset + c * coefficientStride]
-            if (t != 0.0) {
-                val at = aOffset + c * lda
-                if (xStride == 1) {
-                    for (i in 0 until rows) a[at + i] += t * x[xOffset + i]
-                } else {
-                    var from = xOffset
-                    for (i in 0 until rows) {
-                        a[at + i] += t * x[from]
-                        from += xStride
-                    }
-                }
+            val at = aOffset + c * lda
+            for (i in 0 until rows) a[at + i] += t * x[xOffset + i]
+            c++
+        }
+    }
+
+    private fun rankUpdateStrided(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+        rows: Int,
+        columns: Int,
+        coefficients: DoubleArray,
+        coefficientOffset: Int,
+        coefficientStride: Int,
+    ) {
+        var c = 0
+        while (c + PANEL_NARROW_GROUP <= columns) {
+            val t0 = alpha * coefficients[coefficientOffset + c * coefficientStride]
+            val t1 = alpha * coefficients[coefficientOffset + (c + 1) * coefficientStride]
+            val a0 = aOffset + c * lda
+            val a1 = a0 + lda
+            var from = xOffset
+            for (i in 0 until rows) {
+                val v = x[from]
+                a[a0 + i] += t0 * v
+                a[a1 + i] += t1 * v
+                from += xStride
+            }
+            c += PANEL_NARROW_GROUP
+        }
+        while (c < columns) {
+            val t = alpha * coefficients[coefficientOffset + c * coefficientStride]
+            val at = aOffset + c * lda
+            var from = xOffset
+            for (i in 0 until rows) {
+                a[at + i] += t * x[from]
+                from += xStride
             }
             c++
         }

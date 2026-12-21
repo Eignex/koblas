@@ -53,30 +53,16 @@ internal object ScalarVectorKernels : VectorKernels {
             var s2 = 0.0
             var s3 = 0.0
             var i = 0
-            if (aOff == 0 && bOff == 0) {
-                while (i + 4 <= len) {
-                    s0 += a[i] * b[i]
-                    s1 += a[i + 1] * b[i + 1]
-                    s2 += a[i + 2] * b[i + 2]
-                    s3 += a[i + 3] * b[i + 3]
-                    i += 4
-                }
-                while (i < len) {
-                    s0 += a[i] * b[i]
-                    i++
-                }
-            } else {
-                while (i + 4 <= len) {
-                    s0 += a[aOff + i] * b[bOff + i]
-                    s1 += a[aOff + i + 1] * b[bOff + i + 1]
-                    s2 += a[aOff + i + 2] * b[bOff + i + 2]
-                    s3 += a[aOff + i + 3] * b[bOff + i + 3]
-                    i += 4
-                }
-                while (i < len) {
-                    s0 += a[aOff + i] * b[bOff + i]
-                    i++
-                }
+            while (i + 4 <= len) {
+                s0 += a[aOff + i] * b[bOff + i]
+                s1 += a[aOff + i + 1] * b[bOff + i + 1]
+                s2 += a[aOff + i + 2] * b[bOff + i + 2]
+                s3 += a[aOff + i + 3] * b[bOff + i + 3]
+                i += 4
+            }
+            while (i < len) {
+                s0 += a[aOff + i] * b[bOff + i]
+                i++
             }
             return (s0 + s1) + (s2 + s3)
         }
