@@ -3,15 +3,13 @@ package com.eignex.koblas.consumer
 import com.eignex.koblas.*
 import kotlin.math.abs
 
-/** Checks the published dependency through its public API on each consuming runtime. */
+/** Checks the published dependency through its public API on portable consuming runtimes. */
 object ConsumerCheck {
     /** Exercises transpose products, submatrix offsets, and negative strides. */
-    fun run(expectSimd: Boolean = false) {
-        check((KoblasEngine.simd != null) == expectSimd)
-        if (!expectSimd) {
-            check(koblas.vendor == null)
-            check(Vendor.entries.firstNotNullOfOrNull { KoblasEngine.vendor(it) } == null)
-        }
+    fun run() {
+        check(KoblasEngine.simd == null)
+        check(koblas.vendor == null)
+        check(Vendor.entries.firstNotNullOfOrNull { KoblasEngine.vendor(it) } == null)
         val portable = KoblasEngine.scalar
         check(portable.vendor == null)
         check(portable.name == "scalar")
@@ -54,16 +52,6 @@ object ConsumerCheck {
             engine.gemv(2, 2, 1.0, matrix, reversed, 0.0, output, xOffset = 2, xStride = -2, yOffset = 3, yStride = -2)
             val expectedStrided = referenceGemv(2, 2, matrix, doubleArrayOf(2.0, 3.0))
             assertAgreesWithReference(doubleArrayOf(-99.0, expectedStrided[1], -99.0, expectedStrided[0], -99.0), output)
-        }
-        if (expectSimd) {
-            Vendor.entries.firstNotNullOfOrNull { KoblasEngine.vendor(it) }?.let { host ->
-                val actual = DoubleArray(4)
-                val matrix = doubleArrayOf(2.0, 3.0, 5.0, 7.0)
-                val expectedProduct = referenceProduct(2, 2, matrix, 2, 2, matrix)
-                host.gemm(2, 2, 2, 1.0, matrix, false, matrix, false, 0.0, actual)
-                assertAgreesWithReference(expectedProduct, actual)
-                println("Published FFM binding: ${host.vendor}")
-            }
         }
     }
 

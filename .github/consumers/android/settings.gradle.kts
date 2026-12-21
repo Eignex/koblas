@@ -10,7 +10,7 @@ plugins {
 }
 dependencyResolutionManagement {
     repositories {
-        maven { url = uri("../../koblas/build/staging-repo") }
+        maven { url = uri("../../../koblas/build/staging-repo") }
         google()
         mavenCentral()
         maven("https://central.sonatype.com/repository/maven-snapshots/") {
@@ -19,5 +19,4 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = "koblas-consumers"
-include(":jvm", ":android")
+rootProject.name = "android"

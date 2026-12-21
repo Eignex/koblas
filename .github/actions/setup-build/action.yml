@@ -56,8 +56,8 @@ runs:
       with:
         path: |
           .gradle/configuration-cache
-          tests/consumers/.gradle/configuration-cache
-          tests/ios-consumer/.gradle/configuration-cache
+          .github/consumers/android/.gradle/configuration-cache
+          .github/consumers/ios/.gradle/configuration-cache
         key: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ inputs.target-profile }}-${{ hashFiles('**/*.gradle.kts',
           '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-${{ github.sha }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ inputs.target-profile }}-${{
@@ -68,8 +68,8 @@ runs:
       with:
         path: |
           .gradle/configuration-cache
-          tests/consumers/.gradle/configuration-cache
-          tests/ios-consumer/.gradle/configuration-cache
+          .github/consumers/android/.gradle/configuration-cache
+          .github/consumers/ios/.gradle/configuration-cache
         key: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ inputs.target-profile }}-${{ hashFiles('**/*.gradle.kts',
           '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-${{ github.sha }}
         restore-keys: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ inputs.target-profile }}-${{

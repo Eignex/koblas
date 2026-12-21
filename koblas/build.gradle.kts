@@ -2,6 +2,7 @@
 
 import org.gradle.api.tasks.JavaExec
 import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.gradle.targets.jvm.KotlinJvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
@@ -99,6 +100,29 @@ val packagedDesktopClasspath = with(kotlin.targets.getByName("jvm") as KotlinJvm
     tasks.withType<Test>().matching { it.name == "jvmTestJarOnJava17" }.configureEach {
         testClassesDirs = baselineTest.output.classesDirs
         classpath = packagedBaselineClasspath
+    }
+
+    val modulePath = files(jvmJar, main.runtimeDependencyFiles)
+    val moduleCheckClasspath = files(baselineTest.output.allOutputs)
+    val noSimd = providers.gradleProperty("koblas.noSimd").orNull == "true"
+    for (jdk in listOf(17, 25)) {
+        val task = tasks.register<JavaExec>("jvm${jdk}ModuleCheck") {
+            group = "verification"
+            description = "Verifies the packaged JVM artifact on the JDK $jdk module path."
+            classpath = moduleCheckClasspath
+            inputs.files(modulePath)
+            mainClass.set("com.eignex.koblas.jpms.JvmModuleCheck")
+            javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(jdk)) })
+            jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("--module-path", modulePath.asPath) })
+            if (jdk == 25) {
+                jvmArgs("--add-modules=com.eignex.koblas,jdk.incubator.vector", "--enable-native-access=com.eignex.koblas")
+                args("true")
+            } else {
+                jvmArgs("--add-modules=com.eignex.koblas")
+                args("false")
+            }
+        }
+        if (jdk == 17 || !noSimd) tasks.named("check") { dependsOn(task) }
     }
     desktopClasspath
 }

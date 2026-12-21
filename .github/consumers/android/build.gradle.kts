@@ -1,4 +1,4 @@
-plugins { id("com.android.application") }
+plugins { id("com.android.application") version "9.4.1" }
 
 val consumerVersion = providers.gradleProperty("consumer.version").orElse("0.0.0-consumer")
 

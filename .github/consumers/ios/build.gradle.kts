@@ -3,7 +3,7 @@ plugins { kotlin("multiplatform") version "2.5.0" }
 val consumerVersion = providers.gradleProperty("consumer.version").orElse("0.0.0-consumer")
 
 repositories {
-    maven { url = uri("../../koblas/build/staging-repo") }
+    maven { url = uri("../../../koblas/build/staging-repo") }
     mavenCentral()
     maven("https://central.sonatype.com/repository/maven-snapshots/") {
         mavenContent { snapshotsOnly() }
@@ -20,7 +20,7 @@ kotlin {
     }
     sourceSets {
         commonMain {
-            kotlin.srcDir("../consumers/shared")
+            kotlin.srcDir("../shared")
             dependencies { implementation("com.eignex:koblas:${consumerVersion.get()}") { isChanging = true } }
         }
         commonTest.dependencies { implementation(kotlin("test")) }
