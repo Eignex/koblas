@@ -15,19 +15,17 @@
 [![codecov](https://codecov.io/gh/eignex/koblas/branch/main/graph/badge.svg)](https://codecov.io/gh/eignex/koblas)
 [![License](https://img.shields.io/github/license/eignex/koblas)](https://github.com/eignex/koblas/blob/main/LICENSE)
 
-Koblas implements dense double-precision BLAS (Levels 1 to 3) in Kotlin Multiplatform directly on
-DoubleArray windows. It does not bundle or require a native library; every routine runs in Kotlin
-(scalar or JDK 25 Vector API SIMD) by default. Koblas also includes optional bindings that call a
-host CBLAS library installed on the machine for large workloads.
+Koblas implements dense double-precision BLAS in Kotlin Multiplatform directly on DoubleArray
+windows. It does not bundle any native binaries and never loads a host library by default. Matrix
+containers, factorizations and solvers belong to consumers.
 
-| Area | Details |
-| --- | --- |
-| Level 1 (vector-vector) | dot, nrm2, asum, iamax, scale, axpy, copy, swap, rot |
-| Level 2 (matrix-vector) | gemv, symv, ger, syr, syr2, trsv, trmv |
-| Level 3 (matrix-matrix) | gemm, gemmt, symm, syrk, syr2k, trsm, trmm |
-| Default backend (owned) | Kotlin and optional JDK 25 Vector API SIMD, with no native library bundled or loaded |
-| Host bindings | Optional bindings via auto or Vendor (accelerate, onemkl, openblas, aocl, armpl) that call an installed LP64 CBLAS library |
-| Out of scope | Matrix and vector containers, LAPACK factorizations, and linear solvers |
+| Engine | Implementation | Host library |
+| --- | --- | --- |
+| owned (default) | Kotlin scalar kernels plus JDK 25 Vector API SIMD when enabled | Not loaded |
+| scalar | Portable Kotlin scalar kernels on all targets | Not loaded |
+| simd | JDK 25 Vector API SIMD kernels (scalar fallback on short tails) | Not loaded |
+| auto | Optional bindings to an installed LP64 CBLAS library, with owned fallback | Loaded if installed |
+| Vendor (accelerate, onemkl, openblas, aocl, armpl) | Optional bindings to a specific installed LP64 CBLAS library, with owned fallback | Required |
 
 ## Setup
 
@@ -100,7 +98,14 @@ For native calls on JDK 25+, pass
 
 ## Architecture
 
-Koblas validates array windows before dispatching each call, sending the whole operation to a host
-library when one is configured and selected. Otherwise, Level 1 calls go to scalar or SIMD vector
-kernels, while Levels 2 and 3 share Kotlin block traversal and packing over reusable bounded scratch
-buffers.
+Koblas validates array windows before dispatching each call, choosing between scalar Kotlin, SIMD
+kernels and any configured host library using fixed per-operation size thresholds measured for the
+platform so small calls avoid SIMD setup or native call overhead. When a host library is selected, it
+handles the whole operation; otherwise Level 1 calls go to vector kernels, and Levels 2 and 3 share
+Kotlin block traversal and packing over reusable bounded scratch buffers.
+
+| Level | Routines | Execution |
+| --- | --- | --- |
+| Level 1 (vector-vector) | dot, nrm2, asum, iamax, scale, axpy, copy, swap, rot | Direct scalar or SIMD vector kernels |
+| Level 2 (matrix-vector) | gemv, symv, ger, syr, syr2, trsv, trmv | Shared Kotlin traversal over panel kernels |
+| Level 3 (matrix-matrix) | gemm, gemmt, symm, syrk, syr2k, trsm, trmm | Shared Kotlin block packing over product and triangular kernels |
