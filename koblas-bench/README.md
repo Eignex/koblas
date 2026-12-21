@@ -53,7 +53,8 @@ Pass one case such as `gemm+65x17x129+uniform+transA=T`, an operation name from
 case is verified against the scalar engine before timing.
 
 Requests run three paired passes: JVM uses two JMH forks with five warmup and five 200 ms
-measurement iterations, and Native uses five warmups and five 200 ms calibrated batches. Override
+measurement iterations, and Native uses five warmups and five samples of at least 200 ms each.
+Each Native sample combines calibrated batches until it reaches the target duration. Override
 warmups, samples, target-ms, forks, or case-timeout (default 300 s) as strings under
 bench.request.parameters, keeping them equal across revisions.
 
@@ -62,7 +63,8 @@ lab cases "$job" --json | jq -c '{arm, problem, repeat, host, status,
   timing: .record.metrics, details: .record.details}'
 ```
 
-Compare median_ns within each pair (candidate/baseline below 1 is faster). Check details.provider
-rather than engine to confirm whether a size routed to SIMD, scalar, or a host library; raw samples
-and timing boundaries are also in details, and run.log holds full runner output including host
-library and thread evidence.
+Compare median_ns within each pair (candidate/baseline below 1 is faster). For vectors,
+details.provider identifies the selected kernel. For matrices it identifies the host library or
+the scheduled kernel set (portable, jvm-simd, or mixed). A SIMD kernel set can use scalar kernels
+for short windows and tails. Raw samples and timing boundaries are also in details. The run.log
+file holds full runner output including host library and thread evidence.

@@ -7,6 +7,16 @@ import kotlin.test.assertIs
 
 class JvmRunnerTest {
     @Test
+    fun `matrix workloads identify the selected kernel set`() {
+        for (case in listOf("gemv+128x128+uniform", "gemm+64x64x64+uniform")) {
+            assertEquals("portable", JvmBenchmarkBridge.create("jvm-scalar", case).provider)
+            if (KoblasEngine.simd != null) {
+                assertEquals("jvm-simd", JvmBenchmarkBridge.create("jvm-simd", case).provider)
+            }
+        }
+    }
+
+    @Test
     fun `measured forks preserve admission for engine workloads`() {
         val cases = Cases.parse(
             """

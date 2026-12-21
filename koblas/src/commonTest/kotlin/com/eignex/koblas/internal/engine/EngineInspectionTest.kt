@@ -29,7 +29,7 @@ class EngineInspectionTest {
                 engine.gemm(1.0, a, false, b, false, 0.0, c)
 
                 assertSame(expected, engine.wholeCallFor(Gemm, order, order, order, borrowed))
-                assertEquals(expected?.id ?: "scheduled", engine.providerFor(Gemm, order, order, order, true, borrowed))
+                assertEquals(expected?.id ?: "portable", engine.providerFor(Gemm, order, order, order, true, borrowed))
                 assertEquals(if (expected == null) 0 else 1, host.calls.size)
             }
         }
@@ -47,7 +47,7 @@ class EngineInspectionTest {
         assertEquals(host.id, exact.providerFor(Gemm, 3, 3, 3, true, false))
         assertEquals(1, host.calls.size)
         assertNull(KoblasEngine.scalar.wholeCallFor(Gemm, 3, 3, 3))
-        assertEquals("scheduled", KoblasEngine.scalar.providerFor(Gemm, 3, 3, 3, true, false))
+        assertEquals("portable", KoblasEngine.scalar.providerFor(Gemm, 3, 3, 3, true, false))
     }
 
     @Test
@@ -65,6 +65,7 @@ class EngineInspectionTest {
         assertContentEquals(before, c.values)
         assertTrue(host.calls.isEmpty())
         assertNull(exact.wholeCallFor(Gemm, 2, 2, 2))
+        assertEquals("unsupported", exact.providerFor(Gemm, 2, 2, 2, true, false))
     }
 
     @Test
@@ -76,7 +77,7 @@ class EngineInspectionTest {
         engine.gemm(1.0, a, false, a, false, 0.0, DenseMatrix.zero(3, 3))
 
         assertNull(engine.wholeCallFor(Gemm, 3, 3, 3))
-        assertEquals("scheduled", engine.providerFor(Gemm, 3, 3, 3, true, false))
+        assertEquals("portable", engine.providerFor(Gemm, 3, 3, 3, true, false))
         assertTrue(host.calls.isEmpty())
     }
 }

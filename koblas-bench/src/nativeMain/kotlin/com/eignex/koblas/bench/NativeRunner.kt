@@ -7,6 +7,7 @@ import kotlin.time.TimeSource
 private const val MAX_OPERATIONS = 1_000_000
 private const val MIN_WARMUP_NANOS = 1_000_000L
 private const val CALIBRATION_ATTEMPTS = 16
+private const val BATCHES_PER_SAMPLE = 8
 
 private val clockOrigin = TimeSource.Monotonic.markNow()
 private fun nanoTime(): Long = clockOrigin.elapsedNow().inWholeNanoseconds
@@ -28,9 +29,9 @@ public fun main(args: Array<String>) {
         val calibration = warmAndCalibrate(work, settings.targetNanos, settings.warmups)
         var sink = calibration.sink
         val samples = List(settings.samples) {
-            val batch = runBatch(work, calibration.operations)
-            sink += batch.sink
-            batch.elapsed.toDouble() / calibration.operations
+            val sample = measureSample(settings.targetNanos, calibration.operations) { runBatch(work, it) }
+            sink += sample.sink
+            sample.nanosPerOperation
         }
         if (sink == Double.POSITIVE_INFINITY) error("unreachable result sink")
         samples
@@ -38,7 +39,22 @@ public fun main(args: Array<String>) {
 }
 
 private data class Calibration(val operations: Int, val sink: Double)
-private data class Batch(val elapsed: Long, val sink: Double)
+internal data class Batch(val elapsed: Long, val sink: Double)
+internal data class Sample(val nanosPerOperation: Double, val sink: Double)
+
+// The operation cap bounds a single timed loop. Fast workloads may need many loops per sample.
+internal inline fun measureSample(targetNanos: Long, operations: Int, run: (Int) -> Batch): Sample {
+    var elapsed = 0L
+    var count = 0L
+    var sink = 0.0
+    do {
+        val batch = run(operations)
+        elapsed += batch.elapsed
+        count += operations
+        sink += batch.sink
+    } while (elapsed < targetNanos)
+    return Sample(elapsed.toDouble() / count, sink)
+}
 
 private fun warmAndCalibrate(work: CaseWork, targetNanos: Long, warmupBatches: Int): Calibration {
     var operations = 1
@@ -52,16 +68,20 @@ private fun warmAndCalibrate(work: CaseWork, targetNanos: Long, warmupBatches: I
             operations = adjustedOperations(operations, batch.elapsed, warmupNanos)
         } while (nanoTime() < deadline)
     }
+    // Keep the overshoot below a typical batch even if calibration reaches the operation cap.
+    val batchNanos = targetNanos / BATCHES_PER_SAMPLE
     var stableBatches = 0
     repeat(CALIBRATION_ATTEMPTS) {
         val batch = runBatch(work, operations)
         sink += batch.sink
-        val acceptable = batch.elapsed in (targetNanos / 2)..(targetNanos * 2)
+        val acceptable = batch.elapsed in (batchNanos / 2)..(batchNanos * 2)
         stableBatches = if (acceptable) stableBatches + 1 else 0
-        if (stableBatches == 2 || (operations == MAX_OPERATIONS && batch.elapsed >= targetNanos / 2)) {
+        if (stableBatches == 2 || (operations == MAX_OPERATIONS && batch.elapsed <= batchNanos) ||
+            (operations == 1 && batch.elapsed >= batchNanos)
+        ) {
             return Calibration(operations, sink)
         }
-        operations = adjustedOperations(operations, batch.elapsed, targetNanos)
+        operations = adjustedOperations(operations, batch.elapsed, batchNanos)
     }
     return Calibration(operations, sink)
 }

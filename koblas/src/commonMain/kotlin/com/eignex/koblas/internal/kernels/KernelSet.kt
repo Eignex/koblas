@@ -10,6 +10,10 @@ internal class KernelSet(
     val panels: PanelKernels = ScalarPanelKernels,
     val products: PackedProductKernels = ScalarProductKernels,
     val triangular: TriangularKernels = ScalarTriangularKernels,
-)
+) {
+    // A schedule can combine panels, packed tiles and diagonal substitutions, each with scalar tails.
+    val matrixProvider: String
+        get() = if (panels.id == products.id && panels.id == triangular.id) panels.id else "mixed"
+}
 
 internal val ScalarKernelSet: KernelSet = KernelSet()
