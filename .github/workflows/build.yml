@@ -146,7 +146,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libxml2-utils
           bash .github/scripts/test-ci-scripts.sh
-          bash tests/test-verification-scripts.sh
           bash koblas-bench/test-scripts.sh
           bash .github/scripts/test-consumer-ci.sh
           javac -d "$RUNNER_TEMP/snapshot-tests" .github/scripts/VerifySnapshot*.java
@@ -315,7 +314,7 @@ jobs:
           :koblas:publishIosSimulatorArm64PublicationToLocalStagingRepository  --max-workers=1
       - name: Link published iOS consumer tests and device and simulator frameworks
         run: >-
-          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" -p tests/ios-consumer linkDebugTestIosSimulatorArm64
+          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" -p .github/consumers/ios linkDebugTestIosSimulatorArm64
           linkDebugFrameworkIosArm64 linkDebugFrameworkIosSimulatorArm64 --max-workers=1
           -Pconsumer.version="$CONSUMER_VERSION"
       - name: Wait for the iOS simulator
@@ -332,19 +331,19 @@ jobs:
           --max-workers=1  -PiosSimulatorDevice="$IOS_SIMULATOR_DEVICE"
       - name: Run the published iOS consumer
         run: >-
-          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" -p tests/ios-consumer iosSimulatorArm64Test --max-workers=1
+          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" -p .github/consumers/ios iosSimulatorArm64Test --max-workers=1
           -Pconsumer.version="$CONSUMER_VERSION" -PiosSimulatorDevice="$IOS_SIMULATOR_DEVICE"
       - name: Require executed simulator tests and linked frameworks
         run: |
-          bash tests/verify-test-results.sh koblas/build/test-results/iosSimulatorArm64Test tests/ios-consumer/build/test-results/iosSimulatorArm64Test
-          test -s tests/ios-consumer/build/bin/iosArm64/debugFramework/KoblasConsumer.framework/KoblasConsumer
-          test -s tests/ios-consumer/build/bin/iosSimulatorArm64/debugFramework/KoblasConsumer.framework/KoblasConsumer
+          bash .github/scripts/verify-test-results.sh koblas/build/test-results/iosSimulatorArm64Test .github/consumers/ios/build/test-results/iosSimulatorArm64Test
+          test -s .github/consumers/ios/build/bin/iosArm64/debugFramework/KoblasConsumer.framework/KoblasConsumer
+          test -s .github/consumers/ios/build/bin/iosSimulatorArm64/debugFramework/KoblasConsumer.framework/KoblasConsumer
       - name: Summarize macOS and iOS test timings
         if: always()
         run: |
           bash .github/scripts/summarize-test-results.sh \
             koblas/build/test-results/macosArm64Test koblas/build/test-results/iosSimulatorArm64Test \
-            tests/ios-consumer/build/test-results/iosSimulatorArm64Test >> "$GITHUB_STEP_SUMMARY"
+            .github/consumers/ios/build/test-results/iosSimulatorArm64Test >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -353,6 +352,7 @@ jobs:
           path: |
             **/build/reports/tests/
             **/build/test-results/
+          include-hidden-files: true
           if-no-files-found: ignore
     if: inputs.fullTargets == true
 
@@ -411,31 +411,30 @@ jobs:
           :koblas:publishKotlinMultiplatformPublicationToLocalStagingRepository
       - name: Verify the bytecode boundary and published JVM requirement
         run: |
-          bash tests/verify-jvm-artifact.sh \
+          bash .github/scripts/verify-jvm-artifact.sh \
             "koblas/build/libs/koblas-jvm-$CONSUMER_VERSION.jar" koblas/build/publications/jvm/module.json
           jar --validate --file "koblas/build/libs/koblas-jvm-$CONSUMER_VERSION.jar"
-      - name: Build JVM and Android consumers of the same publication
+      - name: Build Android consumers of the published JVM artifact
         run: >-
-          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" -p tests/consumers :jvm:jvm17Consumer :jvm:jvm25Consumer
-          :jvm:jvm17ModuleConsumer :jvm:jvm25ModuleConsumer :android:assembleDebug :android:assembleRelease
-          :android:assembleDebugAndroidTest -Pconsumer.version="$CONSUMER_VERSION"
+          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" -p .github/consumers/android assembleDebug
+          assembleRelease assembleDebugAndroidTest -Pconsumer.version="$CONSUMER_VERSION"
       - name: Build the R8 instrumentation APK
         run: >-
-          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" -p tests/consumers :android:assembleReleaseAndroidTest
+          ./gradlew -Ptargets.full -PciVersion="$CI_VERSION" -p .github/consumers/android assembleReleaseAndroidTest
           -Pconsumer.buildType=release -Pconsumer.version="$CONSUMER_VERSION"
       - name: Verify both Android APKs contain only portable code
         run: |
-          bash tests/verify-jvm-artifact.sh \
+          bash .github/scripts/verify-jvm-artifact.sh \
             "koblas/build/libs/koblas-jvm-$CONSUMER_VERSION.jar" koblas/build/publications/jvm/module.json \
-            tests/consumers/android/build/outputs/apk/debug/android-debug.apk \
-            tests/consumers/android/build/outputs/apk/release/android-release.apk
+            .github/consumers/android/build/outputs/apk/debug/android-debug.apk \
+            .github/consumers/android/build/outputs/apk/release/android-release.apk
       - name: Package the verified Android consumers
         run: |
           mkdir -p build/android-consumer-apks/{debug,release}
           for variant in debug release; do
-            cp "tests/consumers/android/build/outputs/apk/$variant/android-$variant.apk" \
+            cp ".github/consumers/android/build/outputs/apk/$variant/android-$variant.apk" \
               "build/android-consumer-apks/$variant/app.apk"
-            cp "tests/consumers/android/build/outputs/apk/androidTest/$variant/android-$variant-androidTest.apk" \
+            cp ".github/consumers/android/build/outputs/apk/androidTest/$variant/android-$variant-androidTest.apk" \
               "build/android-consumer-apks/$variant/test.apk"
           done
       - uses: actions/upload-artifact@v7

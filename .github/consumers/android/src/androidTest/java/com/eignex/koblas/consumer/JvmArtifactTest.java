@@ -8,6 +8,6 @@ import org.junit.runner.RunWith;
 public class JvmArtifactTest {
     @Test
     public void portableProductsAgreeWithReference() {
-        ConsumerCheck.INSTANCE.run(false);
+        ConsumerCheck.INSTANCE.run();
     }
 }
