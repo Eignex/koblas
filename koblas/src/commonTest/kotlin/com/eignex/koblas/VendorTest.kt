@@ -70,7 +70,7 @@ class VendorTest {
         val paths = Vendor.OpenBlas.loadCandidates(
             null,
             OperatingSystem.Windows,
-            ".;relative;C:relative;\\rooted;C:\\libs;\"D:/vendor libs\";\\\\server\\share;C:/libs;;",
+            """.;relative;C:relative;\rooted;C:\libs;"D:/vendor libs";\\server\share;C:/libs;;""",
         )
         assertEquals(
             listOf(

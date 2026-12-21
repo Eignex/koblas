@@ -28,6 +28,7 @@ eignexBuild {
 eignexPublish {
     description.set("Portable dense BLAS for Kotlin Multiplatform with JVM SIMD and optional host bindings.")
     githubRepo.set("Eignex/koblas")
+    dokkaSourceLinkRef.set("main")
     // Kotlin/Native has no Linux ARM64 host, so the multiplatform publication is never created there. Releases
     // are built elsewhere; skipping publication lets ARM benchmark workers configure the JVM build.
     publish.set(
@@ -59,18 +60,6 @@ kotlin {
                     withApple()
                 }
             }
-        }
-    }
-}
-
-dokka {
-    dokkaSourceSets.configureEach {
-        sourceLink {
-            localDirectory.set(projectDir.resolve("src"))
-            val sub = projectDir.relativeTo(rootDir).invariantSeparatorsPath
-            val prefix = if (sub.isEmpty()) "src" else "$sub/src"
-            remoteUrl("https://github.com/Eignex/${rootProject.name}/blob/main/$prefix")
-            remoteLineSuffix.set("#L")
         }
     }
 }
@@ -288,23 +277,13 @@ tasks.named("check") {
     dependsOn(profiles.filter { it.standardCheck && (!noSimd || !it.requiresSimd) }.map { tasks.named(it.name) })
 }
 
-// Kotlin emits a `$DefaultImpls` holder for every interface with a default method body. Those synthetic
-// holders are unreachable from Kotlin call sites and would otherwise show up as uncovered in coverage
-// reports, so exclude them to report only reachable code.
-kover {
-    currentProject {
-        sources {
-            // Kover otherwise treats custom compilations as production report inputs.
-            excludedSourceSets.addAll("desktopTest", "jvmDesktopTest")
-        }
-    }
-    reports {
-        filters {
-            excludes {
-                classes($$"*$DefaultImpls")
-            }
-        }
-    }
+// jvmTest runs the transformed multi-release jar on Java 25. Its versioned backend shadows the baseline.
+val coverageClasses = zipTree(tasks.named<Jar>("jvmJar").flatMap { it.archiveFile }).matching {
+    include("com/**/*.class", "META-INF/versions/25/com/**/*.class")
+    exclude("com/eignex/koblas/internal/jvm/JvmBackend.class", "**/*\$DefaultImpls.class")
+}
+tasks.withType<org.gradle.testing.jacoco.tasks.JacocoReportBase>().configureEach {
+    classDirectories.setFrom(coverageClasses)
 }
 
 // A stable module name, so a modular consumer sees a named module rather than one named after the jar
