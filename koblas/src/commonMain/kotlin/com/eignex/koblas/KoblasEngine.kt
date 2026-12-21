@@ -102,7 +102,7 @@ public class KoblasEngine internal constructor(
     ): String = if (operation.vector) {
         vectorProviderFor(operation, rows, contiguous).id
     } else {
-        wholeCallFor(operation, rows, columns, depth, borrowed)?.id ?: "scheduled"
+        wholeCallFor(operation, rows, columns, depth, borrowed)?.id ?: roles?.matrixProvider ?: "unsupported"
     }
 
     internal fun implementationFor(

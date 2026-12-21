@@ -5,6 +5,7 @@ import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.dense.*
 import com.eignex.koblas.internal.engine.*
 import com.eignex.koblas.internal.kernels.*
+import com.eignex.koblas.internal.kernels.scalar.ScalarPanelKernels
 import com.eignex.koblas.internal.storage.BufferPool
 import kotlin.random.Random
 import kotlin.test.Test
@@ -63,6 +64,36 @@ class ProductSchedulingTest {
             for (transposeB in booleanArrayOf(false, true)) {
                 checkProduct(engine, rows, columns, depth, transposeA, transposeB, 0.875, -0.25, rng)
             }
+        }
+    }
+
+    @Test
+    fun `a thin transposed product gathers at most one depth block`() {
+        val panels = object : PanelKernels by ScalarPanelKernels {
+            override fun gathersMultiDot(rows: Int): Boolean = true
+        }
+        val workspace = BufferPool()
+        val m = DIRECT_GATHER_MINIMUM_ROWS
+        val n = 2
+        val k = 2 * PRODUCT_BLOCK_DEPTH + 3
+        val a = randomMatrix(k, m, rng)
+        val b = randomMatrix(n, k, rng)
+        val c = randomMatrix(m, n, rng)
+
+        KernelSet(panels = panels).scheduleGemm(
+            ALPHA, a.values, 0, k, true, b.values, 0, n, true, k,
+            BETA, c.values, 0, m, m, n, workspace,
+        )
+
+        assertEquals(1, workspace.idleLengths())
+        assertEquals(1, workspace.available(PRODUCT_BLOCK_DEPTH))
+    }
+
+    @Test
+    fun `a thin transposed product applies beta once across depth blocks`() = withEngines { engine ->
+        val depth = 2 * PRODUCT_BLOCK_DEPTH + 3
+        for (beta in doubleArrayOf(0.0, BETA)) {
+            checkProduct(engine, DIRECT_GATHER_MINIMUM_ROWS, 2, depth, true, true, ALPHA, beta, rng)
         }
     }
 

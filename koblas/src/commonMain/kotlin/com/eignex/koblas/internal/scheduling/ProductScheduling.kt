@@ -454,27 +454,28 @@ private fun reducedProduct(
     lower: Boolean?,
     arrays: BufferPool?,
 ) {
-    val group = panels.executionGroup(PanelWork.MultiDot, k, m)
-    val gathers = coefficientStride != 1 && m >= DIRECT_GATHER_MINIMUM_ROWS && panels.gathersMultiDot(k)
-    arrays.borrow(if (gathers) arrays.scratchCapacity(k) else 0) { gathered ->
+    val gathers = coefficientStride != 1 && m >= DIRECT_GATHER_MINIMUM_ROWS &&
+        panels.gathersMultiDot(productBlockDepth(k))
+    val blockDepth = if (gathers) productBlockDepth(k) else k
+    val group = panels.executionGroup(PanelWork.MultiDot, blockDepth, m, gathers || coefficientStride == 1)
+    arrays.borrow(if (gathers) arrays.scratchCapacity(blockDepth) else 0) { gathered ->
         val values = if (gathers) gathered else b
         val stride = if (gathers) 1 else coefficientStride
         forEachProductColumn(m, n, lower) { column, first, rows ->
             val coefficients = bOffset + column * columnStride
-            if (gathers) {
-                var from = coefficients
-                for (p in 0 until k) {
-                    gathered[p] = b[from]
-                    from += coefficientStride
+            forEachPanel(k, blockDepth) { step, depth ->
+                if (gathers) {
+                    gatherVector(b, coefficients + step * coefficientStride, coefficientStride, depth, gathered)
                 }
-            }
-            forEachPanel(rows, group) { offset, width ->
-                val row = first + offset
-                panels.multiDot(
-                    alpha, a, aOffset + row * lda, lda,
-                    values, if (gathers) 0 else coefficients, stride,
-                    k, width, beta, c, cOffset + row + column * ldc, 1,
-                )
+                val blockBeta = if (step == 0) beta else 1.0
+                forEachPanel(rows, group) { offset, width ->
+                    val row = first + offset
+                    panels.multiDot(
+                        alpha, a, aOffset + row * lda + step, lda,
+                        values, if (gathers) 0 else coefficients, stride,
+                        depth, width, blockBeta, c, cOffset + row + column * ldc, 1,
+                    )
+                }
             }
         }
     }
