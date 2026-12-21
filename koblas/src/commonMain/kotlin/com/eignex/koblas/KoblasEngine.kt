@@ -207,7 +207,7 @@ public class KoblasEngine internal constructor(
         requireVectorWindow(x.size, xOffset, n, xStride, "copy x")
         requireVectorWindow(y.size, yOffset, n, yStride, "copy y")
         if (n == 0 || sameVectorMapping(x, xOffset, n, xStride, y, yOffset, n, yStride)) return
-        if (xStride == 1 && yStride == 1 && vectors === ScalarVectorKernels) {
+        if (xStride == 1 && yStride == 1 && vectorProviderFor(Copy, n, true) === ScalarVectorKernels) {
             x.copyInto(y, yOffset, xOffset, xOffset + n)
             return
         }

@@ -168,6 +168,10 @@ internal object SimdDenseAllocationCheck {
         val destination = DenseVector.wrap(DoubleArray(ORDER))
 
         assertAllocationFree("dot through the default engine") { koblas.dot(x, y) }
+        assertAllocationFree("overlapping unit-stride copy through the default engine") {
+            koblas.copy(ORDER - 4, destination.values, destination.values, xOffset = 0, yOffset = 4)
+            destination[4]
+        }
         assertAllocationFree("gemv through the default engine") {
             koblas.gemv(0.875, matrix, x, -0.25, destination)
             destination[0]

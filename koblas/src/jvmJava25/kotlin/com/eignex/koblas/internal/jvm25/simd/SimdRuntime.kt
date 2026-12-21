@@ -55,11 +55,11 @@ internal object HotSpotArrayAlignment {
 
     private fun headerBytes(): Int = runCatching {
         val feature = Runtime.version().feature()
-        if ((feature != 25 && feature != 27) || System.getProperty("sun.arch.data.model") != "64") {
+        if (feature < 25 || System.getProperty("sun.arch.data.model") != "64") {
             return@runCatching 0
         }
-        // JDK 27 always compresses class pointers; the old flag is no longer queryable.
-        if (feature == 27) return@runCatching 16
+        // JDK 26+ always compresses class pointers; the legacy flag was removed.
+        if (feature >= 26) return@runCatching 16
         val bean = diagnosticBean ?: return@runCatching 0
         val compressed = bean.getVMOption("UseCompressedClassPointers").value == "true"
         val compact = bean.getVMOption("UseCompactObjectHeaders").value == "true"
