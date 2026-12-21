@@ -167,7 +167,7 @@ internal fun KernelSet.scheduleGemv(
     }
 }
 
-private fun gatherVector(source: DoubleArray, offset: Int, stride: Int, count: Int, destination: DoubleArray) {
+internal fun gatherVector(source: DoubleArray, offset: Int, stride: Int, count: Int, destination: DoubleArray) {
     var from = offset
     for (i in 0 until count) {
         destination[i] = source[from]
