@@ -96,14 +96,10 @@ internal fun KernelSet.scheduleSyr2k(
     rows: Int,
     columns: Int,
     lower: Boolean,
-    arrays: BufferPool? = if (products.packsProduct(rows, columns, depth) || !transpose) BufferPool() else null,
+    arrays: BufferPool? = if (products.packsProduct(rows, columns, depth) || transpose) BufferPool() else null,
 ) {
-    productWindow(
-        this, alpha, a, aOffset, lda, transpose, b, bOffset, ldb, !transpose,
+    fusedSyr2kWindow(
+        this, alpha, a, aOffset, lda, b, bOffset, ldb, transpose,
         beta, c, cOffset, ldc, rows, columns, depth, lower, arrays,
-    )
-    productWindow(
-        this, alpha, b, bOffset, ldb, transpose, a, aOffset, lda, !transpose,
-        1.0, c, cOffset, ldc, rows, columns, depth, lower, arrays,
     )
 }
