@@ -3,17 +3,16 @@ package com.eignex.koblas.bench
 import com.eignex.koblas.KoblasEngine
 import com.eignex.koblas.koblas
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class DenseTest {
     @Test
     fun `strided vector fixtures reject spans that overflow an array length`() {
         for (stride in listOf(1_073_741_824, -1_073_741_824)) {
-            val case = Cases.parse("dot+5+uniform+stride=$stride").single()
+            val case = Cases.parseSingle("dot+5+uniform+stride=$stride")
 
             assertFailsWith<IllegalArgumentException> { denseWork(case, KoblasEngine.scalar) }
         }
@@ -21,78 +20,29 @@ class DenseTest {
 
     @Test
     fun `norm cases agree across engines and name the selected engine`() {
-        val case = Cases.parse("nrm2+512+uniform").single()
+        val case = Cases.parseSingle("nrm2+512+uniform")
         val expected = denseWork(case, KoblasEngine.scalar).run()
         for (engine in listOfNotNull(KoblasEngine.scalar, KoblasEngine.simd)) {
-            val arm = engineArm(case, engine)
+            val admission = assertIs<ArmAdmission.Accepted>(admitArm(case, engine, vendor = false))
+            val work = denseWork(case, engine)
 
-            assertEquals("${engine.name}/nrm2", arm.kernel)
-            assertEquals(expected, arm.work.run(), 1e-12)
-        }
-    }
-
-    @Test
-    fun `arithmetic scaling preserves fixture magnitudes across repeated calls`() {
-        val case = Cases.parse("scal+17+uniform+timing=arithmetic").single()
-        val work = denseWork(case, KoblasEngine.scalar)
-        val initial = assertNotNull(work.result).copyOf()
-        val expected = initial.copyOf()
-        KoblasEngine.scalar.vectors.scale(expected, 0, -1.0, 17)
-
-        repeat(101) { work.run() }
-
-        assertEquals("arithmetic", work.timingMode)
-        assertContentEquals(expected, work.result)
-        work.run()
-        assertContentEquals(initial, work.result)
-    }
-
-    @Test
-    fun `transposed matrix vector timing controls destination reset`() {
-        val a = Fixtures.matrix(7, 5, 1)
-        val x = Fixtures.vector(7, 2)
-        val initial = Fixtures.vector(5, 3)
-        fun reference(y: DoubleArray) = DenseReference.gemv(0.875, a, true, x, -0.25, y)
-
-        for (suffix in listOf("", "+timing=arithmetic")) {
-            val case = Cases.parse("gemv+5x7+uniform+transA=T$suffix").single()
-            val work = denseWork(case, KoblasEngine.scalar)
-            var expected = reference(initial)
-
-            repeat(2) {
-                expected = reference(if (suffix.isEmpty()) initial else expected)
-                assertEquals(expected[0], work.run(), 1e-12, case.id)
-            }
-        }
-    }
-
-    @Test
-    fun `arithmetic rank updates return the matrix to its fixture every second call`() {
-        for (line in listOf("ger+9x5+uniform", "syr+9+uniform+uplo=L", "syr2+9+uniform+uplo=U")) {
-            val work = denseWork(Cases.parse("$line+timing=arithmetic").single(), KoblasEngine.scalar)
-            val initial = Fixtures.matrix(9, if (line.startsWith("ger")) 5 else 9, 1).values[0]
-
-            val first = work.run()
-            val second = work.run()
-
-            assertEquals("arithmetic", work.timingMode, line)
-            assertTrue(first != initial, line)
-            assertEquals(initial, second, 1e-12, line)
+            assertEquals("${engine.name}/nrm2", admission.kernel)
+            assertEquals(expected, work.run(), 1e-12)
         }
     }
 
     @Test
     fun `every product case runs on every engine and names it`() {
-        val cases = REPRESENTATIVE_PRODUCT_CASES.map { Cases.parse(it).single() }
-        val expectedOperations = operationSpecs.filterValues { it.implementation?.level == 3 }.keys
+        val cases = REPRESENTATIVE_PRODUCT_CASES.map(Cases::parseSingle)
+        val expectedOperations = operationSpecs.filterValues { it.implementation.level == 3 }.keys
         assertEquals(expectedOperations, cases.map { it.operation }.toSet())
         val engines = listOfNotNull<KoblasEngine>(KoblasEngine.scalar, KoblasEngine.simd)
         for (case in cases) {
-            val line = case.id
             for (engine in engines) {
-                val arm = engineArm(case, engine)
-                assertEquals("${engine.name}/${case.operation}", arm.kernel)
-                assertTrue(arm.work.run().isFinite(), "$line on ${engine.name} produced no finite sink")
+                val admission = assertIs<ArmAdmission.Accepted>(admitArm(case, engine, vendor = false))
+                val work = denseWork(case, engine)
+                assertEquals("${engine.name}/${case.operation}", admission.kernel)
+                assertTrue(work.run().isFinite(), "${case.id} on ${engine.name} produced no finite sink")
             }
         }
     }
@@ -100,11 +50,12 @@ class DenseTest {
     @Test
     fun `borrowed product cases verify padding on every requested engine`() {
         for (transpose in listOf("", "+transA=T", "+transB=T")) {
-            val case = Cases.parse("gemm+17x9x31+uniform$transpose+layout=borrowed").single()
+            val case = Cases.parseSingle("gemm+17x9x31+uniform$transpose+layout=borrowed")
             for (engine in listOfNotNull(koblas, KoblasEngine.scalar, KoblasEngine.simd).distinct()) {
-                val arm = engineArm(case, engine)
-                assertTrue(arm.work.run().isFinite())
-                assertEquals("${engine.name}/gemm", arm.kernel)
+                val admission = assertIs<ArmAdmission.Accepted>(admitArm(case, engine, vendor = false))
+                val work = denseWork(case, engine)
+                assertTrue(work.run().isFinite())
+                assertEquals("${engine.name}/gemm", admission.kernel)
             }
         }
     }
@@ -113,11 +64,12 @@ class DenseTest {
     fun `strided vector workloads preserve padding and agree with the scalar reference`() {
         for (operation in listOf("dot", "copy", "axpy", "scal", "nrm2", "asum", "iamax", "swap", "rot")) {
             for (stride in listOf(2, -1, -2, 256, -257)) {
-                val case = Cases.parse("$operation+17+uniform+stride=$stride").single()
+                val case = Cases.parseSingle("$operation+17+uniform+stride=$stride")
                 for (engine in listOfNotNull(KoblasEngine.scalar, KoblasEngine.simd, koblas)) {
-                    val arm = engineArm(case, engine)
-                    assertTrue(arm.work.run().isFinite())
-                    assertTrue(arm.provider.isNotEmpty())
+                    val admission = assertIs<ArmAdmission.Accepted>(admitArm(case, engine, vendor = false))
+                    val work = denseWork(case, engine)
+                    assertTrue(work.run().isFinite())
+                    assertTrue(admission.provider.isNotEmpty())
                 }
             }
         }

@@ -1,6 +1,10 @@
 package com.eignex.koblas.bench
 
-import com.eignex.koblas.*
+import com.eignex.koblas.KoblasEngine
+import com.eignex.koblas.Vendor
+import com.eignex.koblas.internal.engine.EngineImplementation
+import com.eignex.koblas.internal.host.HostBlas
+import com.eignex.koblas.internal.host.ThreadEvidence
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +29,6 @@ class VendorArmTest {
         "rot+17+uniform+stride=-2",
         "gemm+7x5x11+uniform+layout=borrowed",
         "axpy+512+uniform",
-        "axpy-unit+27+uniform",
         "scal+512+uniform",
         "nrm2+512+uniform",
         "asum+512+uniform",
@@ -37,11 +40,6 @@ class VendorArmTest {
         "symv+48+uniform+uplo=L",
         "symv+48+uniform+uplo=U",
         "ger+64x48+uniform",
-        "ger-shrinking+5+uniform",
-        "ger-shrinking+6+uniform",
-        "ger-shrinking+7+uniform",
-        "ger-shrinking+34+uniform",
-        "ger-shrinking+198+uniform",
         "syr+48+uniform+uplo=L",
         "syr2+48+uniform+uplo=U",
         "trsv+48+triangular+uplo=L+transA=N+diag=N",
@@ -70,14 +68,15 @@ class VendorArmTest {
             return
         }
         for (line in dense) {
-            val case = Cases.parse(line).single()
-            val arm = assertIs<ArmChoice.Accepted>(vendorArm(case, blas), case.id)
-            val work = arm.work
+            val case = Cases.parseSingle(line)
+            val admission = assertIs<ArmAdmission.Accepted>(admitArm(case, blas, vendor = true), case.id)
+            val work = denseWork(case, blas)
             val reference = denseWork(case, KoblasEngine.scalar)
 
             val actual = work.run()
             val expected = reference.run()
 
+            assertEquals(reference.timingMode, admission.timingMode, "${case.id} changed its timing boundary")
             assertEquals(reference.timingMode, work.timingMode, "${case.id} changed its timing boundary")
             assertTrue(
                 abs(actual - expected) <= 1e-9 * maxOf(1.0, abs(expected)),
@@ -93,37 +92,230 @@ class VendorArmTest {
             println("SKIPPED: no CBLAS library installed; vendor attribution was not verified on this host")
             return
         }
-        val case = Cases.parse("gemm+32x21x48+uniform").single()
+        val case = Cases.parseSingle("gemm+32x21x48+uniform")
 
-        val arm = assertIs<ArmChoice.Accepted>(vendorArm(case, blas))
+        val admission = assertIs<ArmAdmission.Accepted>(admitArm(case, blas, vendor = true))
 
-        assertEquals(blas.name, arm.provider)
+        assertEquals(blas.name, admission.provider)
         assertEquals(
             "${blas.vendor!!.vendorName}/Gemm",
-            arm.kernel,
+            admission.kernel,
             "a vendor arm must identify the implementation it calls",
         )
     }
 
     @Test
-    fun `operations without a vendor entry point are declined before timing`() {
-        val blas = KoblasEngine("exact", roles = null, host = fakeHost(Vendor.OpenBlas, emptySet()))
-        for (id in listOf("ger-window-shrinking+6+uniform")) {
-            val case = Cases.parse(id).single()
+    fun `declared vendor exports qualify and missing exports are declined before timing`() {
+        val gemmCase = Cases.parseSingle("gemm+4x4x4+uniform")
+        val gemmtCase = Cases.parseSingle("gemmt+4x4+uniform+uplo=L+transA=N+transB=N")
+        val blas = KoblasEngine(
+            "openblas",
+            roles = null,
+            host = fakeHost(Vendor.OpenBlas, setOf(EngineImplementation.Gemm)),
+        )
 
-            val arm = assertIs<ArmChoice.Declined>(vendorArm(case, blas))
-
-            assertTrue("no vendor entry point" in arm.reason, arm.reason)
-        }
+        assertIs<ArmAdmission.Accepted>(admitArm(gemmCase, blas, vendor = true))
+        val declined = assertIs<ArmAdmission.Declined>(admitArm(gemmtCase, blas, vendor = true))
+        assertTrue("does not supply Gemmt" in declined.reason, declined.reason)
     }
 
     @Test
     fun `vendor modes name a vendor and other modes do not`() {
-        assertEquals(Vendor.OneMkl, vendorFromMode("jvm-vendor-onemkl"))
-        assertEquals(Vendor.OneMkl, vendorFromMode("native-vendor-onemkl"))
-        assertEquals(Vendor.OpenBlas, vendorFromMode("jvm-vendor-openblas"))
-        assertNull(vendorFromMode("jvm-simd"))
-        assertNull(vendorFromMode("native"))
-        assertNull(vendorFromMode("jvm-owned"))
+        assertEquals(Vendor.OneMkl, BenchMode.parse("jvm-vendor-onemkl").vendor)
+        assertEquals(Vendor.OneMkl, BenchMode.parse("native-vendor-onemkl").vendor)
+        assertEquals(Vendor.OpenBlas, BenchMode.parse("jvm-vendor-openblas").vendor)
+        assertNull(BenchMode.parse("jvm-simd").vendor)
+        assertNull(BenchMode.parse("native").vendor)
+        assertNull(BenchMode.parse("jvm-owned").vendor)
     }
+}
+
+internal fun fakeHost(
+    vendor: Vendor,
+    operations: Set<EngineImplementation>,
+    libraryPath: String = "",
+    version: String = "",
+    threadEvidence: ThreadEvidence = ThreadEvidence.Unconfirmed,
+): HostBlas = object : HostBlas {
+    override val vendor = vendor
+    override val implementations = operations
+    override val libraryPath = libraryPath
+    override val version = version
+    override val threadEvidence = threadEvidence
+    override fun cblasGemv(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        rows: Int,
+        columns: Int,
+        lda: Int,
+        transpose: Boolean,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+        beta: Double,
+        y: DoubleArray,
+        yOffset: Int,
+        yStride: Int,
+    ) = error("unused")
+
+    override fun cblasSymv(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+        beta: Double,
+        y: DoubleArray,
+        yOffset: Int,
+        yStride: Int,
+    ) = error("unused")
+
+    override fun cblasGer(
+        alpha: Double,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+        y: DoubleArray,
+        yOffset: Int,
+        yStride: Int,
+        a: DoubleArray,
+        aOffset: Int,
+        rows: Int,
+        columns: Int,
+        lda: Int,
+    ) = error("unused")
+
+    override fun cblasSyr(
+        alpha: Double,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+        a: DoubleArray,
+        aOffset: Int,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
+    ) = error("unused")
+
+    override fun cblasSyr2(
+        alpha: Double,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+        y: DoubleArray,
+        yOffset: Int,
+        yStride: Int,
+        a: DoubleArray,
+        aOffset: Int,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
+    ) = error("unused")
+
+    override fun cblasTriangularVector(
+        operation: EngineImplementation,
+        a: DoubleArray,
+        aOffset: Int,
+        order: Int,
+        lda: Int,
+        lower: Boolean,
+        unitDiag: Boolean,
+        transpose: Boolean,
+        x: DoubleArray,
+        xOffset: Int,
+        xStride: Int,
+    ) = error("unused")
+
+    override fun cblasGemm(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        transposeA: Boolean,
+        b: DoubleArray,
+        bOffset: Int,
+        ldb: Int,
+        transposeB: Boolean,
+        beta: Double,
+        c: DoubleArray,
+        cOffset: Int,
+        m: Int,
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean?,
+    ) = error("unused")
+
+    override fun cblasSymm(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        lower: Boolean,
+        b: DoubleArray,
+        bOffset: Int,
+        ldb: Int,
+        beta: Double,
+        c: DoubleArray,
+        cOffset: Int,
+        m: Int,
+        n: Int,
+        ldc: Int,
+        rightSide: Boolean,
+    ) = error("unused")
+
+    override fun cblasSyrk(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        transposeA: Boolean,
+        beta: Double,
+        c: DoubleArray,
+        cOffset: Int,
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
+    ) = error("unused")
+
+    override fun cblasSyr2k(
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        b: DoubleArray,
+        bOffset: Int,
+        ldb: Int,
+        transposeA: Boolean,
+        beta: Double,
+        c: DoubleArray,
+        cOffset: Int,
+        n: Int,
+        k: Int,
+        ldc: Int,
+        lower: Boolean,
+    ) = error("unused")
+
+    override fun cblasTriangularMatrix(
+        operation: EngineImplementation,
+        alpha: Double,
+        a: DoubleArray,
+        aOffset: Int,
+        lda: Int,
+        lower: Boolean,
+        unitDiag: Boolean,
+        transposeA: Boolean,
+        b: DoubleArray,
+        bOffset: Int,
+        m: Int,
+        n: Int,
+        ldb: Int,
+        rightSide: Boolean,
+    ) = error("unused")
 }

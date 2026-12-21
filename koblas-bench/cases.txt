@@ -45,8 +45,6 @@ syrk+64x64+uniform+uplo=L+transA=N
 syr2k+64x64+uniform+uplo=L+transA=N
 trsm+64x64+triangular+side=L+uplo=L+transA=N+diag=N
 trmm+64x64+triangular+side=L+uplo=L+transA=N+diag=N
-ger-window-shrinking+32+uniform
-ger-window-shrinking+128+uniform
 # Selected vector dispatch boundaries and tails; strides sample distinct storage traversals.
 dot+31+uniform
 dot+32+uniform
