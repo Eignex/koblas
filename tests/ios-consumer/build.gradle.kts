@@ -1,4 +1,4 @@
-plugins { kotlin("multiplatform") version "2.4.21" }
+plugins { kotlin("multiplatform") version "2.5.0" }
 
 val consumerVersion = providers.gradleProperty("consumer.version").orElse("0.0.0-consumer")
 
