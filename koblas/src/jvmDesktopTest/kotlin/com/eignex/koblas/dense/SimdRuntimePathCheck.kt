@@ -30,6 +30,7 @@ internal object SimdRuntimePathCheck {
         assertReductionsAgreeWithReference(engine)
         SimdVectorOpsTest().`dot agrees with the scalar oracle across independent offsets and vector boundaries`()
         assertIamaxHonoursItsContract(engine)
+        SimdVectorKernelsTest().`index search identifies the first vectorized length`()
         SimdVectorOpsTest().`iamax agrees with the scalar oracle when blocks keep improving`()
         SimdVectorOpsTest().`iamax distinguishes magnitudes sharing a high word`()
         val panels = engine.panelProvider

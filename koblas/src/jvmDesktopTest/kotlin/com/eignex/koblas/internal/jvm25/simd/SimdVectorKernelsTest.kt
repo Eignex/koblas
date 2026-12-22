@@ -74,6 +74,16 @@ class SimdVectorKernelsTest {
     }
 
     @Test
+    fun `index search identifies the first vectorized length`() {
+        if (!simdAvailable) return skipped()
+        val lanes = SimdVectorOps.lanes()
+        val minimum = if (lanes == 2) 64 else lanes
+
+        assertEquals(ScalarVectorKernels.name, reached(EngineImplementation.Iamax, minimum - 1))
+        assertEquals(simdKernels.vectors.name, reached(EngineImplementation.Iamax, minimum))
+    }
+
+    @Test
     fun `the standard index search observes its configured crossover`() {
         if (!simdAvailable) return skipped()
         val tuning = EngineTuning(EngineRuntime.Jvm, hostPlatform(), null)

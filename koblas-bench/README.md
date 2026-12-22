@@ -49,8 +49,10 @@ and `!cloud` are reserved for scheduled and reference jobs.
 ## Workloads and results
 
 Pass one case such as `gemm+65x17x129+uniform+transA=T`, an operation name from
-[cases.txt](cases.txt), or a repository-relative cases file with an optional operation filter. Each
-case is verified against the scalar engine before timing.
+[cases.txt](cases.txt), or a repository-relative cases file such as `koblas-bench/cases.txt`.
+Use `cases=NAME` for a file without a directory or extension. To filter a file by operation, set
+`bench.request.parameters.operation` in the generated request. Each case is verified against
+the scalar engine before timing.
 
 Requests run three paired passes: JVM uses two JMH forks with five warmup and five 200 ms
 measurement iterations, and Native uses five warmups and five samples of at least 200 ms each.

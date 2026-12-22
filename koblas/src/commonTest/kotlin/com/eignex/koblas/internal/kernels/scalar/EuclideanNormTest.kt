@@ -6,6 +6,31 @@ import kotlin.test.assertEquals
 
 class EuclideanNormTest {
     @Test
+    fun `several large components keep a representable norm in either direction`() {
+        // The exact sum of squares is just below Double.MAX_VALUE squared.
+        val input = doubleArrayOf(
+            1.2776959702131482e307, 9.2518741948561891e307, 1.2833031752702812e308,
+            3.3624054158142582e307, 7.7426031447562626e307,
+        )
+
+        for (stride in intArrayOf(1, -1)) {
+            val offset = if (stride == 1) 0 else input.lastIndex
+            val actual = ScalarVectorKernels.nrm2(input, offset, input.size, stride)
+
+            assertEquals(Double.MAX_VALUE, actual, absoluteTolerance = Double.MAX_VALUE * 1e-15)
+        }
+    }
+
+    @Test
+    fun `an unrepresentable norm still overflows`() {
+        val input = doubleArrayOf(Double.MAX_VALUE, 2.0e300)
+
+        val actual = ScalarVectorKernels.nrm2(input, 0, input.size)
+
+        assertEquals(Double.POSITIVE_INFINITY, actual)
+    }
+
+    @Test
     fun `a dominant component and many small squares keep a finite norm near overflow`() {
         val large = Double.MAX_VALUE * (1.0 - 8e-12)
         val input = DoubleArray(100_001) { large * 1.1e-8 }

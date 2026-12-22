@@ -14,6 +14,12 @@ for host in linux/x86_64 linux/arm64 mac/arm64 windows/x86_64; do
   jq -e '.buildTasks | any(contains("linkReleaseExecutable"))' "$manifest" >/dev/null
 done
 
+"$pair" linux/x86_64 koblas-bench/cases.txt main feature |
+  jq -e '.bench.request.parameters | .cases == "koblas-bench/cases.txt" and
+    (has("operation") or has("case") | not)' >/dev/null
+"$pair" linux/x86_64 cases=inventory main feature |
+  jq -e '.bench.request.parameters.cases == "inventory"' >/dev/null
+
 "$pair" linux/arm64 dot+4096+uniform main main jvm-scalar jvm-simd |
   jq -e '.bench.manifest == "koblas-bench/lab/bench.json" and
     .bench.request.parameters.case == "dot+4096+uniform"' >/dev/null

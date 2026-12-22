@@ -11,7 +11,8 @@ private object SimdVectorLeaves : VectorKernels {
     override val id: String = "jvm-simd"
     override val implementations = setOf(Dot, Nrm2, Iamax, Asum, Axpy, Scale, Swap, Rot)
     override fun requiresUnitStride(implementation: EngineImplementation): Boolean = true
-    override fun minimumLength(implementation: EngineImplementation): Int = SimdVectorOps.lanes()
+    override fun minimumLength(implementation: EngineImplementation): Int =
+        if (implementation == Iamax) SimdVectorOps.iamaxMinimum else SimdVectorOps.lanes()
 
     override val name: String = "simd(${SimdVectorOps.lanes()} lanes)"
 

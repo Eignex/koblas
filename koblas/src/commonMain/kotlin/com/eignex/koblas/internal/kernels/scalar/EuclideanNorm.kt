@@ -5,6 +5,16 @@ import kotlin.math.sqrt
 
 private const val MIN_NORMAL = 2.2250738585072014e-308
 private const val EXPONENT_MASK = 0x7ff0000000000000L
+private const val SPLITTER = 134217729.0 // 2^27 + 1 for a 53-bit significand.
+
+// Dekker's split recovers the rounding error in x*x without requiring hardware FMA.
+// Only scaled values reach this helper, so multiplying by the splitter cannot overflow.
+private fun squareError(x: Double, square: Double): Double {
+    val split = SPLITTER * x
+    val high = split - (split - x)
+    val low = x - high
+    return ((high * high - square) + 2.0 * high * low) + low * low
+}
 
 /**
  * Subnormal squares can add up to a normal sum while accumulating rounding error in every term.
@@ -28,12 +38,18 @@ internal fun normFromSquares(v: DoubleArray, off: Int, stride: Int, len: Int, sq
     at = off
     for (i in 0 until len) {
         val scaled = v[at] / scale
-        // Compensate for many small squares rounding up against a dominant component.
-        val term = scaled * scaled - correction
+        val term = scaled * scaled
         val next = scaledSquares + term
-        correction = (next - scaledSquares) - term
+        // Neumaier summation also handles a dominant component arriving late in a reversed window.
+        val additionError = if (scaledSquares >= term) (scaledSquares - next) + term else (term - next) + scaledSquares
+        correction += additionError + squareError(scaled, term)
         scaledSquares = next
         at += stride
     }
-    return scale * sqrt(scaledSquares)
+    // Rounding the sum before taking its root can change which side of overflow the norm lands on.
+    // One Newton step uses the residual of the square to carry the correction through the root.
+    val root = sqrt(scaledSquares + correction)
+    val square = root * root
+    val residual = (scaledSquares - square) + (correction - squareError(root, square))
+    return scale * (root + residual / (2.0 * root))
 }

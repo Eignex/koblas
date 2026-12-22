@@ -233,6 +233,9 @@ internal object SimdVectorOps {
     /** Run length for four accumulators, scaled by the machine's lane count. */
     private val UNROLL_MIN = 32 * LANE
 
+    // The two-lane index search uses scalar code until the high-word filter takes over.
+    val iamaxMinimum: Int get() = if (LANE == 2) UNROLL_MIN else LANE
+
     /** Run length where four-way streaming unrolling amortizes its wider loop setup. */
     private const val STREAM_UNROLL_MIN = 256
 
