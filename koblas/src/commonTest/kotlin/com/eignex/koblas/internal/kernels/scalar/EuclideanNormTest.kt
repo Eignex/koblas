@@ -1,10 +1,29 @@
 package com.eignex.koblas.internal.kernels.scalar
 
+import kotlin.math.nextUp
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class EuclideanNormTest {
+    @Test
+    fun `adjacent components straddle the norm overflow boundary`() {
+        // The exact squared norms lie on opposite sides of (2^1024 - 2^970)^2.
+        val large = 1.7976931348622876e308
+        val small = 3.1864997781784966e301
+        for (stride in intArrayOf(1, -1)) {
+            val offset = if (stride == 1) 0 else 1
+            val below = doubleArrayOf(large, small)
+            val above = doubleArrayOf(large, small.nextUp())
+
+            val finite = ScalarVectorKernels.nrm2(below, offset, below.size, stride)
+            val overflow = ScalarVectorKernels.nrm2(above, offset, above.size, stride)
+
+            assertEquals(Double.MAX_VALUE, finite)
+            assertEquals(Double.POSITIVE_INFINITY, overflow)
+        }
+    }
+
     @Test
     fun `several large components keep a representable norm in either direction`() {
         // The exact sum of squares is just below Double.MAX_VALUE squared.

@@ -1,6 +1,7 @@
 package com.eignex.koblas.internal.kernels.scalar
 
 import kotlin.math.abs
+import kotlin.math.nextUp
 import kotlin.math.sqrt
 
 private const val MIN_NORMAL = 2.2250738585072014e-308
@@ -51,5 +52,16 @@ internal fun normFromSquares(v: DoubleArray, off: Int, stride: Int, len: Int, sq
     val root = sqrt(scaledSquares + correction)
     val square = root * root
     val residual = (scaledSquares - square) + (correction - squareError(root, square))
-    return scale * (root + residual / (2.0 * root))
+    val result = scale * (root + residual / (2.0 * root))
+    if (result >= Double.MAX_VALUE) {
+        // The Newton step can round to exactly half a gap. Compare the compensated sum with
+        // the squared overflow midpoint instead. In scaled units the next power of two is
+        // finite, so last * next is exact and the midpoint squared is last * next + halfGap².
+        val last = Double.MAX_VALUE / scale
+        val next = last.nextUp()
+        val halfGap = (next - last) * 0.5
+        val excess = (scaledSquares - last * next) + correction
+        return if (excess < halfGap * halfGap) Double.MAX_VALUE else Double.POSITIVE_INFINITY
+    }
+    return result
 }

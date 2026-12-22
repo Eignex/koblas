@@ -100,7 +100,8 @@ public class KoblasEngine internal constructor(
         contiguous: Boolean,
         borrowed: Boolean,
     ): String = if (operation.vector) {
-        vectorProviderFor(operation, rows, contiguous).id
+        val provider = vectorProviderFor(operation, rows, contiguous)
+        if (operation in provider.implementations) provider.id else "unsupported"
     } else {
         wholeCallFor(operation, rows, columns, depth, borrowed)?.id ?: roles?.matrixProvider ?: "unsupported"
     }
