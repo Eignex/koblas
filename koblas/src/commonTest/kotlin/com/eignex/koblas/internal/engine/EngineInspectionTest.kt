@@ -7,6 +7,18 @@ import kotlin.test.*
 
 class EngineInspectionTest {
     @Test
+    fun `an exact host only gets credit for exported vector operations`() {
+        val host = RecordingBlas(implementations = setOf(Dot))
+        val exact = exactHostEngine(host)
+
+        assertFailsWith<UnsupportedOperationException> { exact.asum(1, doubleArrayOf(1.0)) }
+
+        assertNull(exact.implementationFor(Asum, 1))
+        assertEquals("unsupported", exact.providerFor(Asum, 1, 1, 1, true, false))
+        assertEquals(host.id, exact.providerFor(Dot, 1, 1, 1, true, false))
+    }
+
+    @Test
     fun `host attribution follows execution across the cutoff and borrowed layouts`() {
         for (order in listOf(7, 8)) {
             for (borrowed in listOf(false, true)) {

@@ -54,7 +54,17 @@ class SimdPanelKernelsTest {
     }
 
     @Test
-    fun `a strided shared vector is portable work at any width`() {
+    fun `a single row update ignores the destination stride`() {
+        val kernels = kernels ?: return skipped()
+        if (lanes() == 1) return
+
+        val body = kernels.implementationFor(PanelWork.ColumnUpdate, 1, 4, contiguous = false)
+
+        assertEquals(kernels.name, body)
+    }
+
+    @Test
+    fun `a wide strided shared vector is portable work`() {
         val kernels = kernels ?: return skipped()
 
         for (work in vectorised()) {

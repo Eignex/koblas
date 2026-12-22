@@ -36,7 +36,7 @@ internal object SimdPanelKernels : PanelKernels {
     }
 
     override fun implementationFor(work: PanelWork, rows: Int, columns: Int, contiguous: Boolean): String =
-        if (vectorizes(rows, contiguous) || (contiguous && reachesShortBody(work, rows))) {
+        if (vectorizes(rows, contiguous) || reachesShortBody(work, rows, contiguous)) {
             name
         } else {
             ScalarPanelKernels.implementationFor(work, rows, columns, contiguous)
@@ -59,7 +59,7 @@ internal object SimdPanelKernels : PanelKernels {
         yOffset: Int,
         yStride: Int,
     ) {
-        if (isShort(rows) && xStride == 1) {
+        if (reachesShortBody(PanelWork.MultiDot, rows, xStride == 1)) {
             multiDotShort(alpha, a, aOffset, lda, x, xOffset, rows, columns, beta, y, yOffset, yStride)
             return
         }
@@ -103,7 +103,7 @@ internal object SimdPanelKernels : PanelKernels {
         yStride: Int,
     ) {
         if (rows <= 0 || columns <= 0) return
-        if (isShort(rows) && (rows == 1 || yStride == 1)) {
+        if (reachesShortBody(PanelWork.ColumnUpdate, rows, yStride == 1)) {
             columnUpdateShort(alpha, a, aOffset, lda, x, xOffset, xStride, rows, columns, y, yOffset)
             return
         }
@@ -313,8 +313,12 @@ internal object SimdPanelKernels : PanelKernels {
     private fun groupsWholeRow(work: PanelWork, rows: Int): Boolean = work == PanelWork.MultiDot ||
         (work == PanelWork.ColumnUpdate && (isShort(rows) || isResident(rows)))
 
-    private fun reachesShortBody(work: PanelWork, rows: Int): Boolean =
-        (work == PanelWork.MultiDot || work == PanelWork.ColumnUpdate) && isShort(rows)
+    private fun reachesShortBody(work: PanelWork, rows: Int, contiguous: Boolean): Boolean =
+        isShort(rows) && when (work) {
+            PanelWork.MultiDot -> contiguous
+            PanelWork.ColumnUpdate -> rows == 1 || contiguous
+            else -> false
+        }
 
     private fun isResident(rows: Int): Boolean = rows >= LANE && rows < RESIDENT_BLOCKS * LANE
 
